@@ -264,6 +264,7 @@ export const AppProvider = ({ children }) => {
   const [rmRecords, setRmRecords] = useState([]);
   const [powerRecords, setPowerRecords] = useState([]);
   const [sessions, setSessions] = useState([]);
+  const [baseExercises, setBaseExercises] = useState(DEFAULT_EXERCISES_DATA);
   const [exercises, setExercises] = useState(DEFAULT_EXERCISES_DATA);
   const [profile, setProfile] = useState({ displayName: 'Entrenador', description: 'Atleta / Entrenador' });
   const [loading, setLoading] = useState(true);
@@ -333,8 +334,6 @@ export const AppProvider = ({ children }) => {
       if (localPwr !== null) setPowerRecords(localPwr);
       const localSes = getGuestStorage(GUEST_STORAGE_KEYS.SESSIONS, null);
       if (localSes !== null) setSessions(localSes);
-      const localEx = getGuestStorage(GUEST_STORAGE_KEYS.EXERCISES, null);
-      if (localEx !== null) setExercises(localEx);
 
       showNotification('Modo Invitado activado. Los registros se guardarán exclusivamente en este dispositivo.');
     } else {
@@ -675,6 +674,16 @@ export const AppProvider = ({ children }) => {
   // Gimnasio Activo (Multi-tenancy dinámico)
   const [activeGymId, setActiveGymIdState] = useState(() => getActiveGymId());
   const currentGymRefs = getGymRefs(activeGymId);
+  const {
+    athletesRef,
+    groupsRef,
+    coachesRef,
+    rmRecordsRef,
+    powerRecordsRef,
+    sessionsRef,
+    exercisesDocRef,
+    appUpdateDocRef
+  } = currentGymRefs;
 
   const switchGym = (newGymId) => {
     if (!newGymId || !newGymId.trim()) return;
@@ -804,18 +813,8 @@ export const AppProvider = ({ children }) => {
 
       if (docSnap.exists() && Object.keys(docSnap.data()).length > 0) {
         const firestoreData = docSnap.data();
-        if (!currentUser && isGuestMode) {
-          const local = getGuestStorage(GUEST_STORAGE_KEYS.EXERCISES, null);
-          if (local !== null) {
-            const { merged, hasNew } = mergeWithDefaultExercises(local, DEFAULT_EXERCISES_DATA);
-            if (hasNew) setGuestStorage(GUEST_STORAGE_KEYS.EXERCISES, merged);
-            setExercises(merged);
-            return;
-          }
-        }
-
         const { merged, hasNew } = mergeWithDefaultExercises(firestoreData, DEFAULT_EXERCISES_DATA);
-        setExercises(merged);
+        setBaseExercises(merged);
 
         // Si faltaban ejercicios oficiales (nuevos DLP / Complexes), sincronizar a Firestore
         if (hasNew) {
@@ -831,7 +830,7 @@ export const AppProvider = ({ children }) => {
         } catch (e) {
           console.warn("Aviso inicializando documento de ejercicios:", e);
         }
-        setExercises(DEFAULT_EXERCISES_DATA);
+        setBaseExercises(DEFAULT_EXERCISES_DATA);
       }
     }, (err) => console.warn("Aviso al cargar ejercicios:", err));
 
@@ -1260,218 +1259,275 @@ export const AppProvider = ({ children }) => {
     }
   };
 
-  // ---------------- Operaciones de Biblioteca de Ejercicios (Admin/Coach) ----------------
+  // ---------------- Personalización Local de Ejercicios (por sesión y dispositivo) ----------------
+  const getLocalExerciseKey = () => {
+    if (currentUser?.uid) return `mp_exercises_custom_v1_${currentUser.uid}`;
+    if (isGuestMode) return 'mp_exercises_custom_v1_guest';
+    return null;
+  };
+
+  const readLocalExerciseOverrides = (storageKey) => {
+    if (!storageKey) return { added: {}, updated: {}, deleted: [] };
+    try {
+      const raw = localStorage.getItem(storageKey);
+      if (!raw) return { added: {}, updated: {}, deleted: [] };
+      const parsed = JSON.parse(raw);
+      return {
+        added: parsed?.added && typeof parsed.added === 'object' ? parsed.added : {},
+        updated: parsed?.updated && typeof parsed.updated === 'object' ? parsed.updated : {},
+        deleted: Array.isArray(parsed?.deleted) ? parsed.deleted : []
+      };
+    } catch {
+      return { added: {}, updated: {}, deleted: [] };
+    }
+  };
+
+  const applyLocalExerciseOverrides = (baseMap, overrides) => {
+    const result = {};
+    Object.entries(baseMap || {}).forEach(([cat, list]) => {
+      result[cat] = Array.isArray(list) ? list.map(item => ({ ...item })) : [];
+    });
+
+    if (!overrides) return result;
+
+    // 1. Eliminar ocultos localmente
+    const deletedSet = new Set(overrides.deleted || []);
+    Object.keys(result).forEach(cat => {
+      result[cat] = result[cat].filter(e => !deletedSet.has(`${cat}:::${e.name}`));
+      if (result[cat].length === 0) {
+        delete result[cat];
+      }
+    });
+
+    // 2. Aplicar ediciones locales
+    Object.entries(overrides.updated || {}).forEach(([origKey, updatedEx]) => {
+      const sepIdx = origKey.indexOf(':::');
+      if (sepIdx === -1) return;
+      const origCat = origKey.slice(0, sepIdx);
+      const origName = origKey.slice(sepIdx + 3);
+      const targetCat = (updatedEx.category || origCat).trim();
+
+      if (result[origCat]) {
+        result[origCat] = result[origCat].filter(e => e.name !== origName);
+        if (result[origCat].length === 0) delete result[origCat];
+      }
+
+      if (!result[targetCat]) result[targetCat] = [];
+      const cleanEx = {
+        name: updatedEx.name,
+        description: updatedEx.description || '',
+        requiresVelocity: Boolean(updatedEx.requiresVelocity)
+      };
+      if (!result[targetCat].some(e => e.name.toLowerCase() === cleanEx.name.toLowerCase())) {
+        result[targetCat].push(cleanEx);
+      }
+    });
+
+    // 3. Añadir ejercicios propios locales
+    Object.entries(overrides.added || {}).forEach(([cat, list]) => {
+      if (!Array.isArray(list)) return;
+      if (!result[cat]) result[cat] = [];
+      list.forEach(ex => {
+        if (!deletedSet.has(`${cat}:::${ex.name}`) && !result[cat].some(e => e.name.toLowerCase() === ex.name.toLowerCase())) {
+          result[cat].push({ ...ex });
+        }
+      });
+    });
+
+    return result;
+  };
+
+  // Recalcular ejercicios visibles al cambiar base oficial o cuenta activa en el teléfono
+  useEffect(() => {
+    const storageKey = currentUser?.uid
+      ? `mp_exercises_custom_v1_${currentUser.uid}`
+      : isGuestMode
+        ? 'mp_exercises_custom_v1_guest'
+        : null;
+    if (!storageKey) {
+      setExercises(baseExercises);
+      return;
+    }
+    const overrides = readLocalExerciseOverrides(storageKey);
+    setExercises(applyLocalExerciseOverrides(baseExercises, overrides));
+  }, [baseExercises, currentUser?.uid, isGuestMode]);
+
+  const hasExerciseEditPermission = () => {
+    const activeRole = currentUserProfile?.role || matchedCoachByUser?.role || currentCoach?.role;
+    return Boolean(
+      isSuperAdmin || (
+        currentUser &&
+        currentUserProfile?.status !== 'suspended' &&
+        matchedCoachByUser?.status !== 'suspended' &&
+        ['super_admin', 'head_coach', 'coach'].includes(activeRole)
+      )
+    );
+  };
+
+  // ---------------- Operaciones de Biblioteca de Ejercicios (Exclusivas por sesión y teléfono) ----------------
   const addExercise = async (category, exerciseData) => {
-    if (!currentUser && !isGuestMode) {
-      showNotification('🔒 Debes iniciar sesión o activar el Modo Invitado para añadir ejercicios.', true);
+    if (!currentUser) {
+      showNotification('🔒 Inicia sesión como Administrador o Entrenador designado para añadir ejercicios.', true);
       setIsAuthModalOpen(true);
       return false;
     }
-
-    if (!currentUser && isGuestMode) {
-      try {
-        const current = { ...exercises };
-        const cat = category.trim();
-        const catList = current[cat] ? [...current[cat]] : [];
-        if (catList.some(e => e.name.toLowerCase() === exerciseData.name.trim().toLowerCase())) {
-          showNotification('Ya existe un ejercicio con ese nombre en esta categoría.', true);
-          return false;
-        }
-        catList.push({
-          name: exerciseData.name.trim(),
-          description: exerciseData.description?.trim() || '',
-          requiresVelocity: Boolean(exerciseData.requiresVelocity)
-        });
-        current[cat] = catList;
-        setGuestStorage(GUEST_STORAGE_KEYS.EXERCISES, current);
-        setExercises(current);
-        showNotification(`Ejercicio "${exerciseData.name}" añadido localmente (Modo Invitado).`);
-        return true;
-      } catch (e) {
-        console.error(e);
-        return false;
-      }
+    if (!hasExerciseEditPermission()) {
+      showNotification('🔒 Solo administradores o entrenadores designados pueden editar ejercicios.', true);
+      return false;
     }
 
     try {
-      const current = { ...exercises };
       const cat = category.trim();
-      const catList = current[cat] ? [...current[cat]] : [];
-      if (catList.some(e => e.name.toLowerCase() === exerciseData.name.trim().toLowerCase())) {
+      const cleanName = exerciseData.name.trim();
+      const existingCatList = exercises[cat] || [];
+      if (existingCatList.some(e => e.name.toLowerCase() === cleanName.toLowerCase())) {
         showNotification('Ya existe un ejercicio con ese nombre en esta categoría.', true);
         return false;
       }
-      catList.push({
-        name: exerciseData.name.trim(),
+
+      const storageKey = getLocalExerciseKey();
+      const overrides = readLocalExerciseOverrides(storageKey);
+      const newEx = {
+        name: cleanName,
         description: exerciseData.description?.trim() || '',
         requiresVelocity: Boolean(exerciseData.requiresVelocity)
-      });
-      current[cat] = catList;
-      await setDoc(exercisesDocRef, current);
-      showNotification(`Ejercicio "${exerciseData.name}" añadido a "${cat}".`);
+      };
+
+      const exKey = `${cat}:::${cleanName}`;
+      overrides.deleted = overrides.deleted.filter(k => k !== exKey);
+      if (!overrides.added[cat]) overrides.added[cat] = [];
+      overrides.added[cat] = [...overrides.added[cat].filter(e => e.name.toLowerCase() !== cleanName.toLowerCase()), newEx];
+
+      localStorage.setItem(storageKey, JSON.stringify(overrides));
+      setExercises(applyLocalExerciseOverrides(baseExercises, overrides));
+      showNotification(`Ejercicio "${cleanName}" guardado solo en tu sesión y dispositivo.`);
       return true;
     } catch (e) {
       console.error(e);
-      showNotification('Error al añadir ejercicio: ' + e.message, true);
+      showNotification('Error al añadir ejercicio local: ' + e.message, true);
       return false;
     }
   };
 
   const updateExercise = async (originalCategory, originalName, updatedData) => {
-    if (!currentUser && !isGuestMode) {
-      showNotification('🔒 Debes iniciar sesión o activar el Modo Invitado para editar ejercicios.', true);
+    if (!currentUser) {
+      showNotification('🔒 Inicia sesión como Administrador o Entrenador designado para editar ejercicios.', true);
       setIsAuthModalOpen(true);
       return false;
     }
-
-    if (!currentUser && isGuestMode) {
-      try {
-        const current = { ...exercises };
-        const targetCategory = (updatedData.category || originalCategory).trim();
-        if (targetCategory !== originalCategory) {
-          if (current[originalCategory]) {
-            current[originalCategory] = current[originalCategory].filter(e => e.name !== originalName);
-            if (current[originalCategory].length === 0) {
-              delete current[originalCategory];
-            }
-          }
-          const newCatList = current[targetCategory] ? [...current[targetCategory]] : [];
-          newCatList.push({
-            name: updatedData.name.trim(),
-            description: updatedData.description?.trim() || '',
-            requiresVelocity: Boolean(updatedData.requiresVelocity)
-          });
-          current[targetCategory] = newCatList;
-        } else {
-          if (current[originalCategory]) {
-            current[originalCategory] = current[originalCategory].map(e => {
-              if (e.name === originalName) {
-                return {
-                  name: updatedData.name.trim(),
-                  description: updatedData.description?.trim() || '',
-                  requiresVelocity: Boolean(updatedData.requiresVelocity)
-                };
-              }
-              return e;
-            });
-          }
-        }
-        setGuestStorage(GUEST_STORAGE_KEYS.EXERCISES, current);
-        setExercises(current);
-        showNotification(`Ejercicio "${updatedData.name}" actualizado localmente (Modo Invitado).`);
-        return true;
-      } catch (e) {
-        console.error(e);
-        return false;
-      }
+    if (!hasExerciseEditPermission()) {
+      showNotification('🔒 Solo administradores o entrenadores designados pueden editar ejercicios.', true);
+      return false;
     }
 
     try {
-      const current = { ...exercises };
+      const storageKey = getLocalExerciseKey();
+      const overrides = readLocalExerciseOverrides(storageKey);
       const targetCategory = (updatedData.category || originalCategory).trim();
-      
-      // Si cambia de categoría
-      if (targetCategory !== originalCategory) {
-        if (current[originalCategory]) {
-          current[originalCategory] = current[originalCategory].filter(e => e.name !== originalName);
-          if (current[originalCategory].length === 0) {
-            delete current[originalCategory];
-          }
-        }
-        const newCatList = current[targetCategory] ? [...current[targetCategory]] : [];
-        newCatList.push({
-          name: updatedData.name.trim(),
-          description: updatedData.description?.trim() || '',
-          requiresVelocity: Boolean(updatedData.requiresVelocity)
+      const cleanName = updatedData.name.trim();
+      const updatedEx = {
+        name: cleanName,
+        category: targetCategory,
+        description: updatedData.description?.trim() || '',
+        requiresVelocity: Boolean(updatedData.requiresVelocity)
+      };
+
+      const addedList = overrides.added[originalCategory] || [];
+      const localIdx = addedList.findIndex(e => e.name === originalName);
+      if (localIdx !== -1) {
+        overrides.added[originalCategory] = addedList.filter(e => e.name !== originalName);
+        if (overrides.added[originalCategory].length === 0) delete overrides.added[originalCategory];
+        if (!overrides.added[targetCategory]) overrides.added[targetCategory] = [];
+        overrides.added[targetCategory].push({
+          name: updatedEx.name,
+          description: updatedEx.description,
+          requiresVelocity: updatedEx.requiresVelocity
         });
-        current[targetCategory] = newCatList;
       } else {
-        // Misma categoría
-        if (current[originalCategory]) {
-          current[originalCategory] = current[originalCategory].map(e => {
-            if (e.name === originalName) {
-              return {
-                name: updatedData.name.trim(),
-                description: updatedData.description?.trim() || '',
-                requiresVelocity: Boolean(updatedData.requiresVelocity)
-              };
-            }
-            return e;
-          });
+        let baseOrigKey = `${originalCategory}:::${originalName}`;
+        const chainedEntry = Object.entries(overrides.updated).find(
+          ([, val]) => (val.category || '') === originalCategory && val.name === originalName
+        );
+        if (chainedEntry) {
+          baseOrigKey = chainedEntry[0];
         }
+        overrides.updated[baseOrigKey] = updatedEx;
       }
 
-      await setDoc(exercisesDocRef, current);
-      showNotification(`Ejercicio "${updatedData.name}" actualizado.`);
+      localStorage.setItem(storageKey, JSON.stringify(overrides));
+      setExercises(applyLocalExerciseOverrides(baseExercises, overrides));
+      showNotification(`Ejercicio "${cleanName}" actualizado solo en tu sesión y dispositivo.`);
       return true;
     } catch (e) {
       console.error(e);
-      showNotification('Error al actualizar ejercicio: ' + e.message, true);
+      showNotification('Error al actualizar ejercicio local: ' + e.message, true);
       return false;
     }
   };
 
   const deleteExercise = async (category, exerciseName) => {
-    if (!currentUser && !isGuestMode) {
-      showNotification('🔒 Debes iniciar sesión o activar el Modo Invitado.', true);
+    if (!currentUser) {
+      showNotification('🔒 Inicia sesión como Administrador o Entrenador designado.', true);
       setIsAuthModalOpen(true);
       return false;
     }
-
-    if (!currentUser && isGuestMode) {
-      try {
-        const current = { ...exercises };
-        if (current[category]) {
-          current[category] = current[category].filter(e => e.name !== exerciseName);
-          if (current[category].length === 0) {
-            delete current[category];
-          }
-        }
-        setGuestStorage(GUEST_STORAGE_KEYS.EXERCISES, current);
-        setExercises(current);
-        showNotification(`Ejercicio "${exerciseName}" eliminado localmente.`);
-        return true;
-      } catch (e) {
-        console.error(e);
-        return false;
-      }
+    if (!hasExerciseEditPermission()) {
+      showNotification('🔒 Solo administradores o entrenadores designados pueden eliminar ejercicios.', true);
+      return false;
     }
 
     try {
-      const current = { ...exercises };
-      if (current[category]) {
-        current[category] = current[category].filter(e => e.name !== exerciseName);
-        if (current[category].length === 0) {
-          delete current[category];
+      const storageKey = getLocalExerciseKey();
+      const overrides = readLocalExerciseOverrides(storageKey);
+
+      if (overrides.added[category]) {
+        overrides.added[category] = overrides.added[category].filter(e => e.name !== exerciseName);
+        if (overrides.added[category].length === 0) delete overrides.added[category];
+      }
+
+      const chainedKey = Object.keys(overrides.updated).find((k) => {
+        const val = overrides.updated[k];
+        return (val.category || '') === category && val.name === exerciseName;
+      });
+      if (chainedKey) {
+        delete overrides.updated[chainedKey];
+        if (!overrides.deleted.includes(chainedKey)) {
+          overrides.deleted.push(chainedKey);
+        }
+      } else {
+        const directKey = `${category}:::${exerciseName}`;
+        if (!overrides.deleted.includes(directKey)) {
+          overrides.deleted.push(directKey);
         }
       }
-      await setDoc(exercisesDocRef, current);
-      showNotification(`Ejercicio "${exerciseName}" eliminado.`);
+
+      localStorage.setItem(storageKey, JSON.stringify(overrides));
+      setExercises(applyLocalExerciseOverrides(baseExercises, overrides));
+      showNotification(`Ejercicio "${exerciseName}" ocultado solo en tu sesión y dispositivo.`);
       return true;
     } catch (e) {
       console.error(e);
-      showNotification('Error al eliminar ejercicio: ' + e.message, true);
+      showNotification('Error al eliminar ejercicio local: ' + e.message, true);
       return false;
     }
   };
 
   const resetDefaultExercises = async () => {
-    if (!currentUser && !isGuestMode) {
-      showNotification('🔒 Debes iniciar sesión para restablecer la biblioteca.', true);
+    if (!currentUser) {
+      showNotification('🔒 Debes iniciar sesión para restablecer tu biblioteca.', true);
       setIsAuthModalOpen(true);
       return false;
     }
-
-    if (!currentUser && isGuestMode) {
-      setGuestStorage(GUEST_STORAGE_KEYS.EXERCISES, DEFAULT_EXERCISES_DATA);
-      setExercises(DEFAULT_EXERCISES_DATA);
-      showNotification('Biblioteca de ejercicios restablecida localmente.');
-      return true;
+    if (!hasExerciseEditPermission()) {
+      showNotification('🔒 Solo administradores o entrenadores designados pueden gestionar ejercicios.', true);
+      return false;
     }
 
     try {
-      await setDoc(exercisesDocRef, DEFAULT_EXERCISES_DATA);
-      showNotification('Biblioteca de ejercicios restablecida.');
+      const storageKey = getLocalExerciseKey();
+      if (storageKey) localStorage.removeItem(storageKey);
+      setExercises(baseExercises);
+      showNotification('Tus cambios locales de ejercicios fueron restablecidos a la biblioteca oficial.');
       return true;
     } catch (e) {
       console.error(e);
@@ -1823,6 +1879,14 @@ export const AppProvider = ({ children }) => {
     : rawResolvedCoach;
 
   const isHeadCoach = isSuperAdmin || (currentCoach?.role === 'head_coach' && currentCoach?.status !== 'suspended');
+  const canEditExercises = Boolean(
+    isSuperAdmin || (
+      currentUser &&
+      currentUserProfile?.status !== 'suspended' &&
+      matchedCoachByUser?.status !== 'suspended' &&
+      ['super_admin', 'head_coach', 'coach'].includes(currentUserProfile?.role || matchedCoachByUser?.role || currentCoach?.role)
+    )
+  );
 
   // Verifica si el entrenador activo tiene acceso para gestionar un grupo
   const hasAccessToGroup = (groupId) => {
@@ -2243,6 +2307,7 @@ export const AppProvider = ({ children }) => {
       currentCoach,
       isHeadCoach,
       isSuperAdmin,
+      canEditExercises,
       hasAccessToGroup,
       hasAccessToAthlete,
       rmRecords,
