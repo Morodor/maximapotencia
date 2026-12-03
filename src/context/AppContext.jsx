@@ -681,9 +681,10 @@ export const AppProvider = ({ children }) => {
     rmRecordsRef,
     powerRecordsRef,
     sessionsRef,
-    exercisesDocRef,
-    appUpdateDocRef
+    exercisesDocRef
   } = currentGymRefs;
+  // Las actualizaciones OTA y comunicados globales siempre leen del gimnasio principal para llegar a todas las sedes
+  const appUpdateDocRef = getGymRefs(DEFAULT_GYM_ID).appUpdateDocRef;
 
   const switchGym = (newGymId) => {
     if (!newGymId || !newGymId.trim()) return;
@@ -840,12 +841,12 @@ export const AppProvider = ({ children }) => {
       }
     }, (err) => console.warn("Aviso al cargar perfil:", err));
 
-    const unsubUpdate = onSnapshot(refs.appUpdateDocRef, (docSnap) => {
+    const unsubUpdate = onSnapshot(appUpdateDocRef, (docSnap) => {
       if (docSnap.exists()) {
         setAppUpdateInfo(docSnap.data());
       } else {
         // Inicializar documento de actualización si no existe
-        setDoc(refs.appUpdateDocRef, {
+        setDoc(appUpdateDocRef, {
           latestVersion: CURRENT_APP_VERSION,
           releaseDate: '2026-11-12',
           releaseNotes: '• Soporte multi-gimnasio y caché offline persistente.\n• Subida de fotos de atletas desde cámara y galería.\n• Compartir resumen de sesión directamente por WhatsApp.',
