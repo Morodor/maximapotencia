@@ -43,11 +43,18 @@
         </provider>
     </application>
 
-    <!-- Visibilidad de paquetes para Android 11+ (Suite Máxima Potencia & Speed Tracker) -->
+    <!-- Visibilidad de paquetes para Android 11+ (Suite Máxima Potencia & VBT Lab) -->
     <queries>
+        <package android:name="com.vbtlab" />
+        <package android:name="com.vbtlab.app" />
+        <package android:name="com.bayronquezada.vbtlab" />
         <package android:name="com.speedtracker" />
         <package android:name="com.speedtracker.app" />
         <package android:name="com.bayronquezada.speedtracker" />
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="vbtlab" />
+        </intent>
         <intent>
             <action android:name="android.intent.action.VIEW" />
             <data android:scheme="speedtracker" />

@@ -742,27 +742,35 @@ export const BarbellCameraTracker = ({ onRecordSaved }) => {
           </div>
         </div>
 
-        {/* Acceso Rápido Suite Speed Tracker */}
+        {/* Acceso Rápido Suite VBT Lab (solo velocidad de desplazamiento del disco) */}
         <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800/80">
-          <span className="text-[11px] text-slate-400">
-            ¿Quieres medir con análisis de alta precisión empírica?
-          </span>
-          <button
-            type="button"
-            onClick={async () => {
-              const aName = athletes.find(a => a.id === selectedAthlete)?.name || 'Atleta';
-              await launchSpeedTracker({
-                athleteName: aName,
-                exercise: selectedExercise,
-                load: parseFloat(load) || 0
-              });
-            }}
-            className="text-xs font-bold text-amber-400 hover:text-amber-300 flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500/10 border border-amber-500/20 transition-all hover:bg-amber-500/20 active:scale-95"
-            title="Lanzar Speed Tracker con este atleta y carga"
-          >
-            <Zap className="w-3.5 h-3.5 fill-amber-400" />
-            <span>Medir esta serie con Speed Tracker 🚀</span>
-          </button>
+          {trackerMode === 'barbell' ? (
+            <>
+              <span className="text-[11px] text-slate-400">
+                ¿Quieres medir la velocidad de desplazamiento del disco con precisión óptica?
+              </span>
+              <button
+                type="button"
+                onClick={async () => {
+                  const aName = athletes.find(a => a.id === selectedAthlete)?.name || 'Atleta';
+                  await launchSpeedTracker({
+                    athleteName: aName,
+                    exercise: selectedExercise,
+                    load: parseFloat(load) || 0
+                  });
+                }}
+                className="text-xs font-bold text-amber-400 hover:text-amber-300 flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500/10 border border-amber-500/20 transition-all hover:bg-amber-500/20 active:scale-95"
+                title="Lanzar VBT Lab con este atleta y carga"
+              >
+                <Zap className="w-3.5 h-3.5 fill-amber-400" />
+                <span>Medir velocidad del disco en VBT Lab 🚀</span>
+              </button>
+            </>
+          ) : (
+            <span className="text-[11px] text-slate-400">
+              Nota: VBT Lab mide únicamente velocidad de desplazamiento del disco. Próximamente lanzaremos una app dedicada para altura de salto.
+            </span>
+          )}
         </div>
       </div>
 

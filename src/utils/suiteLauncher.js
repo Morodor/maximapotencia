@@ -1,18 +1,24 @@
 /**
  * Suite Máxima Potencia - Vinculación de Ecosistema
- * Permite comunicar e iniciar Speed Tracker desde Máxima Potencia
- * pasando el contexto del levantamiento (atleta, ejercicio, peso).
+ * Permite comunicar e iniciar VBT Lab (medición exclusiva de velocidad de desplazamiento del disco)
+ * desde Máxima Potencia pasando el contexto del levantamiento (atleta, ejercicio, carga).
  */
 
 const SUITE_STORAGE_KEY = 'mp_suite_config';
 
 export const DEFAULT_SUITE_CONFIG = {
   speedTracker: {
-    name: 'Speed Tracker',
-    packageName: 'com.speedtracker',
-    alternativePackages: ['com.speedtracker.app', 'com.bayronquezada.speedtracker'],
-    scheme: 'speedtracker://',
-    webUrl: 'https://speedtracker.web.app',
+    name: 'VBT Lab',
+    packageName: 'com.vbtlab',
+    alternativePackages: [
+      'com.vbtlab.app',
+      'com.bayronquezada.vbtlab',
+      'com.speedtracker',
+      'com.speedtracker.app',
+      'com.bayronquezada.speedtracker'
+    ],
+    scheme: 'vbtlab://',
+    webUrl: 'https://vbtlab.web.app',
     enabled: true
   }
 };
@@ -22,11 +28,21 @@ export const getSuiteConfig = () => {
     const saved = localStorage.getItem(SUITE_STORAGE_KEY);
     if (!saved) return DEFAULT_SUITE_CONFIG;
     const parsed = JSON.parse(saved);
-    
-    // Migrar si tenía guardado el ID anterior con .app
+
+    // Migrar automáticamente configuraciones heredadas de Speed Tracker hacia VBT Lab
     let currentPkg = parsed.speedTracker?.packageName;
-    if (currentPkg === 'com.speedtracker.app') {
-      currentPkg = 'com.speedtracker';
+    if (!currentPkg || currentPkg === 'com.speedtracker' || currentPkg === 'com.speedtracker.app') {
+      currentPkg = DEFAULT_SUITE_CONFIG.speedTracker.packageName;
+    }
+
+    let currentScheme = parsed.speedTracker?.scheme;
+    if (!currentScheme || currentScheme === 'speedtracker://') {
+      currentScheme = DEFAULT_SUITE_CONFIG.speedTracker.scheme;
+    }
+
+    let currentWebUrl = parsed.speedTracker?.webUrl;
+    if (!currentWebUrl || currentWebUrl === 'https://speedtracker.web.app') {
+      currentWebUrl = DEFAULT_SUITE_CONFIG.speedTracker.webUrl;
     }
 
     return {
@@ -35,7 +51,10 @@ export const getSuiteConfig = () => {
       speedTracker: {
         ...DEFAULT_SUITE_CONFIG.speedTracker,
         ...(parsed.speedTracker || {}),
-        packageName: currentPkg || DEFAULT_SUITE_CONFIG.speedTracker.packageName
+        name: 'VBT Lab',
+        packageName: currentPkg,
+        scheme: currentScheme,
+        webUrl: currentWebUrl
       }
     };
   } catch (e) {
@@ -53,7 +72,7 @@ export const saveSuiteConfig = (newConfig) => {
 };
 
 /**
- * Comprueba si la app nativa Speed Tracker está instalada en el dispositivo Android.
+ * Comprueba si la app nativa VBT Lab está instalada en el dispositivo Android.
  * Retorna true si está instalada, false si no, o null si estamos en navegador web.
  */
 export const checkSpeedTrackerInstalled = async () => {
@@ -89,7 +108,7 @@ export const checkSpeedTrackerInstalled = async () => {
 };
 
 /**
- * Lanza Speed Tracker con los parámetros de la serie activa.
+ * Lanza VBT Lab con los parámetros de la serie activa (velocidad de desplazamiento del disco).
  */
 export const launchSpeedTracker = async (liftContext = {}) => {
   const config = getSuiteConfig();
@@ -99,6 +118,7 @@ export const launchSpeedTracker = async (liftContext = {}) => {
     athlete: athleteName,
     exercise: exercise,
     load: String(load || 0),
+    mode: 'disc_velocity',
     source: 'maximapotencia',
     callback: 'maximapotencia://vbt-result'
   }).toString();
@@ -116,6 +136,7 @@ export const launchSpeedTracker = async (liftContext = {}) => {
           athlete: athleteName,
           exercise: exercise,
           load: String(load || 0),
+          mode: 'disc_velocity',
           source: 'maximapotencia'
         }
       });
@@ -140,7 +161,7 @@ export const launchSpeedTracker = async (liftContext = {}) => {
       return {
         success: false,
         reason: 'NOT_INSTALLED',
-        message: 'Speed Tracker no está instalado en este dispositivo.',
+        message: 'VBT Lab no está instalado en este dispositivo.',
         webUrl: config.speedTracker.webUrl
       };
     } catch (err) {
@@ -150,11 +171,9 @@ export const launchSpeedTracker = async (liftContext = {}) => {
 
   // 2. Fallback Navegador Web / PWA
   try {
-    // Intentar abrir por deep link URI
     window.location.href = schemeUrl;
     return { success: true, method: 'scheme' };
   } catch (e) {
-    // Si no se puede abrir el scheme, sugerir web
     if (config.speedTracker.webUrl) {
       window.open(config.speedTracker.webUrl, '_blank');
       return { success: true, method: 'web' };

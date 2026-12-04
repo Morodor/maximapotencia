@@ -103,7 +103,7 @@ export const SettingsView = () => {
   const [pubNotes, setPubNotes] = useState('');
   const [pubMandatory, setPubMandatory] = useState(false);
 
-  // Estados para Ecosistema Suite (Speed Tracker)
+  // Estados para Ecosistema Suite (VBT Lab)
   const [suiteConfig, setSuiteConfig] = useState(getSuiteConfig());
   const [themeCategoryFilter, setThemeCategoryFilter] = useState('all'); // 'all' | 'light' | 'tinted' | 'dark' | 'custom'
   const [hexDrafts, setHexDrafts] = useState({
@@ -147,9 +147,9 @@ export const SettingsView = () => {
   useEffect(() => {
     const cfg = getSuiteConfig();
     setSuiteConfig(cfg);
-    setSuitePackage(cfg.speedTracker?.packageName || 'com.speedtracker');
-    setSuiteScheme(cfg.speedTracker?.scheme || 'speedtracker://');
-    setSuiteWebUrl(cfg.speedTracker?.webUrl || 'https://speedtracker.web.app');
+    setSuitePackage(cfg.speedTracker?.packageName || 'com.vbtlab');
+    setSuiteScheme(cfg.speedTracker?.scheme || 'vbtlab://');
+    setSuiteWebUrl(cfg.speedTracker?.webUrl || 'https://vbtlab.web.app');
   }, []);
 
   const handleSaveSuiteConfig = (e) => {
@@ -158,9 +158,10 @@ export const SettingsView = () => {
       ...suiteConfig,
       speedTracker: {
         ...suiteConfig.speedTracker,
-        packageName: suitePackage.trim() || 'com.speedtracker',
-        scheme: suiteScheme.trim() || 'speedtracker://',
-        webUrl: suiteWebUrl.trim() || 'https://speedtracker.web.app'
+        name: 'VBT Lab',
+        packageName: suitePackage.trim() || 'com.vbtlab',
+        scheme: suiteScheme.trim() || 'vbtlab://',
+        webUrl: suiteWebUrl.trim() || 'https://vbtlab.web.app'
       }
     };
     saveSuiteConfig(updated);
@@ -170,14 +171,14 @@ export const SettingsView = () => {
   };
 
   const handleTestSpeedTracker = async () => {
-    setSuiteTestingMsg({ loading: true, text: 'Probando enlace con Speed Tracker...' });
+    setSuiteTestingMsg({ loading: true, text: 'Probando enlace con VBT Lab...' });
     const res = await launchSpeedTracker({
       athleteName: currentCoach?.name || 'Coach Test',
       exercise: 'Sentadilla Test',
       load: 100
     });
     if (res.success) {
-      setSuiteTestingMsg({ success: true, text: '¡Speed Tracker iniciado correctamente!' });
+      setSuiteTestingMsg({ success: true, text: '¡VBT Lab iniciado correctamente!' });
     } else {
       setSuiteTestingMsg({ error: true, text: res.message || 'No se pudo abrir automáticamente. Verifica el ID o instalación.' });
     }
@@ -1249,6 +1250,73 @@ export const SettingsView = () => {
           </div>
         )}
 
+        {/* Tarjeta Oficial de Descarga APK (solo en Web) */}
+        {!Capacitor.isNativePlatform() && (() => {
+          const apkUrl = appUpdateInfo?.downloadUrl || appUpdateInfo?.apkUrl || DEFAULT_APK_URL;
+          const latestVer = appUpdateInfo?.latestVersion || currentAppVersion;
+          const waShareText = `📲 *Descarga Máxima Potencia v${latestVer} para Android (.apk):*\n${apkUrl}`;
+
+          return (
+            <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-emerald-950/35 via-slate-950/80 to-slate-900 border border-emerald-500/35 space-y-3">
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div className="flex items-start gap-3">
+                  <div className="w-11 h-11 rounded-2xl bg-emerald-500/20 border border-emerald-500/40 text-emerald-400 flex items-center justify-center shrink-0">
+                    <Smartphone className="w-6 h-6" />
+                  </div>
+                  <div>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <h4 className="text-sm font-extrabold text-white">App Oficial para Android (.apk)</h4>
+                      <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                        v{latestVer} • ~5 MB
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-400 mt-1 leading-relaxed">
+                      Descarga el instalador para llevar el registro de 1RM, VBT y fichas directamente en tu teléfono Android (acepta orígenes desconocidos al abrir el archivo).
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <a
+                    href={apkUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    download="Maxima_Potencia.apk"
+                    className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold shadow-lg shadow-emerald-950/40 transition-all active:scale-95"
+                  >
+                    <Download className="w-4 h-4" />
+                    <span>Descargar APK</span>
+                  </a>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard?.writeText(apkUrl);
+                      showNotification('Enlace de descarga APK copiado al portapapeles.');
+                    }}
+                    className="flex items-center gap-1.5 px-3 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-bold transition-colors"
+                    title="Copiar enlace de descarga"
+                  >
+                    <Copy className="w-3.5 h-3.5" />
+                    <span>Copiar Link</span>
+                  </button>
+
+                  <a
+                    href={`https://wa.me/?text=${encodeURIComponent(waShareText)}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex items-center gap-1.5 px-3 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-emerald-400 border border-slate-700 text-xs font-bold transition-colors"
+                    title="Compartir descarga por WhatsApp"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    <span>WhatsApp</span>
+                  </a>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
+
         {/* Panel de Publicación para Head Coach */}
         {isHeadCoach && (
           <div className="border-t border-slate-800/80 pt-3">
@@ -1339,7 +1407,7 @@ export const SettingsView = () => {
         )}
       </div>
 
-      {/* Sección 4: Ecosistema Suite Máxima Potencia (Speed Tracker) */}
+      {/* Sección 4: Ecosistema Suite Máxima Potencia (VBT Lab) */}
       <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 lg:p-8 space-y-5 shadow-xl">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-3">
@@ -1350,11 +1418,11 @@ export const SettingsView = () => {
               <div className="flex items-center gap-2">
                 <h3 className="text-xl font-bold text-white">Ecosistema Suite Máxima Potencia</h3>
                 <span className="text-[10px] bg-red-500/20 text-red-300 border border-red-500/30 font-bold px-2.5 py-0.5 rounded-full">
-                  Speed Tracker
+                  VBT Lab
                 </span>
               </div>
               <p className="text-xs text-slate-400">
-                Vinculación de aplicaciones hermanas para medición cinemática y análisis de levantamientos.
+                Vinculación directa para medir velocidad de desplazamiento del disco (próximamente app dedicada para saltos).
               </p>
             </div>
           </div>
@@ -1370,11 +1438,11 @@ export const SettingsView = () => {
                 type="text"
                 value={suitePackage}
                 onChange={e => setSuitePackage(e.target.value)}
-                placeholder="com.speedtracker"
+                placeholder="com.vbtlab"
                 className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3.5 py-2.5 text-white font-mono text-xs focus:outline-none focus:ring-2 focus:ring-red-500"
               />
               <span className="text-[11px] text-slate-500 mt-1 block">
-                Nombre de paquete con el que compilaste tu app Speed Tracker.
+                Nombre de paquete con el que compilaste tu app VBT Lab.
               </span>
             </div>
 
@@ -1386,7 +1454,7 @@ export const SettingsView = () => {
                 type="text"
                 value={suiteScheme}
                 onChange={e => setSuiteScheme(e.target.value)}
-                placeholder="speedtracker://"
+                placeholder="vbtlab://"
                 className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3.5 py-2.5 text-white font-mono text-xs focus:outline-none focus:ring-2 focus:ring-red-500"
               />
               <span className="text-[11px] text-slate-500 mt-1 block">
@@ -1403,7 +1471,7 @@ export const SettingsView = () => {
               type="url"
               value={suiteWebUrl}
               onChange={e => setSuiteWebUrl(e.target.value)}
-              placeholder="https://speedtracker.web.app"
+              placeholder="https://vbtlab.web.app"
               className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3.5 py-2.5 text-white font-mono text-xs focus:outline-none focus:ring-2 focus:ring-red-500"
             />
           </div>
@@ -1439,7 +1507,7 @@ export const SettingsView = () => {
               className="flex items-center gap-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold px-4 py-2.5 rounded-xl border border-slate-700 transition-colors"
             >
               <Zap className="w-3.5 h-3.5 text-amber-400" />
-              <span>Probar Enlace con Speed Tracker</span>
+              <span>Probar Enlace con VBT Lab</span>
             </button>
 
             <button

@@ -1,5 +1,7 @@
 import React from 'react';
+import { Capacitor } from '@capacitor/core';
 import { useApp } from '../../context/AppContext';
+import { DEFAULT_APK_URL } from '../../utils/updateManager';
 import { UserAvatar } from '../common/UserAvatar';
 import { 
   LayoutDashboard, 
@@ -16,7 +18,9 @@ import {
   HelpCircle, 
   Settings,
   User,
-  Crown 
+  Crown,
+  Smartphone,
+  Download
 } from 'lucide-react';
 
 export const navItems = [
@@ -35,7 +39,9 @@ export const navItems = [
 ];
 
 export const Sidebar = () => {
-  const { currentPanel, setCurrentPanel, currentUser, currentUserProfile, currentCoach, setIsAuthModalOpen, isGuestMode, currentAppVersion, isSuperAdmin } = useApp();
+  const { currentPanel, setCurrentPanel, currentUser, currentUserProfile, currentCoach, setIsAuthModalOpen, isGuestMode, currentAppVersion, isSuperAdmin, appUpdateInfo } = useApp();
+  const isNative = Capacitor.isNativePlatform();
+  const apkDownloadUrl = appUpdateInfo?.downloadUrl || appUpdateInfo?.apkUrl || DEFAULT_APK_URL;
 
   return (
     <aside className="no-print w-60 bg-slate-900 border-r border-slate-800 flex-shrink-0 hidden lg:flex flex-col p-2.5">
@@ -48,7 +54,7 @@ export const Sidebar = () => {
             </div>
             <div className="min-w-0">
               <h1 className="text-sm font-extrabold text-white tracking-tight leading-tight truncate">Máxima Potencia</h1>
-              <span className="text-[10px] font-mono text-red-400 font-semibold block leading-tight">v{currentAppVersion || '2.5.8'} Pro</span>
+              <span className="text-[10px] font-mono text-red-400 font-semibold block leading-tight">v{currentAppVersion || '2.5.9'} Pro</span>
             </div>
           </div>
         </div>
@@ -152,8 +158,25 @@ export const Sidebar = () => {
           })}
         </nav>
 
-        {/* Footer Link to YouTube */}
-        <div className="p-1.5 border-t border-slate-700/50 shrink-0">
+        {/* Footer: Descarga APK (solo en Web) + YouTube */}
+        <div className="p-1.5 border-t border-slate-700/50 shrink-0 space-y-1">
+          {!isNative && (
+            <a
+              href={apkDownloadUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              download="Maxima_Potencia.apk"
+              className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs font-bold bg-emerald-600/15 hover:bg-emerald-600/25 text-emerald-300 border border-emerald-500/30 transition-colors"
+              title="Descargar instalador oficial para teléfonos y tablets Android"
+            >
+              <span className="flex items-center gap-2 min-w-0">
+                <Smartphone className="w-4 h-4 text-emerald-400 shrink-0" />
+                <span className="truncate">App Android (.apk)</span>
+              </span>
+              <Download className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+            </a>
+          )}
+
           <a
             href="https://www.youtube.com/@M%C3%A1ximaPotencia3000"
             target="_blank"

@@ -111,7 +111,7 @@ export const PowerView = () => {
         </div>
       </div>
 
-      {/* Banner de Integración Suite Speed Tracker */}
+      {/* Banner de Integración Suite VBT Lab */}
       <div className="bg-gradient-to-r from-red-950/40 via-slate-900 to-slate-900 border border-red-500/30 p-4 rounded-3xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-xl">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-2xl bg-red-600/20 border border-red-500/30 text-red-500 flex items-center justify-center shrink-0">
@@ -119,13 +119,13 @@ export const PowerView = () => {
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <span className="text-white font-bold text-sm">Suite Máxima Potencia • Speed Tracker</span>
+              <span className="text-white font-bold text-sm">Suite Máxima Potencia • VBT Lab</span>
               <span className="text-[10px] bg-red-500/20 text-red-300 border border-red-500/30 font-bold px-2 py-0.5 rounded-full">
-                Ecosistema
+                Velocidad de Disco
               </span>
             </div>
             <p className="text-xs text-slate-400 mt-0.5">
-              ¿Deseas medir con tu app Speed Tracker? Vincula tu serie en 1 toque para análisis óptico empírico.
+              ¿Deseas medir la velocidad de desplazamiento del disco con VBT Lab? Vincula tu serie en 1 toque (próximamente app dedicada para saltos).
             </p>
           </div>
         </div>
@@ -135,7 +135,7 @@ export const PowerView = () => {
           className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-xs shadow-lg shadow-red-950/50 transition-all active:scale-95 shrink-0 whitespace-nowrap w-full sm:w-auto justify-center"
         >
           <Zap className="w-4 h-4 fill-white" />
-          <span>Abrir Speed Tracker</span>
+          <span>Abrir VBT Lab</span>
         </button>
       </div>
 

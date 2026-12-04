@@ -1,8 +1,8 @@
 {
-  "latestVersion": "2.5.8",
+  "latestVersion": "2.5.9",
   "releaseDate": "2026-12-04",
-  "downloadUrl": "https://github.com/Morodor/maximapotencia/releases/download/v2.5.8/Maxima_Potencia.apk",
-  "apkUrl": "https://github.com/Morodor/maximapotencia/releases/download/v2.5.8/Maxima_Potencia.apk",
+  "downloadUrl": "https://github.com/Morodor/maximapotencia/releases/download/v2.5.9/Maxima_Potencia.apk",
+  "apkUrl": "https://github.com/Morodor/maximapotencia/releases/download/v2.5.9/Maxima_Potencia.apk",
   "mandatory": false,
-  "releaseNotes": "• Radar 8D Comparativo ('Antes vs Ahora') con Empuje Tren Superior en Perfiles e Informes PDF A4.\n• Historial de Peso Corporal, Categoría Oficial IWF (M/F), curva de Fuerza Relativa y aviso de pesaje mensual (30d).\n• Dashboard Command Center: % de asistencia real por cuadrilla, racha semanal y detector de estancamiento (+45d sin ≥90% 1RM).\n• 20 temas alineados en grilla uniforme + Estudio de Tema Personalizado y mejora del aviso de actualización OTA."
+  "releaseNotes": "• Descarga directa de la App Android (.apk) integrada en la versión Web (Menú Lateral, Menú Más, Ajustes con Copiar/WhatsApp y Login).\n• Ecosistema actualizado a VBT Lab: redirección enfocada exclusivamente en medir la velocidad de desplazamiento del disco (próximamente app dedicada para saltos).\n• Incluye Radar 8D Comparativo, Historial de Peso IWF y Control de Asistencia/Plateau."
 }

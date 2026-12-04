@@ -56,7 +56,7 @@ export const SpeedTrackerModal = ({
   if (!isOpen) return null;
 
   const handleLaunch = async () => {
-    setLaunchMessage({ type: 'loading', text: 'Iniciando vinculación con Speed Tracker...' });
+    setLaunchMessage({ type: 'loading', text: 'Iniciando vinculación con VBT Lab...' });
     const result = await launchSpeedTracker({
       athleteName,
       exercise,
@@ -67,8 +67,8 @@ export const SpeedTrackerModal = ({
       setLaunchMessage({
         type: 'success',
         text: result.method === 'native' || result.method === 'native-alt'
-          ? '¡Speed Tracker abierto con éxito en tu dispositivo!'
-          : 'Redirección a Speed Tracker iniciada.'
+          ? '¡VBT Lab abierto con éxito en tu dispositivo!'
+          : 'Redirección a VBT Lab iniciada.'
       });
       setTimeout(() => {
         onClose();
@@ -76,7 +76,7 @@ export const SpeedTrackerModal = ({
     } else {
       setLaunchMessage({
         type: 'error',
-        text: result.message || 'No se pudo abrir automáticamente. Verifica que Speed Tracker esté instalado.'
+        text: result.message || 'No se pudo abrir automáticamente. Verifica que VBT Lab esté instalado.'
       });
     }
   };
@@ -86,8 +86,9 @@ export const SpeedTrackerModal = ({
       ...suiteConfig,
       speedTracker: {
         ...suiteConfig.speedTracker,
-        packageName: pkgInput.trim() || 'com.speedtracker',
-        scheme: schemeInput.trim() || 'speedtracker://'
+        name: 'VBT Lab',
+        packageName: pkgInput.trim() || 'com.vbtlab',
+        scheme: schemeInput.trim() || 'vbtlab://'
       }
     };
     saveSuiteConfig(updated);
@@ -109,11 +110,11 @@ export const SpeedTrackerModal = ({
               <div className="flex flex-wrap items-center gap-2">
                 <h3 className="text-sm sm:text-base font-bold text-white whitespace-nowrap">Suite Máxima Potencia</h3>
                 <span className="inline-flex items-center justify-center text-center whitespace-nowrap text-[10px] sm:text-[11px] bg-red-600 text-white font-bold px-3 py-0.5 rounded-full shadow-sm tracking-wide shrink-0">
-                  Speed Tracker
+                  VBT Lab
                 </span>
               </div>
               <p className="text-[11px] sm:text-xs text-slate-400 truncate mt-0.5">
-                Análisis cinemático óptico de precisión empírica
+                Medición de velocidad de desplazamiento del disco
               </p>
             </div>
           </div>
@@ -130,7 +131,7 @@ export const SpeedTrackerModal = ({
           {/* Ficha del levantamiento a transferir */}
           <div className="bg-slate-950/80 border border-slate-800 rounded-2xl p-4">
             <span className="text-[10px] uppercase font-bold text-slate-400 tracking-wider block mb-2">
-              Contexto de la Serie para Speed Tracker
+              Contexto de la Serie para VBT Lab
             </span>
             <div className="grid grid-cols-3 gap-2 text-center">
               <div className="bg-slate-900/90 border border-slate-800/80 p-2.5 rounded-xl">
@@ -153,7 +154,7 @@ export const SpeedTrackerModal = ({
             <div className="flex items-center gap-2.5">
               <Smartphone className="w-4 h-4 text-slate-400" />
               <div>
-                <span className="text-slate-300 font-semibold block">Detección de Speed Tracker:</span>
+                <span className="text-slate-300 font-semibold block">Detección de VBT Lab:</span>
                 <span className="text-[11px] text-slate-400">
                   {detectStatus.checking ? (
                     'Comprobando instalación en Android...'
@@ -185,7 +186,7 @@ export const SpeedTrackerModal = ({
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold text-white flex items-center gap-1.5">
                   <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-                  <span>Configuración de Paquete Speed Tracker</span>
+                  <span>Configuración de Paquete VBT Lab</span>
                 </span>
                 <button
                   onClick={checkInstallStatus}
@@ -204,11 +205,11 @@ export const SpeedTrackerModal = ({
                   type="text"
                   value={pkgInput}
                   onChange={e => setPkgInput(e.target.value)}
-                  placeholder="com.speedtracker"
+                  placeholder="com.vbtlab"
                   className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white font-mono text-xs focus:outline-none focus:ring-2 focus:ring-red-500"
                 />
                 <span className="text-[10px] text-slate-500 block mt-1">
-                  Ejemplo: com.speedtracker o com.bayronquezada.speedtracker
+                  Ejemplo: com.vbtlab o com.bayronquezada.vbtlab
                 </span>
               </div>
 
@@ -220,7 +221,7 @@ export const SpeedTrackerModal = ({
                   type="text"
                   value={schemeInput}
                   onChange={e => setSchemeInput(e.target.value)}
-                  placeholder="speedtracker://"
+                  placeholder="vbtlab://"
                   className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white font-mono text-xs focus:outline-none focus:ring-2 focus:ring-red-500"
                 />
               </div>
@@ -270,7 +271,7 @@ export const SpeedTrackerModal = ({
               <span>¿Cómo funciona la Suite?</span>
             </p>
             <p>
-              Al presionar <strong>"Abrir Speed Tracker"</strong>, Máxima Potencia transmite los datos de la serie activa para que grabes y calibres tu levantamiento directamente con los algoritmos especializados de Speed Tracker.
+              Al presionar <strong>"Abrir VBT Lab"</strong>, Máxima Potencia transmite los datos de la serie activa para medir exclusivamente la <strong>velocidad del desplazamiento del disco</strong>. Para altura de salto lanzaremos próximamente una app dedicada.
             </p>
           </div>
         </div>
@@ -289,7 +290,7 @@ export const SpeedTrackerModal = ({
             className="w-full sm:w-auto flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold shadow-lg shadow-red-950/50 transition-all active:scale-95"
           >
             <Zap className="w-4 h-4 fill-white" />
-            <span>Abrir Speed Tracker Ahora</span>
+            <span>Abrir VBT Lab Ahora</span>
             <ArrowRight className="w-4 h-4" />
           </button>
         </div>
