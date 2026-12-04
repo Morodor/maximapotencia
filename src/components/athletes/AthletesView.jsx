@@ -187,6 +187,7 @@ export const AthletesView = () => {
                 <th className="py-4 px-5">Atleta</th>
                 <th className="py-4 px-3 text-center">Edad / Peso</th>
                 <th className="py-4 px-3 text-center">Sent. Post / Ant</th>
+                <th className="py-4 px-3 text-center">Empuje Sup.</th>
                 <th className="py-4 px-3 text-center">Clean / Snatch (DLP)</th>
                 <th className="py-4 px-3 text-center">CMJ Prom.</th>
                 <th className="py-4 px-3 text-center">F. Rel. / VBT</th>
@@ -196,7 +197,7 @@ export const AthletesView = () => {
             <tbody className="divide-y divide-slate-800/60 text-sm">
               {filteredAthletes.length === 0 ? (
                 <tr>
-                  <td colSpan="7" className="text-center py-12 text-slate-500">
+                  <td colSpan="8" className="text-center py-12 text-slate-500">
                     {searchTerm || selectedGroupFilter !== 'all' 
                       ? 'No se encontraron atletas con ese criterio o en este grupo.' 
                       : 'No hay atletas registrados aún.'}
@@ -246,6 +247,10 @@ export const AthletesView = () => {
                     <td className="py-3.5 px-3 text-center font-mono text-xs font-semibold text-white">
                       <div>{perf.bestBackSquat > 0 ? `${perf.bestBackSquat} kg` : '-'}</div>
                       <div className="text-[11px] text-slate-400">{perf.bestFrontSquat > 0 ? `Ant: ${perf.bestFrontSquat} kg` : 'Ant: -'}</div>
+                    </td>
+                    <td className="py-3.5 px-3 text-center font-mono text-xs font-semibold text-orange-400">
+                      <div>{perf.bestUpperPush > 0 ? `${perf.bestUpperPush} kg` : '-'}</div>
+                      <div className="text-[10px] text-slate-500">{perf.relUpperPush !== '-' ? `${perf.relUpperPush}x` : ''}</div>
                     </td>
                     <td className="py-3.5 px-3 text-center font-mono text-xs font-semibold">
                       <div className="text-emerald-400">{perf.bestClean > 0 ? `C: ${perf.bestClean} kg` : 'C: -'}</div>

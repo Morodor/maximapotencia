@@ -152,80 +152,86 @@ export const AthleteProfileModal = ({ athlete, isOpen, onClose, onGoToHistory })
           </div>
         </div>
 
-        {/* Radar 7D + Los 7 Pilares Oficiales */}
+        {/* Radar 8D + Los 8 Pilares Oficiales (Cuadrícula Par Simétrica) */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 my-6 items-center">
           <div className="lg:col-span-5 bg-slate-800/40 border border-slate-800 rounded-2xl p-4 flex flex-col items-center">
             <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400 mb-1">
-              Radar 7D de Rendimiento
+              Radar 8D de Rendimiento
             </span>
-            <RadarChart data={perf.radarData} theme="dark" size={260} />
+            <RadarChart data={perf.radarData} theme="dark" size={265} />
           </div>
 
-          <div className="lg:col-span-7 grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-            <div className="bg-slate-800/70 border border-slate-700/50 p-3.5 rounded-2xl">
-              <span className="text-[10px] font-bold text-slate-400 uppercase block">Sent. Posterior</span>
-              <p className="text-lg font-black text-white font-mono mt-0.5">
+          <div className="lg:col-span-7 grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+            <div className="bg-slate-800/70 border border-slate-700/50 p-3 rounded-2xl">
+              <span className="text-[10px] font-bold text-slate-400 uppercase block truncate">Sent. Posterior</span>
+              <p className="text-base font-black text-white font-mono mt-0.5">
                 {perf.bestBackSquat > 0 ? `${perf.bestBackSquat} kg` : 'N/R'}
               </p>
               <p className="text-[10px] text-slate-500 font-mono">{perf.relBackSquat !== '-' ? `${perf.relBackSquat}x BW` : '1RM'}</p>
             </div>
 
-            <div className="bg-slate-800/70 border border-slate-700/50 p-3.5 rounded-2xl">
-              <span className="text-[10px] font-bold text-slate-400 uppercase block">Sent. Anterior</span>
-              <p className="text-lg font-black text-white font-mono mt-0.5">
+            <div className="bg-slate-800/70 border border-slate-700/50 p-3 rounded-2xl">
+              <span className="text-[10px] font-bold text-slate-400 uppercase block truncate">Sent. Anterior</span>
+              <p className="text-base font-black text-white font-mono mt-0.5">
                 {perf.bestFrontSquat > 0 ? `${perf.bestFrontSquat} kg` : 'N/R'}
               </p>
               <p className="text-[10px] text-slate-500 font-mono">{perf.relFrontSquat !== '-' ? `${perf.relFrontSquat}x BW` : '1RM'}</p>
             </div>
 
-            <div className="bg-slate-800/70 border border-slate-700/50 p-3.5 rounded-2xl">
-              <span className="text-[10px] font-bold text-emerald-400 uppercase block">Clean (DLP)</span>
-              <p className="text-lg font-black text-emerald-400 font-mono mt-0.5">
+            <div className="bg-slate-800/70 border border-slate-700/50 p-3 rounded-2xl">
+              <span className="text-[10px] font-bold text-orange-400 uppercase block truncate">Empuje Sup.</span>
+              <p className="text-base font-black text-orange-400 font-mono mt-0.5">
+                {perf.bestUpperPush > 0 ? `${perf.bestUpperPush} kg` : 'N/R'}
+              </p>
+              <p className="text-[10px] text-slate-400 truncate" title={perf.upperPushSource}>
+                {perf.relUpperPush !== '-' ? `${perf.relUpperPush}x BW` : 'Banca / Jerk'}
+              </p>
+            </div>
+
+            <div className="bg-slate-800/70 border border-slate-700/50 p-3 rounded-2xl">
+              <span className="text-[10px] font-bold text-emerald-400 uppercase block truncate">Clean (DLP)</span>
+              <p className="text-base font-black text-emerald-400 font-mono mt-0.5">
                 {perf.bestClean > 0 ? `${perf.bestClean} kg` : 'N/R'}
               </p>
               <p className="text-[10px] text-slate-400 truncate" title={perf.cleanSource}>
-                {perf.cleanCount > 0 ? `${perf.cleanCount} reg. DLP` : 'Cargadas & DLP'}
+                {perf.cleanCount > 0 ? `${perf.cleanCount} reg. DLP` : 'Cargadas'}
               </p>
             </div>
 
-            <div className="bg-slate-800/70 border border-slate-700/50 p-3.5 rounded-2xl">
-              <span className="text-[10px] font-bold text-red-400 uppercase block">Snatch (DLP)</span>
-              <p className="text-lg font-black text-red-400 font-mono mt-0.5">
+            <div className="bg-slate-800/70 border border-slate-700/50 p-3 rounded-2xl">
+              <span className="text-[10px] font-bold text-red-400 uppercase block truncate">Snatch (DLP)</span>
+              <p className="text-base font-black text-red-400 font-mono mt-0.5">
                 {perf.bestSnatch > 0 ? `${perf.bestSnatch} kg` : 'N/R'}
               </p>
               <p className="text-[10px] text-slate-400 truncate" title={perf.snatchSource}>
-                {perf.snatchCount > 0 ? `${perf.snatchCount} reg. DLP` : 'Arranques & DLP'}
+                {perf.snatchCount > 0 ? `${perf.snatchCount} reg. DLP` : 'Arranques'}
               </p>
             </div>
 
-            <div className="bg-slate-800/70 border border-slate-700/50 p-3.5 rounded-2xl">
-              <span className="text-[10px] font-bold text-amber-400 uppercase block">Salto CMJ Prom.</span>
-              <p className="text-lg font-black text-amber-400 font-mono mt-0.5">
+            <div className="bg-slate-800/70 border border-slate-700/50 p-3 rounded-2xl">
+              <span className="text-[10px] font-bold text-amber-400 uppercase block truncate">CMJ Promedio</span>
+              <p className="text-base font-black text-amber-400 font-mono mt-0.5">
                 {perf.avgCMJ > 0 ? `${perf.avgCMJ} cm` : 'N/R'}
               </p>
               <p className="text-[10px] text-slate-500 font-mono">
-                {perf.bestCMJ > 0 ? `Pico: ${perf.bestCMJ} cm` : 'Vertical'}
+                {perf.bestCMJ > 0 ? `Pico: ${perf.bestCMJ}` : 'Vertical'}
               </p>
             </div>
 
-            <div className="bg-slate-800/70 border border-slate-700/50 p-3.5 rounded-2xl">
-              <span className="text-[10px] font-bold text-sky-400 uppercase block">Fuerza Relativa</span>
-              <p className="text-lg font-black text-sky-400 font-mono mt-0.5">
+            <div className="bg-slate-800/70 border border-slate-700/50 p-3 rounded-2xl">
+              <span className="text-[10px] font-bold text-sky-400 uppercase block truncate">F. Relativa</span>
+              <p className="text-base font-black text-sky-400 font-mono mt-0.5">
                 {perf.avgRelStrength > 0 ? `${perf.avgRelStrengthStr}x` : 'N/R'}
               </p>
-              <p className="text-[10px] text-slate-500">Promedio ejercicios</p>
+              <p className="text-[10px] text-slate-500 truncate">Media global</p>
             </div>
 
-            <div className="col-span-2 sm:col-span-3 bg-slate-800/70 border border-slate-700/50 p-3.5 rounded-2xl flex items-center justify-between">
-              <div>
-                <span className="text-[10px] font-bold text-purple-400 uppercase block">Velocidad VBT (Pico / Media)</span>
-                <p className="text-lg font-black text-white font-mono mt-0.5">
-                  {perf.peakVelocity > 0 ? `${perf.peakVelocity} / ${perf.avgVelocity} m/s` : 'Sin mediciones VBT'}
-                </p>
-              </div>
-              <span className="text-xs font-mono text-slate-400 bg-slate-900 px-2.5 py-1 rounded-lg border border-slate-700">
-                {perf.vbtCount} series VBT
-              </span>
+            <div className="bg-slate-800/70 border border-slate-700/50 p-3 rounded-2xl">
+              <span className="text-[10px] font-bold text-purple-400 uppercase block truncate">VBT Pico/Med</span>
+              <p className="text-base font-black text-white font-mono mt-0.5">
+                {perf.peakVelocity > 0 ? `${perf.peakVelocity}/${perf.avgVelocity}` : 'N/R'}
+              </p>
+              <p className="text-[10px] text-slate-500 font-mono">{perf.vbtCount} series m/s</p>
             </div>
           </div>
         </div>

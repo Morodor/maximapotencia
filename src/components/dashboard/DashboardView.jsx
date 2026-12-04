@@ -31,10 +31,11 @@ import { PRShareCardModal } from '../common/PRShareCardModal';
 import { computeTeamPerformance } from '../../utils/athleteMetrics';
 
 const LEADERBOARD_TABS = [
-  { id: 'score', label: 'Índice 7D (Edad)' },
+  { id: 'score', label: 'Índice 8D (Edad)' },
   { id: 'relStrength', label: 'F. Relativa' },
   { id: 'backSquat', label: 'Sent. Post.' },
   { id: 'frontSquat', label: 'Sent. Ant.' },
+  { id: 'upperPush', label: 'Empuje Sup.' },
   { id: 'clean', label: 'Clean DLP' },
   { id: 'snatch', label: 'Snatch DLP' },
   { id: 'cmj', label: 'CMJ Prom.' },
@@ -110,7 +111,7 @@ export const DashboardView = () => {
           val = metrics.overallScore;
           display = `${metrics.overallScore}`;
           unit = 'pts';
-          exerciseName = 'Índice Global 7D';
+          exerciseName = 'Índice Global 8D';
           sub = metrics.ageInfo.bonusPct > 0
             ? `${metrics.ageInfo.age}a (+${metrics.ageInfo.bonusPct}% edad)`
             : metrics.ageInfo.age ? `${metrics.ageInfo.age} años` : 'Sin edad';
@@ -135,6 +136,13 @@ export const DashboardView = () => {
           unit = 'kg';
           exerciseName = 'Sentadilla Anterior';
           sub = metrics.relFrontSquat !== '-' ? `${metrics.relFrontSquat}x BW` : '';
+          break;
+        case 'upperPush':
+          val = metrics.bestUpperPush;
+          display = `${metrics.bestUpperPush}`;
+          unit = 'kg';
+          exerciseName = metrics.upperPushSource || 'Empuje Tren Superior';
+          sub = metrics.relUpperPush !== '-' ? `${metrics.relUpperPush}x BW` : '';
           break;
         case 'clean':
           val = metrics.bestClean;
@@ -357,7 +365,9 @@ export const DashboardView = () => {
               / {teamStats.avgFrontSquat > 0 ? `${teamStats.avgFrontSquat} kg` : '- kg'}
             </span>
           </div>
-          <p className="text-[11px] text-slate-500 mt-1 truncate">Media Post. / Anterior</p>
+          <p className="text-[11px] text-slate-500 mt-1 truncate">
+            Post. / Ant. • Empuje: {teamStats.avgUpperPush > 0 ? `${teamStats.avgUpperPush} kg` : '-'}
+          </p>
         </div>
 
         <div className="bg-slate-900 border border-slate-800 p-4 rounded-2xl flex flex-col justify-between">
@@ -430,7 +440,7 @@ export const DashboardView = () => {
                 </h3>
                 <p className="text-xs text-slate-400">
                   {analyticsTab === 'radar'
-                    ? 'Perfil 7D promedio del grupo (puntajes ajustados por edad)'
+                    ? 'Perfil octagonal 8D promedio del grupo (puntajes ajustados por edad)'
                     : analyticsTab === 'volume'
                       ? 'Tonelaje semanal estimado de sesiones, bloques %1RM y tests'
                       : 'Distribución neuromuscular según zonas de velocidad VBT'}
@@ -439,7 +449,7 @@ export const DashboardView = () => {
 
               <div className="flex items-center bg-slate-950 border border-slate-800 p-1 rounded-xl text-xs">
                 {[
-                  { id: 'radar', label: 'Radar 7D' },
+                  { id: 'radar', label: 'Radar 8D' },
                   { id: 'volume', label: 'Volumen' },
                   { id: 'zones', label: 'Zonas VBT' }
                 ].map(tab => (
@@ -532,7 +542,7 @@ export const DashboardView = () => {
                   <span>Ranking & Leaderboard en Vivo</span>
                 </h3>
                 <p className="text-xs text-slate-400">
-                  Toca cualquier atleta para abrir su ficha 7D o compartir su récord
+                  Toca cualquier atleta para abrir su ficha 8D o compartir su récord
                 </p>
               </div>
             </div>
@@ -597,7 +607,7 @@ export const DashboardView = () => {
                           e.stopPropagation();
                           setReportAthlete(entry.athlete);
                         }}
-                        title="Abrir Informe Oficial PDF 7D"
+                        title="Abrir Informe Oficial PDF 8D"
                         className="p-1.5 rounded-lg text-slate-400 hover:text-emerald-400 hover:bg-slate-700/70 transition-colors"
                       >
                         <FileText className="w-4 h-4" />
@@ -631,7 +641,7 @@ export const DashboardView = () => {
 
           <div className="pt-4 mt-4 border-t border-slate-800/80 flex items-center justify-between text-xs">
             <span className="text-slate-500">
-              Bonificación automática Master (+5% a +42%) aplicada al Índice 7D
+              Bonificación automática Master (+5% a +42%) aplicada al Índice 8D
             </span>
             <button
               type="button"

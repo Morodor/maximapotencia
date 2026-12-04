@@ -135,7 +135,7 @@ export const AthleteReportModal = ({ athlete, isOpen, onClose }) => {
         pillBorder: '#fecaca'
       };
 
-  const sevenMetrics = [
+  const eightMetrics = [
     {
       title: 'Sentadilla Posterior (1RM)',
       val: perf.bestBackSquat > 0 ? `${perf.bestBackSquat} kg` : 'Sin registro',
@@ -147,6 +147,13 @@ export const AthleteReportModal = ({ athlete, isOpen, onClose }) => {
       val: perf.bestFrontSquat > 0 ? `${perf.bestFrontSquat} kg` : 'Sin registro',
       badge: perf.relFrontSquat !== '-' ? `${perf.relFrontSquat}x BW` : 'Rack Frontal',
       valColor: perf.bestFrontSquat > 0 ? paperColors.text : paperColors.muted
+    },
+    {
+      title: 'Empuje Tren Superior',
+      val: perf.bestUpperPush > 0 ? `${perf.bestUpperPush} kg` : 'Sin registro',
+      badge: perf.relUpperPush !== '-' ? `${perf.relUpperPush}x BW` : 'Banca / Jerk',
+      sub: perf.upperPushSource || '',
+      valColor: perf.bestUpperPush > 0 ? paperColors.amber : paperColors.muted
     },
     {
       title: 'Clean (Cargada + DLP)',
@@ -191,7 +198,7 @@ export const AthleteReportModal = ({ athlete, isOpen, onClose }) => {
           <div className="flex items-center gap-2">
             <Award className="w-5 h-5 text-red-500" />
             <h3 className="text-base sm:text-lg font-black text-white">
-              Ficha Técnica & Reporte Oficial 7D
+              Ficha Técnica & Reporte Oficial 8D
             </h3>
           </div>
 
@@ -319,7 +326,7 @@ export const AthleteReportModal = ({ athlete, isOpen, onClose }) => {
                     MÁXIMA POTENCIA
                   </h1>
                   <p className="text-xs font-bold tracking-wider uppercase" style={{ color: paperColors.accent }}>
-                    {gymName} • Informe Científico 7D & VBT
+                    {gymName} • Informe Científico 8D & VBT
                   </p>
                 </div>
               </div>
@@ -421,7 +428,7 @@ export const AthleteReportModal = ({ athlete, isOpen, onClose }) => {
               </div>
             </div>
 
-            {/* Radar 7D & Los 7 Pilares Clave */}
+            {/* Radar 8D & Los 8 Pilares Clave */}
             <div
               className="py-6 border-b grid grid-cols-1 md:grid-cols-12 gap-6 items-center"
               style={{ borderColor: paperColors.border }}
@@ -429,10 +436,10 @@ export const AthleteReportModal = ({ athlete, isOpen, onClose }) => {
               <div className="md:col-span-6">
                 <h3 className="text-xs font-black uppercase tracking-wider mb-1.5 flex items-center gap-1.5" style={{ color: paperColors.text }}>
                   <Award className="w-4 h-4 shrink-0" style={{ color: paperColors.accent }} />
-                  <span>Radar 7D de Rendimiento Integral</span>
+                  <span>Radar 8D de Rendimiento Integral</span>
                 </h3>
                 <p className="text-xs mb-3" style={{ color: paperColors.muted }}>
-                  Sentadillas (Post/Ant), Olímpicos con todos sus DLP, CMJ Promedio, Fuerza Relativa y VBT Pico/Media (puntajes ajustados por edad).
+                  Sentadillas, Empuje Superior, Olímpicos DLP, CMJ Promedio, Fuerza Relativa y VBT Pico/Media (puntajes ajustados por edad).
                 </p>
                 <RadarChart data={perf.radarData} theme={pdfTheme} size={280} />
               </div>
@@ -440,10 +447,10 @@ export const AthleteReportModal = ({ athlete, isOpen, onClose }) => {
               <div className="md:col-span-6 space-y-2">
                 <h3 className="text-xs font-black uppercase tracking-wider mb-2 flex items-center gap-1.5" style={{ color: paperColors.text }}>
                   <Zap className="w-4 h-4 shrink-0" style={{ color: paperColors.amber }} />
-                  <span>Los 7 Indicadores Oficiales</span>
+                  <span>Los 8 Indicadores Oficiales</span>
                 </h3>
 
-                {sevenMetrics.map((metric) => (
+                {eightMetrics.map((metric) => (
                   <div
                     key={metric.title}
                     className="px-3 py-2.5 rounded-xl border flex items-center justify-between gap-2"
@@ -555,7 +562,7 @@ export const AthleteReportModal = ({ athlete, isOpen, onClose }) => {
                     Informe expedido por Máxima Potencia Performance System
                   </p>
                   <p className="text-[10px]" style={{ color: paperColors.subtle }}>
-                    Evaluación 7D: Sentadillas, DLP Olímpicos, CMJ, Fuerza Relativa, VBT y Factor Etario
+                    Evaluación 8D: Sentadillas, Empuje Superior, DLP Olímpicos, CMJ, Fuerza Relativa, VBT y Factor Etario
                   </p>
                 </div>
 

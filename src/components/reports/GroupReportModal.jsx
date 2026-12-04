@@ -48,6 +48,7 @@ export const GroupReportModal = ({ group, isOpen, onClose }) => {
       weight: m.weight,
       backSquat: m.bestBackSquat,
       frontSquat: m.bestFrontSquat,
+      upperPush: m.bestUpperPush,
       clean: m.bestClean,
       snatch: m.bestSnatch,
       avgCMJ: m.avgCMJ,
@@ -156,7 +157,7 @@ export const GroupReportModal = ({ group, isOpen, onClose }) => {
           <div className="flex items-center gap-2">
             <Trophy className="w-5 h-5 text-amber-500" />
             <h3 className="text-base sm:text-lg font-black text-white">
-              Informe Oficial 7D de Cuadrilla: {group.name}
+              Informe Oficial 8D de Cuadrilla: {group.name}
             </h3>
           </div>
 
@@ -253,7 +254,7 @@ export const GroupReportModal = ({ group, isOpen, onClose }) => {
                     CUADRILLA: {group.name}
                   </h1>
                   <p className="text-xs font-semibold tracking-wider uppercase" style={{ color: paperColors.accent }}>
-                    Informe Colectivo 7D • {gymName}
+                    Informe Colectivo 8D • {gymName}
                   </p>
                 </div>
               </div>
@@ -271,33 +272,34 @@ export const GroupReportModal = ({ group, isOpen, onClose }) => {
               </div>
             </div>
 
-            {/* Radar 7D Promedio + KPIs Colectivos */}
+            {/* Radar 8D Promedio + KPIs Colectivos */}
             <div className="py-6 border-b grid grid-cols-1 md:grid-cols-12 gap-6 items-center" style={{ borderColor: paperColors.border }}>
               <div className="md:col-span-5">
                 <h4 className="text-xs font-black uppercase tracking-wider mb-1 flex items-center gap-1.5" style={{ color: paperColors.text }}>
                   <Award className="w-4 h-4" style={{ color: paperColors.accent }} />
-                  <span>Radar 7D Promedio del Equipo</span>
+                  <span>Radar 8D Promedio del Equipo</span>
                 </h4>
                 <RadarChart data={stats.teamRadarData} theme={pdfTheme} size={255} />
               </div>
 
-              <div className="md:col-span-7 grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+              <div className="md:col-span-7 grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                 {[
                   { label: 'Sent. Posterior', val: stats.avgBackSquat > 0 ? `${stats.avgBackSquat} kg` : '-', col: paperColors.accent },
                   { label: 'Sent. Anterior', val: stats.avgFrontSquat > 0 ? `${stats.avgFrontSquat} kg` : '-', col: paperColors.text },
+                  { label: 'Empuje Sup.', val: stats.avgUpperPush > 0 ? `${stats.avgUpperPush} kg` : '-', col: paperColors.amber },
                   { label: 'Clean (DLP)', val: stats.avgClean > 0 ? `${stats.avgClean} kg` : '-', col: paperColors.emerald },
                   { label: 'Snatch (DLP)', val: stats.avgSnatch > 0 ? `${stats.avgSnatch} kg` : '-', col: paperColors.accent },
                   { label: 'Salto CMJ Prom.', val: stats.avgCMJ > 0 ? `${stats.avgCMJ} cm` : '-', col: paperColors.amber },
                   { label: 'Fuerza Rel. Media', val: stats.avgRelStrength > 0 ? `${stats.avgRelStrength}x BW` : '-', col: paperColors.sky },
-                  { label: 'VBT Pico / Media', val: stats.peakVelocity > 0 ? `${stats.peakVelocity}/${stats.avgVelocity} m/s` : '-', col: paperColors.text, wide: true }
+                  { label: 'VBT Pico / Media', val: stats.peakVelocity > 0 ? `${stats.peakVelocity}/${stats.avgVelocity} m/s` : '-', col: paperColors.text }
                 ].map((kpi) => (
                   <div
                     key={kpi.label}
-                    className={`p-3 rounded-xl border ${kpi.wide ? 'col-span-2 sm:col-span-3 flex items-center justify-between' : 'text-center'}`}
+                    className="p-3 rounded-xl border text-center"
                     style={{ backgroundColor: paperColors.cardBg, borderColor: paperColors.border }}
                   >
                     <p className="text-[10px] font-bold uppercase" style={{ color: paperColors.muted }}>{kpi.label}</p>
-                    <p className="text-base font-black font-mono mt-0.5" style={{ color: kpi.col }}>{kpi.val}</p>
+                    <p className="text-sm sm:text-base font-black font-mono mt-0.5" style={{ color: kpi.col }}>{kpi.val}</p>
                   </div>
                 ))}
               </div>
@@ -354,26 +356,27 @@ export const GroupReportModal = ({ group, isOpen, onClose }) => {
               </div>
             </div>
 
-            {/* Tabla Detallada de Miembros (7 Pilares + Edad) */}
+            {/* Tabla Detallada de Miembros (8 Pilares + Edad) */}
             <div className="space-y-2">
               <h4 className="text-xs font-black uppercase tracking-wider flex items-center gap-1.5" style={{ color: paperColors.text }}>
                 <Users className="w-4 h-4" style={{ color: paperColors.muted }} />
-                <span>Nómina Individual (Sentadillas, DLP, CMJ, F. Relativa, VBT y Edad)</span>
+                <span>Nómina Individual (Sentadillas, Empuje Sup., DLP, CMJ, F. Relativa, VBT y Edad)</span>
               </h4>
 
               <div className="overflow-x-auto">
                 <table className="w-full text-[11px] text-left border-collapse">
                   <thead>
                     <tr style={{ backgroundColor: paperColors.altBg, color: paperColors.muted }}>
-                      <th className="py-2 px-2.5 rounded-l-lg">Atleta</th>
-                      <th className="py-2 px-1.5 text-center">Edad</th>
-                      <th className="py-2 px-1.5 text-center">S. Post</th>
-                      <th className="py-2 px-1.5 text-center">S. Ant</th>
-                      <th className="py-2 px-1.5 text-center">Clean</th>
-                      <th className="py-2 px-1.5 text-center">Snatch</th>
-                      <th className="py-2 px-1.5 text-center">CMJ</th>
-                      <th className="py-2 px-1.5 text-center">F. Rel</th>
-                      <th className="py-2 px-2.5 text-right rounded-r-lg">VBT P/M</th>
+                      <th className="py-2 px-2 rounded-l-lg">Atleta</th>
+                      <th className="py-2 px-1 text-center">Edad</th>
+                      <th className="py-2 px-1 text-center">S.Post</th>
+                      <th className="py-2 px-1 text-center">S.Ant</th>
+                      <th className="py-2 px-1 text-center">Emp.</th>
+                      <th className="py-2 px-1 text-center">Clean</th>
+                      <th className="py-2 px-1 text-center">Snatch</th>
+                      <th className="py-2 px-1 text-center">CMJ</th>
+                      <th className="py-2 px-1 text-center">F.Rel</th>
+                      <th className="py-2 px-2 text-right rounded-r-lg">VBT P/M</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -386,31 +389,34 @@ export const GroupReportModal = ({ group, isOpen, onClose }) => {
                           backgroundColor: idx % 2 === 1 ? paperColors.cardBg : 'transparent'
                         }}
                       >
-                        <td className="py-2 px-2.5 font-bold" style={{ color: paperColors.text }}>
+                        <td className="py-2 px-2 font-bold" style={{ color: paperColors.text }}>
                           {ath.name}
                         </td>
-                        <td className="py-2 px-1.5 text-center font-mono" style={{ color: paperColors.muted }}>
+                        <td className="py-2 px-1 text-center font-mono" style={{ color: paperColors.muted }}>
                           {ath.age !== null ? `${ath.age}a` : '-'}
                         </td>
-                        <td className="py-2 px-1.5 text-center font-mono font-bold" style={{ color: paperColors.accent }}>
+                        <td className="py-2 px-1 text-center font-mono font-bold" style={{ color: paperColors.accent }}>
                           {ath.backSquat > 0 ? ath.backSquat : '-'}
                         </td>
-                        <td className="py-2 px-1.5 text-center font-mono" style={{ color: paperColors.text }}>
+                        <td className="py-2 px-1 text-center font-mono" style={{ color: paperColors.text }}>
                           {ath.frontSquat > 0 ? ath.frontSquat : '-'}
                         </td>
-                        <td className="py-2 px-1.5 text-center font-mono font-bold" style={{ color: paperColors.emerald }}>
+                        <td className="py-2 px-1 text-center font-mono font-bold" style={{ color: paperColors.amber }}>
+                          {ath.upperPush > 0 ? ath.upperPush : '-'}
+                        </td>
+                        <td className="py-2 px-1 text-center font-mono font-bold" style={{ color: paperColors.emerald }}>
                           {ath.clean > 0 ? ath.clean : '-'}
                         </td>
-                        <td className="py-2 px-1.5 text-center font-mono font-bold" style={{ color: paperColors.accent }}>
+                        <td className="py-2 px-1 text-center font-mono font-bold" style={{ color: paperColors.accent }}>
                           {ath.snatch > 0 ? ath.snatch : '-'}
                         </td>
-                        <td className="py-2 px-1.5 text-center font-mono font-bold" style={{ color: paperColors.amber }}>
+                        <td className="py-2 px-1 text-center font-mono font-bold" style={{ color: paperColors.amber }}>
                           {ath.avgCMJ > 0 ? ath.avgCMJ : '-'}
                         </td>
-                        <td className="py-2 px-1.5 text-center font-mono font-black" style={{ color: paperColors.sky }}>
+                        <td className="py-2 px-1 text-center font-mono font-black" style={{ color: paperColors.sky }}>
                           {ath.avgRelStrength > 0 ? `${ath.avgRelStrength.toFixed(2)}x` : '-'}
                         </td>
-                        <td className="py-2 px-2.5 text-right font-mono" style={{ color: paperColors.text }}>
+                        <td className="py-2 px-2 text-right font-mono" style={{ color: paperColors.text }}>
                           {ath.peakVelocity > 0 ? `${ath.peakVelocity}/${ath.avgVelocity}` : '-'}
                         </td>
                       </tr>
@@ -422,7 +428,7 @@ export const GroupReportModal = ({ group, isOpen, onClose }) => {
 
             {/* Firma */}
             <div className="mt-7 pt-4 border-t flex items-center justify-between text-[11px]" style={{ borderColor: paperColors.border, color: paperColors.muted }}>
-              <p>Generado por Máxima Potencia Pro • Evaluación Integral 7D</p>
+              <p>Generado por Máxima Potencia Pro • Evaluación Integral 8D</p>
               <p>Coach a cargo: <strong style={{ color: paperColors.text }}>{assignedCoach?.name}</strong></p>
             </div>
 

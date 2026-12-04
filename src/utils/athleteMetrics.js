@@ -57,7 +57,7 @@ export const getAgeAdjustment = (dob) => {
 };
 
 /**
- * Clasificadores de ejercicios principales y familias DLP
+ * Clasificadores de los ejes de carga y familias DLP
  */
 export const isBackSquatExercise = (name = '') => {
   const s = String(name).toLowerCase();
@@ -90,20 +90,31 @@ export const isFrontSquatExercise = (name = '') => {
   );
 };
 
-// Incluye Cargada (Clean) + TODOS sus derivados DLP y Complexes de Cargada
-export const isCleanDLPExercise = (name = '') => {
+// Empuje Tren Superior: Press Banca, Push Press, Press Militar, Sots Press y Envión / Jerk
+export const isUpperPushExercise = (name = '') => {
   const s = String(name).toLowerCase();
-  if (s.includes('arranque') || s.includes('snatch')) return false;
   return (
-    s.includes('cargada') ||
-    s.includes('clean') ||
+    s.includes('banca') ||
+    s.includes('bench') ||
+    s.includes('press militar') ||
+    s.includes('military press') ||
+    s.includes('overhead press') ||
+    s.includes('push press') ||
+    s.includes('sots press') ||
+    s.includes('jerk') ||
     s.includes('envión') ||
-    s.includes('envion') ||
-    s.includes('jerk')
+    s.includes('envion')
   );
 };
 
-// Incluye Arranque (Snatch) + TODOS sus derivados DLP y Complexes de Arranque
+// Clean + TODOS sus derivados DLP y Complexes de Cargada
+export const isCleanDLPExercise = (name = '') => {
+  const s = String(name).toLowerCase();
+  if (s.includes('arranque') || s.includes('snatch')) return false;
+  return s.includes('cargada') || s.includes('clean');
+};
+
+// Snatch + TODOS sus derivados DLP y Complexes de Arranque
 export const isSnatchDLPExercise = (name = '') => {
   const s = String(name).toLowerCase();
   return (
@@ -127,7 +138,7 @@ const parseRecordDate = (d) => {
 };
 
 /**
- * Calcula todos los indicadores avanzados, Radar 7D y diagnóstico con edad para un atleta.
+ * Calcula los 8 indicadores oficiales, Radar 8D (octágono simétrico) y diagnóstico con edad para un atleta.
  */
 export const computeAthletePerformance = (athlete, rmRecords = [], powerRecords = []) => {
   const athleteId = athlete?.id;
@@ -138,7 +149,6 @@ export const computeAthletePerformance = (athlete, rmRecords = [], powerRecords 
   const athRMs = athleteId ? rmRecords.filter(r => r.userId === athleteId) : [];
   const athPowers = athleteId ? powerRecords.filter(p => p.userId === athleteId) : [];
 
-  // Unificar cargas registradas tanto en 1RM como en Potencia/VBT (para no perder DLP registrados en VBT)
   const allLoadEntries = [
     ...athRMs.map(r => ({
       exercise: r.exercise || '',
@@ -170,15 +180,17 @@ export const computeAthletePerformance = (athlete, rmRecords = [], powerRecords 
 
   const backSquatStats = pickBestEntry(isBackSquatExercise);
   const frontSquatStats = pickBestEntry(isFrontSquatExercise);
+  const upperPushStats = pickBestEntry(isUpperPushExercise);
   const cleanStats = pickBestEntry(isCleanDLPExercise);
   const snatchStats = pickBestEntry(isSnatchDLPExercise);
 
   const bestBackSquat = backSquatStats.best;
   const bestFrontSquat = frontSquatStats.best;
+  const bestUpperPush = upperPushStats.best;
   const bestClean = cleanStats.best;
   const bestSnatch = snatchStats.best;
 
-  // Saltos CMJ (priorizar estrictamente CMJ si existen; si no, saltos verticales generales)
+  // Saltos CMJ Promedio + Pico
   const strictCMJ = athPowers
     .filter(p => String(p.exercise || '').toLowerCase().includes('cmj') && (parseFloat(p.distance) || 0) > 0)
     .map(p => parseFloat(p.distance));
@@ -205,13 +217,13 @@ export const computeAthletePerformance = (athlete, rmRecords = [], powerRecords 
     ? Math.round((velocities.reduce((s, v) => s + v, 0) / velocities.length) * 100) / 100
     : 0;
 
-  // Fuerza Relativa individual y Promedio de todos los ejercicios registrados del atleta
+  // Fuerza Relativa individual y Promedio Global
   const relBackSquat = weight > 0 && bestBackSquat > 0 ? Math.round((bestBackSquat / weight) * 100) / 100 : 0;
   const relFrontSquat = weight > 0 && bestFrontSquat > 0 ? Math.round((bestFrontSquat / weight) * 100) / 100 : 0;
+  const relUpperPush = weight > 0 && bestUpperPush > 0 ? Math.round((bestUpperPush / weight) * 100) / 100 : 0;
   const relClean = weight > 0 && bestClean > 0 ? Math.round((bestClean / weight) * 100) / 100 : 0;
   const relSnatch = weight > 0 && bestSnatch > 0 ? Math.round((bestSnatch / weight) * 100) / 100 : 0;
 
-  // Promedio de Fuerza Relativa considerando mejores marcas únicas por ejercicio (o los 4 pilares principales)
   const bestByExerciseMap = {};
   allLoadEntries.forEach((e) => {
     const key = e.exercise.trim().toLowerCase();
@@ -221,7 +233,7 @@ export const computeAthletePerformance = (athlete, rmRecords = [], powerRecords 
     }
   });
 
-  const pillarRatios = [relBackSquat, relFrontSquat, relClean, relSnatch].filter(r => r > 0);
+  const pillarRatios = [relBackSquat, relFrontSquat, relUpperPush, relClean, relSnatch].filter(r => r > 0);
   const allExerciseRatios = weight > 0
     ? Object.values(bestByExerciseMap).map(w => w / weight).filter(r => r > 0)
     : [];
@@ -232,7 +244,7 @@ export const computeAthletePerformance = (athlete, rmRecords = [], powerRecords 
       ? Math.round((allExerciseRatios.reduce((s, r) => s + r, 0) / allExerciseRatios.length) * 100) / 100
       : 0;
 
-  // Puntajes Radar 7D (0 a 100) con bonificación por edad (ageInfo.multiplier)
+  // Puntajes Radar 8D (0 a 100) con bonificación por edad
   const refBw = weight > 0 ? weight : 78;
   const mult = ageInfo.multiplier;
 
@@ -242,23 +254,17 @@ export const computeAthletePerformance = (athlete, rmRecords = [], powerRecords 
     return Math.max(18, Math.min(100, Math.round(raw)));
   };
 
-  // Benchmarks atléticos:
-  // Sentadilla Posterior: 2.0x BW = 100 pts
-  // Sentadilla Anterior: 1.70x BW = 100 pts
-  // Clean + DLP: 1.45x BW = 100 pts
-  // Snatch + DLP: 1.15x BW = 100 pts
-  // Salto CMJ Promedio: 48 cm = 100 pts
-  // Fuerza Relativa Promedio: 1.55x BW = 100 pts
-  // Velocidad VBT (combinación Pico 1.25 m/s y Media 0.85 m/s) = 100 pts
   const backSquatScore = scoreFromRatio(bestBackSquat / refBw, 2.0);
   const frontSquatScore = scoreFromRatio(bestFrontSquat / refBw, 1.7);
+  const upperPushScore = scoreFromRatio(bestUpperPush / refBw, 1.4);
   const cleanScore = scoreFromRatio(bestClean / refBw, 1.45);
   const snatchScore = scoreFromRatio(bestSnatch / refBw, 1.15);
   const cmjScore = scoreFromRatio(avgCMJ, 48);
-  const relStrengthScore = scoreFromRatio(avgRelStrength, 1.55);
+  const relStrengthScore = scoreFromRatio(avgRelStrength, 1.50);
   const vbtComposite = peakVelocity > 0 ? (peakVelocity * 0.6 + avgVelocity * 0.4) : 0;
   const vbtScore = scoreFromRatio(vbtComposite, 1.10);
 
+  // Octágono 8D simétrico (en incrementos exactos de 45° partiendo arriba a las 12:00)
   const radarAxes = [
     {
       key: 'backSquat',
@@ -273,6 +279,13 @@ export const computeAthletePerformance = (athlete, rmRecords = [], powerRecords 
       shortLabel: 'Sent. Ant.',
       raw: bestFrontSquat > 0 ? `${bestFrontSquat} kg` : 'N/R',
       score: frontSquatScore
+    },
+    {
+      key: 'upperPush',
+      label: 'Empuje Superior',
+      shortLabel: 'Empuje Sup.',
+      raw: bestUpperPush > 0 ? `${bestUpperPush} kg` : 'N/R',
+      score: upperPushScore
     },
     {
       key: 'clean',
@@ -316,7 +329,6 @@ export const computeAthletePerformance = (athlete, rmRecords = [], powerRecords 
     ? Math.round(activeAxisScores.reduce((s, v) => s + v, 0) / activeAxisScores.length)
     : 0;
 
-  // Última actividad del atleta
   const allDates = [
     ...athRMs.map(r => parseRecordDate(r.date)),
     ...athPowers.map(p => parseRecordDate(p.date))
@@ -328,7 +340,6 @@ export const computeAthletePerformance = (athlete, rmRecords = [], powerRecords 
     ? Math.floor((Date.now() - lastActivityDate.getTime()) / (1000 * 60 * 60 * 24))
     : null;
 
-  // Progresiones históricas por ejercicio
   const progressions = (() => {
     const map = {};
     athRMs.forEach(r => {
@@ -355,13 +366,12 @@ export const computeAthletePerformance = (athlete, rmRecords = [], powerRecords 
     return res.sort((a, b) => b.increasePct - a.increasePct).slice(0, 5);
   })();
 
-  // Generación inteligente de comentario y sugerencia considerando EDAD y relaciones biomecánicas
   const autoCoachSuggestion = buildAgeAwareRecommendation({
-    athlete,
     ageInfo,
     overallScore,
     bestBackSquat,
     bestFrontSquat,
+    bestUpperPush,
     bestClean,
     bestSnatch,
     avgCMJ,
@@ -377,6 +387,9 @@ export const computeAthletePerformance = (athlete, rmRecords = [], powerRecords 
     ageInfo,
     bestBackSquat,
     bestFrontSquat,
+    bestUpperPush,
+    upperPushSource: upperPushStats.bestExercise,
+    upperPushCount: upperPushStats.count,
     bestClean,
     cleanSource: cleanStats.bestExercise,
     cleanCount: cleanStats.count,
@@ -391,6 +404,7 @@ export const computeAthletePerformance = (athlete, rmRecords = [], powerRecords 
     vbtCount: velocities.length,
     relBackSquat: relBackSquat > 0 ? relBackSquat.toFixed(2) : '-',
     relFrontSquat: relFrontSquat > 0 ? relFrontSquat.toFixed(2) : '-',
+    relUpperPush: relUpperPush > 0 ? relUpperPush.toFixed(2) : '-',
     relClean: relClean > 0 ? relClean.toFixed(2) : '-',
     relSnatch: relSnatch > 0 ? relSnatch.toFixed(2) : '-',
     avgRelStrength,
@@ -414,6 +428,7 @@ export const buildAgeAwareRecommendation = ({
   overallScore,
   bestBackSquat,
   bestFrontSquat,
+  bestUpperPush,
   bestClean,
   bestSnatch,
   avgCMJ,
@@ -423,67 +438,64 @@ export const buildAgeAwareRecommendation = ({
 }) => {
   const parts = [];
 
-  // 1. Contexto etario y puntaje ajustado
   if (ageInfo?.age !== null) {
     if (ageInfo.age >= 35) {
       parts.push(
-        `Perfil ${ageInfo.category} (${ageInfo.age} años): sus marcas reciben una bonificación competitiva de +${ageInfo.bonusPct}% en el índice global (${overallScore}/100 pts) por longevidad atlética. Se sugiere dosificar la densidad de cargas máximas (>85% 1RM), priorizando recuperación neural de 48-72h y velocidad de ejecución controlada.`
+        `Perfil ${ageInfo.category} (${ageInfo.age} años): sus marcas reciben una bonificación competitiva de +${ageInfo.bonusPct}% en el índice 8D (${overallScore}/100 pts) por longevidad atlética. Se sugiere dosificar la densidad de cargas máximas (>85% 1RM), priorizando recuperación neural de 48-72h y velocidad de ejecución controlada.`
       );
     } else if (ageInfo.age >= 30) {
       parts.push(
-        `Atleta en etapa ${ageInfo.category} (${ageInfo.age} años, ajuste +${ageInfo.bonusPct}%, índice ${overallScore}/100 pts): excelente madurez neuromuscular; conviene alternar microciclos de intensidad con bloques DLP de potencia submáxima.`
+        `Atleta en etapa ${ageInfo.category} (${ageInfo.age} años, ajuste +${ageInfo.bonusPct}%, índice 8D ${overallScore}/100 pts): excelente madurez neuromuscular; conviene alternar microciclos de intensidad con bloques DLP de potencia submáxima.`
       );
     } else if (ageInfo.age < 18) {
       parts.push(
-        `Atleta ${ageInfo.category} (${ageInfo.age} años, proyección +${ageInfo.bonusPct}%): priorizar eficiencia técnica en derivados olímpicos (DLP), estabilidad axial en sentadilla anterior y desarrollo progresivo sin llegar al fallo mecánico.`
+        `Atleta ${ageInfo.category} (${ageInfo.age} años, proyección +${ageInfo.bonusPct}%): priorizar eficiencia técnica en derivados olímpicos (DLP), estabilidad axial y empuje superior progresivo sin llegar al fallo mecánico.`
       );
     } else {
       parts.push(
-        `Atleta en etapa ${ageInfo.category} (${ageInfo.age} años, índice global ${overallScore}/100 pts): ventana óptima para tolerar bloques de alta intensidad estructural y transferencia explosiva.`
+        `Atleta en etapa ${ageInfo.category} (${ageInfo.age} años, índice 8D ${overallScore}/100 pts): ventana óptima para tolerar bloques de alta intensidad estructural y transferencia explosiva.`
       );
     }
   } else {
     parts.push(
-      `Índice de rendimiento actual: ${overallScore}/100 pts (registra la fecha de nacimiento en la ficha del atleta para activar el ajuste de puntaje y prescripción por edad).`
+      `Índice 8D actual: ${overallScore}/100 pts (registra la fecha de nacimiento en la ficha del atleta para activar la bonificación y sugerencia por edad).`
     );
   }
 
-  // 2. Diagnóstico técnico de ratios entre Sentadillas y DLP
   if (bestBackSquat > 0 && bestFrontSquat > 0) {
     const fsRatio = Math.round((bestFrontSquat / bestBackSquat) * 100);
     if (fsRatio < 80) {
-      parts.push(`La relación Sentadilla Anterior / Posterior es del ${fsRatio}% (óptimo ≥82-85%): reforzar fuerza de core torácico y cuádriceps en rack frontal mejorará directamente el Clean.`);
+      parts.push(`La relación Sentadilla Anterior / Posterior es del ${fsRatio}% (óptimo ≥82-85%): reforzar core torácico y rack frontal potenciará directamente el Clean.`);
     } else {
-      parts.push(`Sólido equilibrio Sentadilla Anterior / Posterior (${fsRatio}%), ideal para soportar recepciones profundas en Clean.`);
+      parts.push(`Sólido equilibrio Sentadilla Anterior / Posterior (${fsRatio}%).`);
     }
   }
 
-  if (bestFrontSquat > 0 && bestClean > 0) {
+  if (bestClean > 0 && bestUpperPush > 0) {
+    const jerkVsClean = Math.round((bestUpperPush / bestClean) * 100);
+    if (jerkVsClean < 92) {
+      parts.push(`El Empuje Superior (${bestUpperPush} kg) está por debajo de su capacidad de Cargada (${bestClean} kg): trabajar Push Press, Split Jerk y fuerza de bloqueo overhead asegurará completar el dos tiempos.`);
+    }
+  } else if (bestFrontSquat > 0 && bestClean > 0) {
     const cleanEff = Math.round((bestClean / bestFrontSquat) * 100);
     if (cleanEff < 80) {
-      parts.push(`Eficiencia técnica de Clean/DLP sobre Sentadilla Anterior en ${cleanEff}%: existe reserva de fuerza; enfatizar segundo tirón y velocidad de entrada con Hang Power Clean.`);
-    } else if (cleanEff >= 90) {
-      parts.push(`Alta eficiencia técnica en Clean (${cleanEff}% de su Sentadilla Anterior): para seguir subiendo marcas olímpicas es prioritario incrementar la fuerza base de piernas.`);
+      parts.push(`Eficiencia técnica Clean/DLP sobre Sentadilla Anterior en ${cleanEff}%: existe reserva de fuerza para explotar con Hang Power Clean.`);
     }
-  } else if (bestClean > 0 && bestSnatch > 0) {
-    const snRatio = Math.round((bestSnatch / bestClean) * 100);
-    parts.push(`Relación técnica Snatch / Clean en ${snRatio}% (referencia olímpica 78-82%).`);
   }
 
-  // 3. Potencia elástica CMJ y VBT
   if (avgCMJ > 0 || peakVelocity > 0) {
     const metricsNote = [];
     if (avgCMJ > 0) metricsNote.push(`CMJ promedio de ${avgCMJ} cm`);
     if (peakVelocity > 0) metricsNote.push(`VBT pico/media de ${peakVelocity}/${avgVelocity} m/s`);
     if (avgRelStrength > 0) metricsNote.push(`fuerza relativa media de ${avgRelStrength.toFixed(2)}x BW`);
-    parts.push(`Indicadores dinámicos actuales: ${metricsNote.join(', ')}.`);
+    parts.push(`Indicadores dinámicos: ${metricsNote.join(', ')}.`);
   }
 
   return parts.join(' ');
 };
 
 /**
- * Calcula métricas agregadas de Equipo / Cuadrilla para el Dashboard Pro y GroupReportModal
+ * Calcula métricas agregadas 8D de Equipo / Cuadrilla para el Dashboard Pro y GroupReportModal
  */
 export const computeTeamPerformance = (athletes = [], rmRecords = [], powerRecords = [], sessions = []) => {
   const athleteMetricsList = athletes.map(a => ({
@@ -502,6 +514,7 @@ export const computeTeamPerformance = (athletes = [], rmRecords = [], powerRecor
   const avgAge = avgOf(athleteMetricsList.map(x => x.metrics.ageInfo.age), 0);
   const avgBackSquat = avgOf(athleteMetricsList.map(x => x.metrics.bestBackSquat), 1);
   const avgFrontSquat = avgOf(athleteMetricsList.map(x => x.metrics.bestFrontSquat), 1);
+  const avgUpperPush = avgOf(athleteMetricsList.map(x => x.metrics.bestUpperPush), 1);
   const avgClean = avgOf(athleteMetricsList.map(x => x.metrics.bestClean), 1);
   const avgSnatch = avgOf(athleteMetricsList.map(x => x.metrics.bestSnatch), 1);
   const avgCMJ = avgOf(athleteMetricsList.map(x => x.metrics.avgCMJ), 1);
@@ -512,7 +525,6 @@ export const computeTeamPerformance = (athletes = [], rmRecords = [], powerRecor
   const peakVelocity = allVelocities.length > 0 ? Math.round(Math.max(...allVelocities) * 100) / 100 : 0;
   const avgVelocity = avgOf(allVelocities, 2);
 
-  // Ventanas de actividad reciente (7d y 30d)
   const now = Date.now();
   const ms7d = 7 * 24 * 60 * 60 * 1000;
   const ms30d = 30 * 24 * 60 * 60 * 1000;
@@ -523,29 +535,24 @@ export const computeTeamPerformance = (athletes = [], rmRecords = [], powerRecor
     rmRecords.filter(r => (now - parseRecordDate(r.date).getTime()) <= ms30d).length +
     powerRecords.filter(p => (now - parseRecordDate(p.date).getTime()) <= ms30d).length;
 
-  // Distribución por Zonas VBT (González-Badillo)
   const vbtZoneDistribution = VELOCITY_ZONES.map(zone => {
     const count = allVelocities.filter(v => v >= zone.min && v < zone.max).length;
     const pct = allVelocities.length > 0 ? Math.round((count / allVelocities.length) * 100) : 0;
-    return {
-      ...zone,
-      count,
-      pct
-    };
+    return { ...zone, count, pct };
   });
 
-  // Radar 7D Promedio del Equipo
+  // Radar 8D Promedio del Equipo
   const teamRadarAxes = [
-    { key: 'backSquat', label: 'Sent. Posterior', raw: avgBackSquat > 0 ? `${avgBackSquat} kg` : 'N/R', score: avgOf(athleteMetricsList.map(x => x.metrics.bestBackSquat > 0 ? x.metrics.radarData.axes[0].score : 0), 0) || 20 },
-    { key: 'frontSquat', label: 'Sent. Anterior', raw: avgFrontSquat > 0 ? `${avgFrontSquat} kg` : 'N/R', score: avgOf(athleteMetricsList.map(x => x.metrics.bestFrontSquat > 0 ? x.metrics.radarData.axes[1].score : 0), 0) || 20 },
-    { key: 'clean', label: 'Clean (DLP)', raw: avgClean > 0 ? `${avgClean} kg` : 'N/R', score: avgOf(athleteMetricsList.map(x => x.metrics.bestClean > 0 ? x.metrics.radarData.axes[2].score : 0), 0) || 20 },
-    { key: 'snatch', label: 'Snatch (DLP)', raw: avgSnatch > 0 ? `${avgSnatch} kg` : 'N/R', score: avgOf(athleteMetricsList.map(x => x.metrics.bestSnatch > 0 ? x.metrics.radarData.axes[3].score : 0), 0) || 20 },
-    { key: 'cmj', label: 'CMJ Promedio', raw: avgCMJ > 0 ? `${avgCMJ} cm` : 'N/R', score: avgOf(athleteMetricsList.map(x => x.metrics.avgCMJ > 0 ? x.metrics.radarData.axes[4].score : 0), 0) || 20 },
-    { key: 'relStrength', label: 'Fuerza Relativa', raw: avgRelStrength > 0 ? `${avgRelStrength}x BW` : 'N/R', score: avgOf(athleteMetricsList.map(x => x.metrics.avgRelStrength > 0 ? x.metrics.radarData.axes[5].score : 0), 0) || 20 },
-    { key: 'vbt', label: 'VBT Pico/Media', raw: peakVelocity > 0 ? `${peakVelocity}/${avgVelocity} m/s` : 'N/R', score: avgOf(athleteMetricsList.map(x => x.metrics.peakVelocity > 0 ? x.metrics.radarData.axes[6].score : 0), 0) || 20 }
+    { key: 'backSquat', label: 'Sent. Posterior', shortLabel: 'Sent. Post.', raw: avgBackSquat > 0 ? `${avgBackSquat} kg` : 'N/R', score: avgOf(athleteMetricsList.map(x => x.metrics.bestBackSquat > 0 ? x.metrics.radarData.axes[0].score : 0), 0) || 20 },
+    { key: 'frontSquat', label: 'Sent. Anterior', shortLabel: 'Sent. Ant.', raw: avgFrontSquat > 0 ? `${avgFrontSquat} kg` : 'N/R', score: avgOf(athleteMetricsList.map(x => x.metrics.bestFrontSquat > 0 ? x.metrics.radarData.axes[1].score : 0), 0) || 20 },
+    { key: 'upperPush', label: 'Empuje Superior', shortLabel: 'Empuje Sup.', raw: avgUpperPush > 0 ? `${avgUpperPush} kg` : 'N/R', score: avgOf(athleteMetricsList.map(x => x.metrics.bestUpperPush > 0 ? x.metrics.radarData.axes[2].score : 0), 0) || 20 },
+    { key: 'clean', label: 'Clean (DLP)', shortLabel: 'Clean DLP', raw: avgClean > 0 ? `${avgClean} kg` : 'N/R', score: avgOf(athleteMetricsList.map(x => x.metrics.bestClean > 0 ? x.metrics.radarData.axes[3].score : 0), 0) || 20 },
+    { key: 'snatch', label: 'Snatch (DLP)', shortLabel: 'Snatch DLP', raw: avgSnatch > 0 ? `${avgSnatch} kg` : 'N/R', score: avgOf(athleteMetricsList.map(x => x.metrics.bestSnatch > 0 ? x.metrics.radarData.axes[4].score : 0), 0) || 20 },
+    { key: 'cmj', label: 'CMJ Promedio', shortLabel: 'CMJ Prom.', raw: avgCMJ > 0 ? `${avgCMJ} cm` : 'N/R', score: avgOf(athleteMetricsList.map(x => x.metrics.avgCMJ > 0 ? x.metrics.radarData.axes[5].score : 0), 0) || 20 },
+    { key: 'relStrength', label: 'Fuerza Relativa', shortLabel: 'F. Relativa', raw: avgRelStrength > 0 ? `${avgRelStrength}x BW` : 'N/R', score: avgOf(athleteMetricsList.map(x => x.metrics.avgRelStrength > 0 ? x.metrics.radarData.axes[6].score : 0), 0) || 20 },
+    { key: 'vbt', label: 'VBT Pico/Media', shortLabel: 'VBT P/M', raw: peakVelocity > 0 ? `${peakVelocity}/${avgVelocity} m/s` : 'N/R', score: avgOf(athleteMetricsList.map(x => x.metrics.peakVelocity > 0 ? x.metrics.radarData.axes[7].score : 0), 0) || 20 }
   ];
 
-  // Atletas que requieren evaluación (+14 días sin registros o nunca evaluados)
   const inactiveAthletes = athleteMetricsList
     .filter(x => x.metrics.daysSinceLastRecord === null || x.metrics.daysSinceLastRecord >= 14)
     .sort((a, b) => (b.metrics.daysSinceLastRecord ?? 999) - (a.metrics.daysSinceLastRecord ?? 999));
@@ -556,6 +563,7 @@ export const computeTeamPerformance = (athletes = [], rmRecords = [], powerRecor
     avgAge,
     avgBackSquat,
     avgFrontSquat,
+    avgUpperPush,
     avgClean,
     avgSnatch,
     avgCMJ,

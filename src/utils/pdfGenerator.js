@@ -126,12 +126,13 @@ const ensureSpace = (doc, currentY, neededMm, pal, marginTop = 15) => {
 };
 
 /**
- * Dibuja el Radar 7D Vectorial Nativo en jsPDF
+ * Dibuja el Radar 8D Octagonal Vectorial Nativo en jsPDF
  */
-const drawVectorRadar7D = (doc, cx, cy, radius, radarData = {}, pal) => {
+const drawVectorRadar8D = (doc, cx, cy, radius, radarData = {}, pal) => {
   const defaultAxes = [
     { label: 'Sent. Post.', raw: 'N/R', score: 20 },
     { label: 'Sent. Ant.', raw: 'N/R', score: 20 },
+    { label: 'Empuje Sup.', raw: 'N/R', score: 20 },
     { label: 'Clean DLP', raw: 'N/R', score: 20 },
     { label: 'Snatch DLP', raw: 'N/R', score: 20 },
     { label: 'CMJ Prom.', raw: 'N/R', score: 20 },
@@ -264,7 +265,7 @@ export const generateAthletePdfReport = async ({
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(7.5);
   doc.setTextColor(...pal.accentText);
-  doc.text(pdfText(`INFORME OFICIAL 7D & VBT  |  ${gymName}`), margin + 16.5, y + 10.2);
+  doc.text(pdfText(`INFORME OFICIAL 8D & VBT  |  ${gymName}`), margin + 16.5, y + 10.2);
 
   const docCode = `DOC #MP-${(athlete.id || '001').slice(0, 6).toUpperCase()}`;
   const formattedDate = new Date().toLocaleDateString('es-ES', { day: '2-digit', month: 'short', year: 'numeric' });
@@ -375,7 +376,7 @@ export const generateAthletePdfReport = async ({
   doc.line(margin, y, 210 - margin, y);
   y += 5;
 
-  // 3. RADAR 7D + 7 INDICADORES OFICIALES
+  // 3. RADAR 8D + 8 INDICADORES OFICIALES
   const leftColW = 88;
   const rightColX = margin + leftColW + 5;
   const rightColW = contentWidth - leftColW - 5;
@@ -383,23 +384,23 @@ export const generateAthletePdfReport = async ({
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(8.2);
   doc.setTextColor(...pal.text);
-  doc.text('RADAR 7D DE RENDIMIENTO INTEGRAL', margin, y);
+  doc.text('RADAR 8D DE RENDIMIENTO INTEGRAL', margin, y);
 
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(6.8);
+  doc.setFontSize(6.6);
   doc.setTextColor(...pal.muted);
-  doc.text('Sentadillas, Olimpicos DLP, CMJ, Fuerza Relativa y VBT (ajustado por edad).', margin, y + 3.6);
+  doc.text('Sentadillas, Empuje Sup., DLP, CMJ, Fuerza Relativa y VBT (ajustado por edad).', margin, y + 3.6);
 
   doc.setFillColor(...pal.cardBg);
   doc.setDrawColor(...pal.border);
   doc.setLineWidth(0.25);
-  doc.roundedRect(margin, y + 6, leftColW, 85, 2.5, 2.5, 'FD');
-  drawVectorRadar7D(doc, margin + leftColW / 2, y + 49, 22, perf.radarData, pal);
+  doc.roundedRect(margin, y + 6, leftColW, 86, 2.5, 2.5, 'FD');
+  drawVectorRadar8D(doc, margin + leftColW / 2, y + 49.5, 21.5, perf.radarData, pal);
 
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(8.2);
   doc.setTextColor(...pal.text);
-  doc.text('LOS 7 PILARES DE RENDIMIENTO', rightColX, y);
+  doc.text('LOS 8 PILARES DE RENDIMIENTO', rightColX, y);
 
   const metricRows = [
     {
@@ -413,6 +414,12 @@ export const generateAthletePdfReport = async ({
       value: perf.bestFrontSquat > 0 ? `${perf.bestFrontSquat} kg` : 'Sin registro',
       badge: perf.relFrontSquat !== '-' ? `${perf.relFrontSquat}x BW` : '1RM',
       valColor: perf.bestFrontSquat > 0 ? pal.text : pal.muted
+    },
+    {
+      title: 'EMPUJE TREN SUPERIOR',
+      value: perf.bestUpperPush > 0 ? `${perf.bestUpperPush} kg` : 'Sin registro',
+      badge: perf.relUpperPush !== '-' ? `${perf.relUpperPush}x BW` : 'Empuje',
+      valColor: perf.bestUpperPush > 0 ? pal.amber : pal.muted
     },
     {
       title: 'CLEAN (CARGADA + DLP)',
@@ -451,29 +458,29 @@ export const generateAthletePdfReport = async ({
     doc.setFillColor(...pal.cardBg);
     doc.setDrawColor(...pal.border);
     doc.setLineWidth(0.22);
-    doc.roundedRect(rightColX, my, rightColW, 11.1, 1.8, 1.8, 'FD');
+    doc.roundedRect(rightColX, my, rightColW, 9.8, 1.6, 1.6, 'FD');
 
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(6.2);
+    doc.setFontSize(5.9);
     doc.setTextColor(...pal.muted);
-    doc.text(m.title, rightColX + 3, my + 4.1);
+    doc.text(m.title, rightColX + 3, my + 3.7);
 
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(9.6);
+    doc.setFontSize(8.9);
     doc.setTextColor(...m.valColor);
-    doc.text(pdfText(m.value), rightColX + 3, my + 9.1);
+    doc.text(pdfText(m.value), rightColX + 3, my + 8.1);
 
     doc.setFillColor(...pal.cardAltBg);
-    doc.roundedRect(rightColX + rightColW - 23.5, my + 2.6, 20.5, 5.8, 1.4, 1.4, 'F');
+    doc.roundedRect(rightColX + rightColW - 23.5, my + 2.2, 20.5, 5.4, 1.3, 1.3, 'F');
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(6.4);
+    doc.setFontSize(6.1);
     doc.setTextColor(...pal.text);
-    doc.text(pdfText(m.badge), rightColX + rightColW - 13.25, my + 6.4, { align: 'center' });
+    doc.text(pdfText(m.badge), rightColX + rightColW - 13.25, my + 5.8, { align: 'center' });
 
-    my += 12.3;
+    my += 10.9;
   });
 
-  y += 96;
+  y += 97;
   doc.setDrawColor(...pal.border);
   doc.setLineWidth(0.3);
   doc.line(margin, y, 210 - margin, y);
@@ -576,7 +583,7 @@ export const generateAthletePdfReport = async ({
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(6.5);
   doc.setTextColor(...pal.subtle);
-  doc.text('Evaluacion 7D: Sentadillas, DLP Olimpicos, CMJ Promedio, Fuerza Relativa, VBT y Factor Edad', margin, fy + 9.2);
+  doc.text('Evaluacion 8D: Sentadillas, Empuje Superior, DLP Olimpicos, CMJ Promedio, Fuerza Relativa, VBT y Edad', margin, fy + 9.2);
 
   doc.setDrawColor(...pal.border);
   doc.line(210 - margin - 50, fy + 5.5, 210 - margin, fy + 5.5);
@@ -637,7 +644,7 @@ export const generateGroupPdfReport = async ({
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(7.5);
   doc.setTextColor(...pal.accentText);
-  doc.text(pdfText(`INFORME COLECTIVO 7D  |  ${gymName}`), margin + 16.5, y + 10.2);
+  doc.text(pdfText(`INFORME COLECTIVO 8D  |  ${gymName}`), margin + 16.5, y + 10.2);
 
   const coachName = pdfText(assignedCoach?.name || 'Bayron Quezada');
   doc.setFont('helvetica', 'bold');
@@ -656,19 +663,20 @@ export const generateGroupPdfReport = async ({
   doc.line(margin, y, 210 - margin, y);
   y += 5;
 
-  // Radar 7D Promedio + 7 KPIs Colectivos
+  // Radar 8D Promedio + 8 KPIs Colectivos
   const leftW = 84;
   const rightX = margin + leftW + 5;
   const rightW = contentWidth - leftW - 5;
 
   doc.setFillColor(...pal.cardBg);
   doc.setDrawColor(...pal.border);
-  doc.roundedRect(margin, y, leftW, 74, 2.5, 2.5, 'FD');
-  drawVectorRadar7D(doc, margin + leftW / 2, y + 38, 19.5, stats.teamRadarData, pal);
+  doc.roundedRect(margin, y, leftW, 75, 2.5, 2.5, 'FD');
+  drawVectorRadar8D(doc, margin + leftW / 2, y + 38.5, 19, stats.teamRadarData, pal);
 
   const kpis = [
     { label: 'SENT. POSTERIOR MEDIA', val: stats.avgBackSquat > 0 ? `${stats.avgBackSquat} kg` : '-', col: pal.accentText },
     { label: 'SENT. ANTERIOR MEDIA', val: stats.avgFrontSquat > 0 ? `${stats.avgFrontSquat} kg` : '-', col: pal.text },
+    { label: 'EMPUJE SUPERIOR MEDIO', val: stats.avgUpperPush > 0 ? `${stats.avgUpperPush} kg` : '-', col: pal.amber },
     { label: 'CLEAN (DLP) MEDIO', val: stats.avgClean > 0 ? `${stats.avgClean} kg` : '-', col: pal.emerald },
     { label: 'SNATCH (DLP) MEDIO', val: stats.avgSnatch > 0 ? `${stats.avgSnatch} kg` : '-', col: pal.accentText },
     { label: 'SALTO CMJ PROMEDIO', val: stats.avgCMJ > 0 ? `${stats.avgCMJ} cm` : '-', col: pal.amber },
@@ -680,40 +688,41 @@ export const generateGroupPdfReport = async ({
   kpis.forEach((k) => {
     doc.setFillColor(...pal.cardBg);
     doc.setDrawColor(...pal.border);
-    doc.roundedRect(rightX, ky, rightW, 9.5, 1.6, 1.6, 'FD');
+    doc.roundedRect(rightX, ky, rightW, 8.4, 1.5, 1.5, 'FD');
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(6.2);
+    doc.setFontSize(5.9);
     doc.setTextColor(...pal.muted);
-    doc.text(k.label, rightX + 3, ky + 5.8);
-    doc.setFontSize(9);
+    doc.text(k.label, rightX + 3, ky + 5.3);
+    doc.setFontSize(8.5);
     doc.setTextColor(...k.col);
-    doc.text(pdfText(k.val), rightX + rightW - 3, ky + 6.1, { align: 'right' });
-    ky += 10.7;
+    doc.text(pdfText(k.val), rightX + rightW - 3, ky + 5.5, { align: 'right' });
+    ky += 9.5;
   });
 
-  y += 79;
+  y += 80;
 
   // Tabla Nomina Individual
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(8.2);
   doc.setTextColor(...pal.text);
-  doc.text('NOMINA INDIVIDUAL DE LA CUADRILLA (7 PILARES & EDAD)', margin, y);
+  doc.text('NOMINA INDIVIDUAL DE LA CUADRILLA (8 PILARES & EDAD)', margin, y);
   y += 3.5;
 
   const drawTableHeader = (currY) => {
     doc.setFillColor(...pal.cardAltBg);
     doc.roundedRect(margin, currY, contentWidth, 7, 1.4, 1.4, 'F');
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(6.4);
+    doc.setFontSize(6.2);
     doc.setTextColor(...pal.muted);
     doc.text('Atleta', margin + 2.5, currY + 4.7);
-    doc.text('Edad', margin + 56, currY + 4.7, { align: 'center' });
-    doc.text('S.Post', margin + 74, currY + 4.7, { align: 'center' });
-    doc.text('S.Ant', margin + 93, currY + 4.7, { align: 'center' });
-    doc.text('Clean', margin + 112, currY + 4.7, { align: 'center' });
-    doc.text('Snatch', margin + 131, currY + 4.7, { align: 'center' });
-    doc.text('CMJ', margin + 149, currY + 4.7, { align: 'center' });
-    doc.text('F.Rel', margin + 165, currY + 4.7, { align: 'center' });
+    doc.text('Edad', margin + 51, currY + 4.7, { align: 'center' });
+    doc.text('S.Post', margin + 67, currY + 4.7, { align: 'center' });
+    doc.text('S.Ant', margin + 84, currY + 4.7, { align: 'center' });
+    doc.text('Emp.', margin + 100, currY + 4.7, { align: 'center' });
+    doc.text('Clean', margin + 116, currY + 4.7, { align: 'center' });
+    doc.text('Snatch', margin + 132, currY + 4.7, { align: 'center' });
+    doc.text('CMJ', margin + 148, currY + 4.7, { align: 'center' });
+    doc.text('F.Rel', margin + 163, currY + 4.7, { align: 'center' });
     doc.text('VBT P/M', 210 - margin - 2.5, currY + 4.7, { align: 'right' });
     return currY + 7.8;
   };
@@ -735,34 +744,37 @@ export const generateGroupPdfReport = async ({
     }
 
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(6.8);
+    doc.setFontSize(6.6);
     doc.setTextColor(...pal.text);
-    doc.text(pdfText(ath.name).slice(0, 25), margin + 2.5, y + 4);
+    doc.text(pdfText(ath.name).slice(0, 23), margin + 2.5, y + 4);
 
     doc.setFont('helvetica', 'normal');
     doc.setTextColor(...pal.muted);
-    doc.text(ath.age !== null && ath.age !== undefined ? `${ath.age}a` : '-', margin + 56, y + 4, { align: 'center' });
+    doc.text(ath.age !== null && ath.age !== undefined ? `${ath.age}a` : '-', margin + 51, y + 4, { align: 'center' });
 
     doc.setFont('helvetica', 'bold');
     doc.setTextColor(...(ath.backSquat > 0 ? pal.accentText : pal.muted));
-    doc.text(ath.backSquat > 0 ? `${ath.backSquat}` : '-', margin + 74, y + 4, { align: 'center' });
+    doc.text(ath.backSquat > 0 ? `${ath.backSquat}` : '-', margin + 67, y + 4, { align: 'center' });
 
     doc.setFont('helvetica', 'normal');
     doc.setTextColor(...pal.text);
-    doc.text(ath.frontSquat > 0 ? `${ath.frontSquat}` : '-', margin + 93, y + 4, { align: 'center' });
+    doc.text(ath.frontSquat > 0 ? `${ath.frontSquat}` : '-', margin + 84, y + 4, { align: 'center' });
 
     doc.setFont('helvetica', 'bold');
+    doc.setTextColor(...(ath.upperPush > 0 ? pal.amber : pal.muted));
+    doc.text(ath.upperPush > 0 ? `${ath.upperPush}` : '-', margin + 100, y + 4, { align: 'center' });
+
     doc.setTextColor(...(ath.clean > 0 ? pal.emerald : pal.muted));
-    doc.text(ath.clean > 0 ? `${ath.clean}` : '-', margin + 112, y + 4, { align: 'center' });
+    doc.text(ath.clean > 0 ? `${ath.clean}` : '-', margin + 116, y + 4, { align: 'center' });
 
     doc.setTextColor(...(ath.snatch > 0 ? pal.accentText : pal.muted));
-    doc.text(ath.snatch > 0 ? `${ath.snatch}` : '-', margin + 131, y + 4, { align: 'center' });
+    doc.text(ath.snatch > 0 ? `${ath.snatch}` : '-', margin + 132, y + 4, { align: 'center' });
 
     doc.setTextColor(...(ath.avgCMJ > 0 ? pal.amber : pal.muted));
-    doc.text(ath.avgCMJ > 0 ? `${ath.avgCMJ}` : '-', margin + 149, y + 4, { align: 'center' });
+    doc.text(ath.avgCMJ > 0 ? `${ath.avgCMJ}` : '-', margin + 148, y + 4, { align: 'center' });
 
     doc.setTextColor(...(ath.avgRelStrength > 0 ? pal.sky : pal.muted));
-    doc.text(ath.avgRelStrength > 0 ? `${ath.avgRelStrength.toFixed(2)}x` : '-', margin + 165, y + 4, { align: 'center' });
+    doc.text(ath.avgRelStrength > 0 ? `${ath.avgRelStrength.toFixed(2)}x` : '-', margin + 163, y + 4, { align: 'center' });
 
     doc.setFont('helvetica', 'normal');
     doc.setTextColor(...pal.text);
@@ -784,7 +796,7 @@ export const generateGroupPdfReport = async ({
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(7);
   doc.setTextColor(...pal.muted);
-  doc.text('Generado por Maxima Potencia Pro - Evaluacion Integral 7D', margin, finalY + 5);
+  doc.text('Generado por Maxima Potencia Pro - Evaluacion Integral 8D', margin, finalY + 5);
   doc.text(pdfText(`Coach a cargo: ${coachName}`), 210 - margin, finalY + 5, { align: 'right' });
 
   const sanitizedName = pdfText(group.name || 'cuadrilla')

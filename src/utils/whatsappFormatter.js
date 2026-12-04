@@ -41,22 +41,23 @@ export const generateAthleteWhatsAppReport = ({
     year: 'numeric'
   });
 
-  let message = `🔥 *MÁXIMA POTENCIA* | _Ficha de Rendimiento 7D_ 🔥\n`;
+  let message = `🔥 *MÁXIMA POTENCIA* | _Ficha de Rendimiento 8D_ 🔥\n`;
   message += `━━━━━━━━━━━━━━━━━━━━━━━\n`;
   message += `👤 *Atleta:* ${athlete?.name || 'Atleta'}${athlete?.nickname ? ` ("${athlete.nickname}")` : ''}\n`;
   message += `🎂 *Edad:* ${ageStr}\n`;
   message += `👥 *Cuadrilla:* ${groupNames}\n`;
   message += `⚖️ *Peso:* ${weight ? `${weight} kg` : 'N/A'}${athlete?.height ? ` | *Talla:* ${athlete.height} cm` : ''}\n`;
   if (perf?.overallScore > 0) {
-    message += `🏅 *Índice Global:* ${perf.overallScore}/100 pts\n`;
+    message += `🏅 *Índice Global 8D:* ${perf.overallScore}/100 pts\n`;
   }
   message += `📅 *Fecha:* ${today}\n`;
   message += `👑 *Evaluador:* ${coachName} (${coachTitle})\n`;
   message += `━━━━━━━━━━━━━━━━━━━━━━━\n\n`;
 
-  message += `🏋️‍♂️ *PILARES DE FUERZA & OLÍMPICOS (DLP)*\n`;
+  message += `🏋️‍♂️ *LOS 8 PILARES DE FUERZA, OLÍMPICOS & VBT*\n`;
   message += `• *Sentadilla Posterior:* ${perf?.bestBackSquat > 0 ? `${perf.bestBackSquat} kg (${perf.relBackSquat}x BW)` : 'Sin registro'}\n`;
   message += `• *Sentadilla Anterior:* ${perf?.bestFrontSquat > 0 ? `${perf.bestFrontSquat} kg (${perf.relFrontSquat}x BW)` : 'Sin registro'}\n`;
+  message += `• *Empuje Tren Superior:* ${perf?.bestUpperPush > 0 ? `${perf.bestUpperPush} kg (${perf.relUpperPush}x BW)` : 'Sin registro'}\n`;
   message += `• *Clean (incl. DLP):* ${perf?.bestClean > 0 ? `${perf.bestClean} kg (${perf.relClean}x BW)` : 'Sin registro'}\n`;
   message += `• *Snatch (incl. DLP):* ${perf?.bestSnatch > 0 ? `${perf.bestSnatch} kg (${perf.relSnatch}x BW)` : 'Sin registro'}\n`;
   message += `• *Fuerza Relativa Media:* ${perf?.avgRelStrength > 0 ? `${perf.avgRelStrengthStr}x Peso Corporal` : 'Sin registro'}\n`;
@@ -102,9 +103,10 @@ export const generateGroupWhatsAppReport = ({
   }
   message += `━━━━━━━━━━━━━━━━━━━━━━━\n\n`;
 
-  message += `📊 *PROMEDIOS DE LA CUADRILLA (7 PILARES):*\n`;
+  message += `📊 *PROMEDIOS DE LA CUADRILLA (8 PILARES):*\n`;
   if (groupStats.avgBackSquat) message += `• Sentadilla Posterior media: ${groupStats.avgBackSquat} kg\n`;
   if (groupStats.avgFrontSquat) message += `• Sentadilla Anterior media: ${groupStats.avgFrontSquat} kg\n`;
+  if (groupStats.avgUpperPush) message += `• Empuje Superior medio: ${groupStats.avgUpperPush} kg\n`;
   if (groupStats.avgClean) message += `• Clean (DLP) medio: ${groupStats.avgClean} kg\n`;
   if (groupStats.avgSnatch) message += `• Snatch (DLP) medio: ${groupStats.avgSnatch} kg\n`;
   if (groupStats.avgCMJ) message += `• Salto CMJ promedio: ${groupStats.avgCMJ} cm\n`;
