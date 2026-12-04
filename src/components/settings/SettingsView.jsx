@@ -37,6 +37,7 @@ import { GoogleIcon } from '../auth/AuthModal';
 import { UserAvatar } from '../common/UserAvatar';
 import { DEFAULT_APK_URL, CURRENT_APP_VERSION, reloadWebApp } from '../../utils/updateManager';
 import { getSuiteConfig, saveSuiteConfig, checkSpeedTrackerInstalled, launchSpeedTracker } from '../../utils/suiteLauncher';
+import { CUSTOM_THEME_PRESETS, suggestHarmonizedSurface } from '../../utils/customThemeEngine';
 
 export const SettingsView = () => {
   const { 
@@ -61,6 +62,10 @@ export const SettingsView = () => {
     appTheme,
     changeTheme,
     availableThemes,
+    customThemeConfig,
+    customThemeDescriptor,
+    updateCustomTheme,
+    resetCustomTheme,
     activeGymId,
     switchGym,
     resetDefaultGym,
@@ -100,7 +105,22 @@ export const SettingsView = () => {
 
   // Estados para Ecosistema Suite (Speed Tracker)
   const [suiteConfig, setSuiteConfig] = useState(getSuiteConfig());
-  const [themeCategoryFilter, setThemeCategoryFilter] = useState('all'); // 'all' | 'light' | 'tinted' | 'dark'
+  const [themeCategoryFilter, setThemeCategoryFilter] = useState('all'); // 'all' | 'light' | 'tinted' | 'dark' | 'custom'
+  const [hexDrafts, setHexDrafts] = useState({
+    accentHex: customThemeConfig?.accentHex || '#e11d48',
+    bgHex: customThemeConfig?.bgHex || '#0b1120',
+    surfaceHex: customThemeConfig?.surfaceHex || '#131c31'
+  });
+
+  useEffect(() => {
+    if (customThemeConfig) {
+      setHexDrafts({
+        accentHex: customThemeConfig.accentHex || '#e11d48',
+        bgHex: customThemeConfig.bgHex || '#0b1120',
+        surfaceHex: customThemeConfig.surfaceHex || '#131c31'
+      });
+    }
+  }, [customThemeConfig?.accentHex, customThemeConfig?.bgHex, customThemeConfig?.surfaceHex]);
   const [suitePackage, setSuitePackage] = useState('');
   const [suiteScheme, setSuiteScheme] = useState('');
   const [suiteWebUrl, setSuiteWebUrl] = useState('');
@@ -556,265 +576,597 @@ export const SettingsView = () => {
       </div>
 
       {/* Sección: Paleta de Color y Personalización Visual */}
-      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 lg:p-8 space-y-5 shadow-xl">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-800">
-          <div>
-            <h3 className="text-xl font-bold text-white flex items-center gap-2">
-              <Palette className="w-5 h-5 text-red-500" />
-              <span>Paleta de Color y Personalización</span>
-            </h3>
-            <p className="text-xs text-slate-400 mt-0.5">
-              Personaliza el color de acento y el color de fondo ambiental de toda la aplicación.
-            </p>
-          </div>
-          <span className="text-xs font-semibold text-slate-400 px-3 py-1 bg-slate-800/80 rounded-xl border border-slate-700 w-fit">
-            Tema Activo: <strong className="text-white capitalize">{availableThemes?.find(t => t.id === appTheme)?.name || appTheme}</strong>
-          </span>
-        </div>
-
-        {/* Filtros de Categoría de Tema y Selector */}
-        <div className="space-y-4">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
-            <div>
-              <label className="block text-xs font-semibold text-slate-300 mb-1.5 uppercase">
-                Lista Desplegable de Temas (15 Estilos)
-              </label>
-              <div className="relative">
-                <select
-                  value={appTheme || 'red'}
-                  onChange={e => changeTheme(e.target.value)}
-                  className="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-white text-sm font-bold focus:outline-none focus:ring-2 focus:ring-red-500 appearance-none pr-10 cursor-pointer shadow-md"
-                >
-                  <optgroup label="☀️ Modos Claros & Luminosos (Fondo No Oscuro)">
-                    {availableThemes?.filter(t => t.category === 'light').map(t => (
-                      <option key={t.id} value={t.id} className="bg-slate-900 text-white py-2">
-                        ☀️ {t.name} — {t.environmentName}
-                      </option>
-                    ))}
-                  </optgroup>
-                  <optgroup label="⚡ Ambientes Tintados & Vívidos">
-                    {availableThemes?.filter(t => t.category === 'tinted').map(t => (
-                      <option key={t.id} value={t.id} className="bg-slate-900 text-white py-2">
-                        ⚡ {t.name} — {t.environmentName}
-                      </option>
-                    ))}
-                  </optgroup>
-                  <optgroup label="🌙 Clásicos Nocturnos Élite (Oscuros)">
-                    {availableThemes?.filter(t => t.category === 'dark').map(t => (
-                      <option key={t.id} value={t.id} className="bg-slate-900 text-white py-2">
-                        🌙 {t.name} — {t.environmentName}
-                      </option>
-                    ))}
-                  </optgroup>
-                </select>
-                <div className="absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400">
-                  <ChevronDown className="w-5 h-5" />
-                </div>
-              </div>
-              <span className="text-[11px] text-slate-500 mt-1 block">
-                Selecciona entre fondos claros para luz diurna, tintados atmosféricos o carbón oscuro.
-              </span>
-            </div>
-
-            {/* Pestañas de Filtro Rápido */}
-            <div>
-              <label className="block text-xs font-semibold text-slate-300 mb-1.5 uppercase">
-                Filtrar Muestras por Ambiente
-              </label>
-              <div className="flex flex-wrap gap-1.5 p-1 bg-slate-950/80 rounded-xl border border-slate-800">
-                <button
-                  type="button"
-                  onClick={() => setThemeCategoryFilter('all')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
-                    themeCategoryFilter === 'all'
-                      ? 'bg-red-600 text-white shadow-xs'
-                      : 'text-slate-400 hover:text-white'
-                  }`}
-                >
-                  Todos ({availableThemes?.length || 15})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setThemeCategoryFilter('light')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
-                    themeCategoryFilter === 'light'
-                      ? 'bg-amber-500 text-slate-950 shadow-xs'
-                      : 'text-amber-400/80 hover:text-amber-300'
-                  }`}
-                >
-                  <span>☀️ Claros (3)</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setThemeCategoryFilter('tinted')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
-                    themeCategoryFilter === 'tinted'
-                      ? 'bg-emerald-600 text-white shadow-xs'
-                      : 'text-emerald-400/80 hover:text-emerald-300'
-                  }`}
-                >
-                  <span>⚡ Tintados (6)</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setThemeCategoryFilter('dark')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
-                    themeCategoryFilter === 'dark'
-                      ? 'bg-indigo-600 text-white shadow-xs'
-                      : 'text-indigo-400/80 hover:text-indigo-300'
-                  }`}
-                >
-                  <span>🌙 Oscuros (6)</span>
-                </button>
-              </div>
-            </div>
-          </div>
-
-          {/* Pastillas Rápidas con Muestra de Color */}
-          <div className="space-y-1.5 pt-1">
-            <span className="text-[11px] font-bold uppercase text-slate-400 block tracking-wider">
-              Muestras Táctiles (Toca para cambiar al instante)
-            </span>
-            <div className="flex flex-wrap gap-2">
-              {availableThemes
-                ?.filter(t => themeCategoryFilter === 'all' || t.category === themeCategoryFilter)
-                ?.map(t => {
-                  const isSelected = (appTheme || 'red') === t.id;
-                  return (
-                    <button
-                      key={t.id}
-                      type="button"
-                      onClick={() => changeTheme(t.id)}
-                      className={`px-3 py-2 rounded-xl text-xs font-bold border flex items-center gap-2.5 transition-all shadow-sm ${
-                        isSelected 
-                          ? 'border-white text-white ring-2 ring-red-500 shadow-lg scale-105'
-                          : 'border-slate-700 bg-slate-800 text-slate-300 hover:border-slate-500 hover:bg-slate-750'
-                      }`}
-                      style={{
-                        backgroundColor: isSelected ? t.surfaceHex : undefined,
-                        color: isSelected && t.isLight ? '#0f172a' : undefined
-                      }}
-                    >
-                      {/* Swatch dual: Fondo + Acento */}
-                      <span className="flex items-center -space-x-1 shrink-0">
-                        <span 
-                          className="w-3.5 h-3.5 rounded-full border border-black/30 shadow-xs z-10" 
-                          style={{ backgroundColor: t.colorHex }} 
-                          title="Acento" 
-                        />
-                        <span 
-                          className="w-3.5 h-3.5 rounded-full border border-black/30 shadow-xs" 
-                          style={{ backgroundColor: t.bgHex }} 
-                          title="Fondo" 
-                        />
-                      </span>
-                      <span>{t.name}</span>
-                      {t.isLight && (
-                        <span className="text-[9px] px-1.5 py-0.2 rounded-md bg-amber-500/20 text-amber-300 border border-amber-500/30 uppercase font-black">
-                          Claro
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
-            </div>
-          </div>
-        </div>
-
-        {/* Tarjeta de Vista Previa en Vivo */}
+      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 lg:p-8 space-y-6 shadow-xl">
         {(() => {
-          const activeThemeObj = availableThemes?.find(t => t.id === (appTheme || 'red')) || availableThemes?.[0];
-          if (!activeThemeObj) return null;
+          const lightThemes = availableThemes?.filter(t => t.category === 'light') || [];
+          const tintedThemes = availableThemes?.filter(t => t.category === 'tinted') || [];
+          const darkThemes = availableThemes?.filter(t => t.category === 'dark') || [];
+          const isCustomSelected = appTheme === 'custom';
+          const activeThemeObj = isCustomSelected
+            ? customThemeDescriptor
+            : (availableThemes?.find(t => t.id === (appTheme || 'red')) || availableThemes?.[0]);
+
+          const visiblePresetThemes = themeCategoryFilter === 'custom'
+            ? []
+            : (availableThemes || []).filter(t => themeCategoryFilter === 'all' || t.category === themeCategoryFilter);
+
+          const quickAccentSwatches = ['#ef4444', '#f97316', '#f59e0b', '#84cc16', '#10b981', '#06b6d4', '#3b82f6', '#8b5cf6', '#ec4899'];
+          const quickBgSwatches = ['#000000', '#09090b', '#0b1120', '#0c150e', '#150306', '#1e293b', '#f1f5f9', '#f7f4ec'];
 
           return (
-            <div className="p-5 rounded-2xl border border-slate-700/80 bg-slate-950/80 shadow-2xl space-y-4 animate-in fade-in">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-800">
-                <div className="flex items-center gap-3">
-                  <div 
-                    className="w-11 h-11 rounded-2xl shadow-lg flex items-center justify-center border-2 border-slate-800 shrink-0"
-                    style={{ backgroundColor: activeThemeObj.colorHex }}
-                  >
-                    <Sparkles className="w-5 h-5 text-white" />
+            <>
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-800">
+                <div>
+                  <h3 className="text-xl font-bold text-white flex items-center gap-2">
+                    <Palette className="w-5 h-5 text-red-500" />
+                    <span>Paleta de Color y Personalización</span>
+                  </h3>
+                  <p className="text-xs text-slate-400 mt-0.5">
+                    Elige entre {availableThemes?.length || 20} estilos profesionales alineados o diseña tu propio tema personalizado.
+                  </p>
+                </div>
+                <span className="text-xs font-semibold text-slate-400 px-3 py-1.5 bg-slate-800/80 rounded-xl border border-slate-700 w-fit flex items-center gap-2">
+                  <span
+                    className="w-2.5 h-2.5 rounded-full shrink-0"
+                    style={{ backgroundColor: activeThemeObj?.colorHex || '#ef4444' }}
+                  />
+                  <span>Tema Activo: <strong className="text-white">{activeThemeObj?.name || appTheme}</strong></span>
+                </span>
+              </div>
+
+              {/* Selector Desplegable + Filtros por Ambiente */}
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-end">
+                <div className="lg:col-span-5">
+                  <label className="block text-xs font-semibold text-slate-300 mb-1.5 uppercase">
+                    Selector Rápido ({(availableThemes?.length || 20) + 1} Opciones)
+                  </label>
+                  <div className="relative">
+                    <select
+                      value={appTheme || 'red'}
+                      onChange={e => changeTheme(e.target.value)}
+                      className="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-2.5 text-white text-xs sm:text-sm font-bold focus:outline-none focus:ring-2 focus:ring-red-500 appearance-none pr-10 cursor-pointer shadow-md"
+                    >
+                      <optgroup label="🎨 Personalizado por el Usuario">
+                        <option value="custom" className="bg-slate-900 text-white py-2">
+                          🎨 {customThemeDescriptor?.name || 'Personalizado'} — Tus propios colores
+                        </option>
+                      </optgroup>
+                      <optgroup label={`☀️ Modos Claros & Luminosos (${lightThemes.length})`}>
+                        {lightThemes.map(t => (
+                          <option key={t.id} value={t.id} className="bg-slate-900 text-white py-2">
+                            ☀️ {t.name} — {t.environmentName}
+                          </option>
+                        ))}
+                      </optgroup>
+                      <optgroup label={`⚡ Ambientes Tintados & Vívidos (${tintedThemes.length})`}>
+                        {tintedThemes.map(t => (
+                          <option key={t.id} value={t.id} className="bg-slate-900 text-white py-2">
+                            ⚡ {t.name} — {t.environmentName}
+                          </option>
+                        ))}
+                      </optgroup>
+                      <optgroup label={`🌙 Clásicos Nocturnos Élite (${darkThemes.length})`}>
+                        {darkThemes.map(t => (
+                          <option key={t.id} value={t.id} className="bg-slate-900 text-white py-2">
+                            🌙 {t.name} — {t.environmentName}
+                          </option>
+                        ))}
+                      </optgroup>
+                    </select>
+                    <div className="absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400">
+                      <ChevronDown className="w-4 h-4" />
+                    </div>
                   </div>
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <h4 className="text-base font-bold text-white">{activeThemeObj.name}</h4>
-                      <span 
-                        className="text-[10px] font-bold px-2 py-0.5 rounded-full text-white shadow-xs"
+                </div>
+
+                {/* Pestañas de Filtro Uniformes */}
+                <div className="lg:col-span-7">
+                  <label className="block text-xs font-semibold text-slate-300 mb-1.5 uppercase">
+                    Filtrar Muestras por Categoría
+                  </label>
+                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5 p-1 bg-slate-950/80 rounded-xl border border-slate-800">
+                    <button
+                      type="button"
+                      onClick={() => setThemeCategoryFilter('all')}
+                      className={`px-2.5 py-2 rounded-lg text-[11px] font-bold transition-all text-center truncate ${
+                        themeCategoryFilter === 'all'
+                          ? 'bg-red-600 text-white shadow-xs'
+                          : 'text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      Todos ({availableThemes?.length || 20})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setThemeCategoryFilter('light')}
+                      className={`px-2.5 py-2 rounded-lg text-[11px] font-bold transition-all text-center truncate ${
+                        themeCategoryFilter === 'light'
+                          ? 'bg-amber-500 text-slate-950 shadow-xs'
+                          : 'text-amber-400/85 hover:text-amber-300'
+                      }`}
+                    >
+                      ☀️ Claros ({lightThemes.length})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setThemeCategoryFilter('tinted')}
+                      className={`px-2.5 py-2 rounded-lg text-[11px] font-bold transition-all text-center truncate ${
+                        themeCategoryFilter === 'tinted'
+                          ? 'bg-emerald-600 text-white shadow-xs'
+                          : 'text-emerald-400/85 hover:text-emerald-300'
+                      }`}
+                    >
+                      ⚡ Tintados ({tintedThemes.length})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setThemeCategoryFilter('dark')}
+                      className={`px-2.5 py-2 rounded-lg text-[11px] font-bold transition-all text-center truncate ${
+                        themeCategoryFilter === 'dark'
+                          ? 'bg-indigo-600 text-white shadow-xs'
+                          : 'text-indigo-400/85 hover:text-indigo-300'
+                      }`}
+                    >
+                      🌙 Oscuros ({darkThemes.length})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setThemeCategoryFilter('custom');
+                        changeTheme('custom');
+                      }}
+                      className={`col-span-2 sm:col-span-1 px-2.5 py-2 rounded-lg text-[11px] font-bold transition-all text-center truncate ${
+                        themeCategoryFilter === 'custom' || isCustomSelected
+                          ? 'bg-gradient-to-r from-pink-600 to-amber-500 text-white shadow-xs'
+                          : 'text-pink-400 hover:text-pink-300'
+                      }`}
+                    >
+                      🎨 Personalizado
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {/* Tarjeta Destacada: Tema Personalizado del Usuario */}
+              <div
+                className={`p-4 sm:p-5 rounded-2xl border transition-all ${
+                  isCustomSelected
+                    ? 'border-red-500 ring-2 ring-red-500/40 bg-slate-950/90 shadow-xl'
+                    : 'border-slate-700/80 bg-slate-800/50 hover:border-slate-600'
+                }`}
+              >
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="flex items-center -space-x-1.5 shrink-0">
+                      <span
+                        className="w-6 h-6 rounded-full border-2 border-slate-900 shadow z-20"
+                        style={{ backgroundColor: customThemeConfig?.accentHex }}
+                        title="Color Principal"
+                      />
+                      <span
+                        className="w-6 h-6 rounded-full border-2 border-slate-900 shadow z-10"
+                        style={{ backgroundColor: customThemeConfig?.surfaceHex }}
+                        title="Color Tarjetas"
+                      />
+                      <span
+                        className="w-6 h-6 rounded-full border-2 border-slate-900 shadow"
+                        style={{ backgroundColor: customThemeConfig?.bgHex }}
+                        title="Color Fondo"
+                      />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-sm font-extrabold text-white truncate">
+                          🎨 Tema Personalizado ({customThemeConfig?.name || 'Mi Tema Pro'})
+                        </span>
+                        {isCustomSelected && (
+                          <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-red-600 text-white">
+                            En uso
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs text-slate-400 truncate">
+                        Elige libremente tu color de acento principal, fondo de pantalla y tarjetas.
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    {isCustomSelected && (
+                      <button
+                        type="button"
+                        onClick={resetCustomTheme}
+                        className="px-3 py-2 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition-colors"
+                      >
+                        Restablecer
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => changeTheme('custom')}
+                      className={`px-4 py-2 rounded-xl text-xs font-extrabold transition-all flex items-center gap-1.5 ${
+                        isCustomSelected
+                          ? 'bg-emerald-600 text-white shadow-md'
+                          : 'bg-red-600 hover:bg-red-500 text-white shadow-md active:scale-95'
+                      }`}
+                    >
+                      <SlidersHorizontal className="w-3.5 h-3.5" />
+                      <span>{isCustomSelected ? 'Personalizando en Vivo' : 'Usar y Personalizar'}</span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Estudio Interactivo de Selección de Colores (visible cuando Personalizado está activo o filtrado) */}
+                {(isCustomSelected || themeCategoryFilter === 'custom') && (
+                  <div className="mt-4 pt-4 border-t border-slate-800 space-y-4 animate-in fade-in">
+                    {/* Combinaciones Base de 1 Toque */}
+                    <div>
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-2">
+                        Plantillas Rápidas de Punto de Partida
+                      </span>
+                      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+                        {CUSTOM_THEME_PRESETS.map((preset) => (
+                          <button
+                            key={preset.name}
+                            type="button"
+                            onClick={() => updateCustomTheme(preset, true)}
+                            className="px-2.5 py-2 rounded-xl border border-slate-700/80 bg-slate-900/90 hover:border-slate-500 flex items-center gap-2 text-left transition-all"
+                          >
+                            <span className="flex items-center -space-x-1 shrink-0">
+                              <span className="w-3.5 h-3.5 rounded-full border border-black/40 z-10" style={{ backgroundColor: preset.accentHex }} />
+                              <span className="w-3.5 h-3.5 rounded-full border border-black/40" style={{ backgroundColor: preset.bgHex }} />
+                            </span>
+                            <span className="text-[11px] font-bold text-slate-200 truncate">{preset.name}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Los 3 Selectores de Color Principales + Contraste */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+                      {/* 1. Color de Acento Principal */}
+                      <div className="p-3.5 rounded-xl bg-slate-900 border border-slate-800 space-y-2.5">
+                        <label className="block text-[11px] font-extrabold uppercase text-slate-300">
+                          1. Color Principal (Acento)
+                        </label>
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="color"
+                            value={customThemeConfig?.accentHex || '#e11d48'}
+                            onChange={(e) => updateCustomTheme({ accentHex: e.target.value }, true)}
+                            className="w-11 h-10 rounded-lg cursor-pointer bg-transparent border border-slate-700 shrink-0 p-0.5"
+                          />
+                          <input
+                            type="text"
+                            maxLength={7}
+                            value={hexDrafts.accentHex}
+                            onChange={(e) => {
+                              const raw = e.target.value;
+                              const val = raw.startsWith('#') ? raw : `#${raw}`;
+                              setHexDrafts(prev => ({ ...prev, accentHex: val }));
+                              if (/^#[0-9a-fA-F]{6}$/.test(val)) {
+                                updateCustomTheme({ accentHex: val }, true);
+                              }
+                            }}
+                            className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-2 text-xs font-mono font-bold text-white uppercase"
+                          />
+                        </div>
+                        <div className="flex items-center justify-between gap-1 pt-0.5">
+                          {quickAccentSwatches.map(hex => (
+                            <button
+                              key={hex}
+                              type="button"
+                              onClick={() => updateCustomTheme({ accentHex: hex }, true)}
+                              className={`w-5 h-5 rounded-full border transition-transform hover:scale-110 ${
+                                customThemeConfig?.accentHex?.toLowerCase() === hex ? 'border-white scale-110 ring-1 ring-white' : 'border-black/40'
+                              }`}
+                              style={{ backgroundColor: hex }}
+                              title={hex}
+                            />
+                          ))}
+                        </div>
+                      </div>
+
+                      {/* 2. Color de Fondo General */}
+                      <div className="p-3.5 rounded-xl bg-slate-900 border border-slate-800 space-y-2.5">
+                        <label className="block text-[11px] font-extrabold uppercase text-slate-300">
+                          2. Fondo Principal App
+                        </label>
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="color"
+                            value={customThemeConfig?.bgHex || '#0b1120'}
+                            onChange={(e) => {
+                              const nextBg = e.target.value;
+                              updateCustomTheme({
+                                bgHex: nextBg,
+                                surfaceHex: suggestHarmonizedSurface(nextBg)
+                              }, true);
+                            }}
+                            className="w-11 h-10 rounded-lg cursor-pointer bg-transparent border border-slate-700 shrink-0 p-0.5"
+                          />
+                          <input
+                            type="text"
+                            maxLength={7}
+                            value={hexDrafts.bgHex}
+                            onChange={(e) => {
+                              const raw = e.target.value;
+                              const val = raw.startsWith('#') ? raw : `#${raw}`;
+                              setHexDrafts(prev => ({ ...prev, bgHex: val }));
+                              if (/^#[0-9a-fA-F]{6}$/.test(val)) {
+                                updateCustomTheme({ bgHex: val }, true);
+                              }
+                            }}
+                            className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-2 text-xs font-mono font-bold text-white uppercase"
+                          />
+                        </div>
+                        <div className="flex items-center justify-between gap-1 pt-0.5">
+                          {quickBgSwatches.map(hex => (
+                            <button
+                              key={hex}
+                              type="button"
+                              onClick={() => updateCustomTheme({
+                                bgHex: hex,
+                                surfaceHex: suggestHarmonizedSurface(hex)
+                              }, true)}
+                              className={`w-5 h-5 rounded-full border transition-transform hover:scale-110 ${
+                                customThemeConfig?.bgHex?.toLowerCase() === hex ? 'border-red-400 scale-110 ring-1 ring-red-400' : 'border-slate-600'
+                              }`}
+                              style={{ backgroundColor: hex }}
+                              title={hex}
+                            />
+                          ))}
+                        </div>
+                      </div>
+
+                      {/* 3. Color de Tarjetas y Paneles */}
+                      <div className="p-3.5 rounded-xl bg-slate-900 border border-slate-800 space-y-2.5">
+                        <div className="flex items-center justify-between gap-1">
+                          <label className="block text-[11px] font-extrabold uppercase text-slate-300 truncate">
+                            3. Tarjetas y Paneles
+                          </label>
+                          <button
+                            type="button"
+                            onClick={() => updateCustomTheme({ surfaceHex: suggestHarmonizedSurface(customThemeConfig?.bgHex) }, true)}
+                            className="text-[10px] font-bold text-red-400 hover:underline shrink-0"
+                            title="Calcular automáticamente según el fondo"
+                          >
+                            Auto-ajustar
+                          </button>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="color"
+                            value={customThemeConfig?.surfaceHex || '#131c31'}
+                            onChange={(e) => updateCustomTheme({ surfaceHex: e.target.value }, true)}
+                            className="w-11 h-10 rounded-lg cursor-pointer bg-transparent border border-slate-700 shrink-0 p-0.5"
+                          />
+                          <input
+                            type="text"
+                            maxLength={7}
+                            value={hexDrafts.surfaceHex}
+                            onChange={(e) => {
+                              const raw = e.target.value;
+                              const val = raw.startsWith('#') ? raw : `#${raw}`;
+                              setHexDrafts(prev => ({ ...prev, surfaceHex: val }));
+                              if (/^#[0-9a-fA-F]{6}$/.test(val)) {
+                                updateCustomTheme({ surfaceHex: val }, true);
+                              }
+                            }}
+                            className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-2 text-xs font-mono font-bold text-white uppercase"
+                          />
+                        </div>
+                        <p className="text-[10px] text-slate-500 leading-tight">
+                          Define el color de bloques, modales y barra lateral.
+                        </p>
+                      </div>
+
+                      {/* 4. Nombre y Modo de Lectura */}
+                      <div className="p-3.5 rounded-xl bg-slate-900 border border-slate-800 space-y-2.5">
+                        <label className="block text-[11px] font-extrabold uppercase text-slate-300">
+                          4. Contraste de Texto
+                        </label>
+                        <select
+                          value={customThemeConfig?.textMode || 'auto'}
+                          onChange={(e) => updateCustomTheme({ textMode: e.target.value }, true)}
+                          className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-2 text-xs font-bold text-white"
+                        >
+                          <option value="auto">Automático (según brillo)</option>
+                          <option value="dark">Modo Oscuro (Texto claro)</option>
+                          <option value="light">Modo Claro (Texto oscuro)</option>
+                        </select>
+                        <input
+                          type="text"
+                          maxLength={24}
+                          value={customThemeConfig?.name || ''}
+                          onChange={(e) => updateCustomTheme({ name: e.target.value }, true)}
+                          placeholder="Nombre de tu tema..."
+                          className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Grilla Simétrica de Muestras Táctiles (Ancho 100% Uniforme en Columnas) */}
+              {visiblePresetThemes.length > 0 && (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-bold uppercase text-slate-400 tracking-wider">
+                      Muestras Táctiles Predefinidas (Toca para cambiar al instante)
+                    </span>
+                    <span className="text-[11px] font-mono text-slate-500">
+                      {visiblePresetThemes.length} estilos alineados
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5">
+                    {visiblePresetThemes.map(t => {
+                      const isSelected = (appTheme || 'red') === t.id;
+                      return (
+                        <button
+                          key={t.id}
+                          type="button"
+                          onClick={() => changeTheme(t.id)}
+                          className={`w-full h-full px-3.5 py-3 rounded-xl text-xs font-bold border flex items-center justify-between gap-2 transition-all text-left ${
+                            isSelected
+                              ? 'border-white ring-2 ring-red-500 shadow-lg'
+                              : 'border-slate-700/90 bg-slate-800/85 text-slate-200 hover:border-slate-500 hover:bg-slate-800'
+                          }`}
+                          style={{
+                            backgroundColor: isSelected ? t.surfaceHex : undefined,
+                            color: isSelected ? (t.isLight ? '#0f172a' : '#ffffff') : undefined
+                          }}
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            {/* Swatch dual fijo: Acento + Fondo */}
+                            <span className="flex items-center -space-x-1.5 shrink-0">
+                              <span
+                                className="w-4 h-4 rounded-full border border-black/30 shadow-xs z-10"
+                                style={{ backgroundColor: t.colorHex }}
+                                title={`Acento: ${t.colorHex}`}
+                              />
+                              <span
+                                className="w-4 h-4 rounded-full border border-white/15 shadow-xs"
+                                style={{ backgroundColor: t.bgHex }}
+                                title={`Fondo: ${t.bgHex}`}
+                              />
+                            </span>
+                            <div className="min-w-0">
+                              <span className="block truncate leading-tight font-extrabold">
+                                {t.name}
+                              </span>
+                              <span
+                                className="block text-[10px] font-medium truncate leading-tight mt-0.5"
+                                style={{
+                                  color: isSelected
+                                    ? (t.isLight ? '#475569' : '#cbd5e1')
+                                    : '#94a3b8'
+                                }}
+                              >
+                                {t.subtitle}
+                              </span>
+                            </div>
+                          </div>
+
+                          <div className="shrink-0 flex items-center gap-1">
+                            {t.isLight && (
+                              <span className="text-[9px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-400 border border-amber-500/30 uppercase font-black">
+                                Claro
+                              </span>
+                            )}
+                            {isSelected && (
+                              <span
+                                className="w-5 h-5 rounded-full flex items-center justify-center text-white shadow-xs"
+                                style={{ backgroundColor: t.colorHex }}
+                              >
+                                <Check className="w-3 h-3" />
+                              </span>
+                            )}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* Tarjeta de Vista Previa en Vivo */}
+              {activeThemeObj && (
+                <div className="p-5 rounded-2xl border border-slate-700/80 bg-slate-950/80 shadow-2xl space-y-4 animate-in fade-in">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-800">
+                    <div className="flex items-center gap-3">
+                      <div
+                        className="w-11 h-11 rounded-2xl shadow-lg flex items-center justify-center border-2 border-slate-800 shrink-0"
                         style={{ backgroundColor: activeThemeObj.colorHex }}
                       >
-                        Activo
-                      </span>
-                      {activeThemeObj.isLight ? (
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40">
-                          ☀️ Modo Fondo Claro
-                        </span>
-                      ) : (
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-800 text-slate-400 border border-slate-700">
-                          🌙 Modo Fondo Oscuro
-                        </span>
-                      )}
-                    </div>
-                    <p className="text-xs text-slate-400">{activeThemeObj.environmentName || activeThemeObj.subtitle}</p>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-3">
-                  <div className="text-left sm:text-right">
-                    <span className="text-[10px] text-slate-500 block uppercase font-mono">Atmósfera de Color</span>
-                    <div className="flex items-center gap-1.5 sm:justify-end mt-0.5">
-                      <div className="flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-900 border border-slate-800 text-[10px] font-mono text-slate-300">
-                        <span className="w-3 h-3 rounded-full border border-slate-600" style={{ backgroundColor: activeThemeObj.bgHex }} />
-                        <span>Fondo: {activeThemeObj.bgHex}</span>
+                        <Sparkles className="w-5 h-5 text-white" />
                       </div>
-                      <div className="flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-900 border border-slate-800 text-[10px] font-mono text-slate-300">
-                        <span className="w-3 h-3 rounded-full border border-slate-600" style={{ backgroundColor: activeThemeObj.colorHex }} />
-                        <span>Acento: {activeThemeObj.colorHex}</span>
+                      <div>
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <h4 className="text-base font-bold text-white">{activeThemeObj.name}</h4>
+                          <span
+                            className="text-[10px] font-bold px-2 py-0.5 rounded-full text-white shadow-xs"
+                            style={{ backgroundColor: activeThemeObj.colorHex }}
+                          >
+                            Activo
+                          </span>
+                          {activeThemeObj.isLight ? (
+                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40">
+                              ☀️ Modo Fondo Claro
+                            </span>
+                          ) : (
+                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-800 text-slate-400 border border-slate-700">
+                              🌙 Modo Fondo Oscuro
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-xs text-slate-400">{activeThemeObj.environmentName || activeThemeObj.subtitle}</p>
                       </div>
                     </div>
+
+                    <div className="flex items-center gap-3">
+                      <div className="text-left sm:text-right">
+                        <span className="text-[10px] text-slate-500 block uppercase font-mono">Atmósfera de Color</span>
+                        <div className="flex flex-wrap items-center gap-1.5 sm:justify-end mt-0.5">
+                          <div className="flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-900 border border-slate-800 text-[10px] font-mono text-slate-300">
+                            <span className="w-3 h-3 rounded-full border border-slate-600" style={{ backgroundColor: activeThemeObj.bgHex }} />
+                            <span>Fondo: {activeThemeObj.bgHex}</span>
+                          </div>
+                          <div className="flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-900 border border-slate-800 text-[10px] font-mono text-slate-300">
+                            <span className="w-3 h-3 rounded-full border border-slate-600" style={{ backgroundColor: activeThemeObj.surfaceHex }} />
+                            <span>Tarjeta: {activeThemeObj.surfaceHex}</span>
+                          </div>
+                          <div className="flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-900 border border-slate-800 text-[10px] font-mono text-slate-300">
+                            <span className="w-3 h-3 rounded-full border border-slate-600" style={{ backgroundColor: activeThemeObj.colorHex }} />
+                            <span>Acento: {activeThemeObj.colorHex}</span>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <p className="text-xs text-slate-300 leading-relaxed">
+                    {activeThemeObj.description}
+                  </p>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+                    <div className="p-3.5 rounded-xl border border-slate-800 bg-slate-900 flex flex-col justify-between gap-2.5">
+                      <span className="text-[10px] uppercase font-bold text-slate-400">Botón de Acción</span>
+                      <button
+                        type="button"
+                        className="w-full py-2 px-3 rounded-xl text-xs font-bold text-white shadow-md active:scale-95 transition-transform"
+                        style={{ backgroundColor: activeThemeObj.colorHex, color: '#ffffff' }}
+                      >
+                        Registrar Serie 🏋️
+                      </button>
+                    </div>
+
+                    <div className="p-3.5 rounded-xl border border-slate-800 bg-slate-900 flex flex-col justify-between gap-2.5">
+                      <span className="text-[10px] uppercase font-bold text-slate-400">Insignia y Métrica VBT</span>
+                      <div className="flex items-center gap-2">
+                        <span
+                          className="text-xs font-bold px-2.5 py-1 rounded-lg text-white shadow-xs"
+                          style={{ backgroundColor: activeThemeObj.colorHex, color: '#ffffff' }}
+                        >
+                          0.85 m/s
+                        </span>
+                        <span className="text-xs font-bold text-slate-200 font-mono">140 kg (85%)</span>
+                      </div>
+                    </div>
+
+                    <div className="p-3.5 rounded-xl border border-slate-800 bg-slate-900 flex flex-col justify-between gap-2.5">
+                      <span className="text-[10px] uppercase font-bold text-slate-400">Superficie & Tarjetas</span>
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="text-slate-400">Tono Tarjeta:</span>
+                        <span className="font-bold text-white font-mono">{activeThemeObj.surfaceHex}</span>
+                      </div>
+                    </div>
                   </div>
                 </div>
-              </div>
-
-              <p className="text-xs text-slate-300 leading-relaxed">
-                {activeThemeObj.description}
-              </p>
-
-              {/* Muestra de Componentes Reales con el Color de Acento y Fondo */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
-                <div className="p-3.5 rounded-xl border border-slate-800 bg-slate-900 flex flex-col justify-between gap-2.5">
-                  <span className="text-[10px] uppercase font-bold text-slate-400">Botón de Acción</span>
-                  <button 
-                    type="button"
-                    className="w-full py-2 px-3 rounded-xl text-xs font-bold text-white shadow-md active:scale-95 transition-transform"
-                    style={{ backgroundColor: activeThemeObj.colorHex }}
-                  >
-                    Registrar Serie 🏋️
-                  </button>
-                </div>
-
-                <div className="p-3.5 rounded-xl border border-slate-800 bg-slate-900 flex flex-col justify-between gap-2.5">
-                  <span className="text-[10px] uppercase font-bold text-slate-400">Insignia y Métrica VBT</span>
-                  <div className="flex items-center gap-2">
-                    <span 
-                      className="text-xs font-bold px-2.5 py-1 rounded-lg text-white shadow-xs"
-                      style={{ backgroundColor: activeThemeObj.colorHex }}
-                    >
-                      0.85 m/s
-                    </span>
-                    <span className="text-xs font-bold text-slate-200 font-mono">140 kg (85%)</span>
-                  </div>
-                </div>
-
-                <div className="p-3.5 rounded-xl border border-slate-800 bg-slate-900 flex flex-col justify-between gap-2.5">
-                  <span className="text-[10px] uppercase font-bold text-slate-400">Superficie & Tarjetas</span>
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="text-slate-400">Tono Tarjeta:</span>
-                    <span className="font-bold text-white font-mono">{activeThemeObj.surfaceHex}</span>
-                  </div>
-                </div>
-              </div>
-            </div>
+              )}
+            </>
           );
         })()}
       </div>

@@ -43,6 +43,14 @@ import {
   isNewerVersion, 
   downloadAndInstallUpdate 
 } from '../utils/updateManager';
+import {
+  DEFAULT_CUSTOM_THEME,
+  loadCustomThemeConfig,
+  saveCustomThemeConfig,
+  applyCustomThemeToDom,
+  clearCustomThemeFromDom,
+  isCustomConfigLight
+} from '../utils/customThemeEngine';
 
 const AppContext = createContext();
 
@@ -77,7 +85,7 @@ export const AVAILABLE_THEMES = [
   {
     id: 'light-sand',
     name: 'Arena & Marfil',
-    subtitle: 'Calidez & Cero Fatiga Visual',
+    subtitle: 'Calidez & Cero Fatiga',
     category: 'light',
     isLight: true,
     colorHex: '#d97706',
@@ -86,6 +94,19 @@ export const AVAILABLE_THEMES = [
     borderHex: '#dfd7c5',
     environmentName: 'Arena Solar & Marfil Orgánico',
     description: 'Fondo marfil cálido suave que reduce el deslumbramiento y fatiga visual, combinado con acentos ámbar y oro olímpico.'
+  },
+  {
+    id: 'light-mint',
+    name: 'Menta Clínica',
+    subtitle: 'Fisiología & Laboratorio',
+    category: 'light',
+    isLight: true,
+    colorHex: '#059669',
+    bgHex: '#edf5f2',
+    surfaceHex: '#ffffff',
+    borderHex: '#c5dbd3',
+    environmentName: 'Menta Glaciar & Blanco Puro',
+    description: 'Estética limpia de laboratorio deportivo y fisiología con fondo menta suave, tarjetas blancas y acento esmeralda.'
   },
   {
     id: 'slate-contrast',
@@ -157,7 +178,7 @@ export const AVAILABLE_THEMES = [
   {
     id: 'magma-orange',
     name: 'Magma Vulcano',
-    subtitle: 'Aceleración & Potencia Pura',
+    subtitle: 'Aceleración & Potencia',
     category: 'tinted',
     isLight: false,
     colorHex: '#f97316',
@@ -166,6 +187,32 @@ export const AVAILABLE_THEMES = [
     borderHex: '#481f0b',
     environmentName: 'Lava Volcánica Élite',
     description: 'Fondo carbón cálido volcánico con superficies brasa y acentos naranja de alta visibilidad para velocidad explosiva.'
+  },
+  {
+    id: 'nordic-frost',
+    name: 'Ártico Nórdico',
+    subtitle: 'Precisión Turquesa Boreal',
+    category: 'tinted',
+    isLight: false,
+    colorHex: '#14b8a6',
+    bgHex: '#0b181f',
+    surfaceHex: '#12252f',
+    borderHex: '#264a5c',
+    environmentName: 'Pizarra Polar & Turquesa',
+    description: 'Atmósfera escandinava serena en pizarra polar con tarjetas fiordo y acentos turquesa boreal de alto contraste.'
+  },
+  {
+    id: 'copper-espresso',
+    name: 'Cobre Imperial',
+    subtitle: 'Club Clásico Halterofilia',
+    category: 'tinted',
+    isLight: false,
+    colorHex: '#d96b43',
+    bgHex: '#0d0806',
+    surfaceHex: '#17100c',
+    borderHex: '#38271f',
+    environmentName: 'Espresso Tostado & Cobre',
+    description: 'Inspirado en clubes clásicos de levantamiento olímpico con tonos cuero espresso profundo y acentos cobre forjado.'
   },
 
   // --- GRUPO 3: CLÁSICOS OSCUROS ÉLITE ---
@@ -246,6 +293,32 @@ export const AVAILABLE_THEMES = [
     borderHex: '#123b50',
     environmentName: 'Océano Polar Abisal',
     description: 'Fondo océano polar profundo con acentos cian glaciar para tecnología deportiva y ciencia VBT.'
+  },
+  {
+    id: 'amoled-volt',
+    name: 'Voltio OLED',
+    subtitle: 'Negro Puro & Ahorro Batería',
+    category: 'dark',
+    isLight: false,
+    colorHex: '#84cc16',
+    bgHex: '#000000',
+    surfaceHex: '#0a0a0c',
+    borderHex: '#24242c',
+    environmentName: 'Negro Absoluto AMOLED & Voltio',
+    description: 'Negro puro #000000 optimizado para pantallas OLED móviles con contraste eléctrico verde voltio competitivo.'
+  },
+  {
+    id: 'graphite-indigo',
+    name: 'Grafito Índigo',
+    subtitle: 'Acero Nocturno & Pro Lab',
+    category: 'dark',
+    isLight: false,
+    colorHex: '#6366f1',
+    bgHex: '#090b10',
+    surfaceHex: '#11151f',
+    borderHex: '#283147',
+    environmentName: 'Acero Grafito & Índigo',
+    description: 'Sobriedad ejecutiva en acero grafito oscuro con acento índigo moderno para tableros analíticos prolongados.'
   }
 ];
 
@@ -635,11 +708,18 @@ export const AppProvider = ({ children }) => {
     }
   };
 
-  // Paleta de color y tema de la aplicación
+  // Paleta de color y tema de la aplicación (incluye Tema Personalizado "custom")
+  const [customThemeConfig, setCustomThemeConfig] = useState(() => loadCustomThemeConfig());
+
   const [appTheme, setAppTheme] = useState(() => {
     try {
       const saved = localStorage.getItem('mp_app_theme') || 'red';
-      document.documentElement.setAttribute('data-theme', saved);
+      if (saved === 'custom') {
+        applyCustomThemeToDom(loadCustomThemeConfig());
+      } else {
+        clearCustomThemeFromDom();
+        document.documentElement.setAttribute('data-theme', saved);
+      }
       return saved;
     } catch {
       return 'red';
@@ -651,14 +731,63 @@ export const AppProvider = ({ children }) => {
       localStorage.setItem('mp_app_theme', themeId);
     } catch (e) {}
     setAppTheme(themeId);
-    document.documentElement.setAttribute('data-theme', themeId);
-    const chosen = AVAILABLE_THEMES.find(t => t.id === themeId);
-    showNotification(`Paleta "${chosen?.name || themeId}" activada.`);
+    if (themeId === 'custom') {
+      applyCustomThemeToDom(customThemeConfig);
+      showNotification(`Tema Personalizado "${customThemeConfig?.name || 'Mi Tema Pro'}" activado.`);
+    } else {
+      clearCustomThemeFromDom();
+      document.documentElement.setAttribute('data-theme', themeId);
+      const chosen = AVAILABLE_THEMES.find(t => t.id === themeId);
+      showNotification(`Paleta "${chosen?.name || themeId}" activada.`);
+    }
+  };
+
+  const updateCustomTheme = (partialConfig, activateImmediately = true) => {
+    setCustomThemeConfig((prev) => {
+      const merged = saveCustomThemeConfig({ ...prev, ...partialConfig });
+      if (activateImmediately || appTheme === 'custom') {
+        applyCustomThemeToDom(merged);
+      }
+      return merged;
+    });
+    if (activateImmediately && appTheme !== 'custom') {
+      try {
+        localStorage.setItem('mp_app_theme', 'custom');
+      } catch (e) {}
+      setAppTheme('custom');
+    }
+  };
+
+  const resetCustomTheme = () => {
+    const saved = saveCustomThemeConfig(DEFAULT_CUSTOM_THEME);
+    setCustomThemeConfig(saved);
+    if (appTheme === 'custom') {
+      applyCustomThemeToDom(saved);
+    }
+    showNotification('Colores personalizados restablecidos.');
   };
 
   useEffect(() => {
-    document.documentElement.setAttribute('data-theme', appTheme);
-  }, [appTheme]);
+    if (appTheme === 'custom') {
+      applyCustomThemeToDom(customThemeConfig);
+    } else {
+      clearCustomThemeFromDom();
+      document.documentElement.setAttribute('data-theme', appTheme);
+    }
+  }, [appTheme, customThemeConfig]);
+
+  const customThemeDescriptor = {
+    id: 'custom',
+    name: customThemeConfig?.name || 'Personalizado',
+    subtitle: 'Tus colores a medida',
+    category: 'custom',
+    isLight: isCustomConfigLight(customThemeConfig),
+    colorHex: customThemeConfig?.accentHex || DEFAULT_CUSTOM_THEME.accentHex,
+    bgHex: customThemeConfig?.bgHex || DEFAULT_CUSTOM_THEME.bgHex,
+    surfaceHex: customThemeConfig?.surfaceHex || DEFAULT_CUSTOM_THEME.surfaceHex,
+    environmentName: 'Diseño Personalizado del Usuario',
+    description: 'Combinación creada a medida con tu propio color de acento principal, fondo de pantalla y tono de tarjetas.'
+  };
 
   // Comprobar si hay una versión superior disponible
   const hasUpdateAvailable = isNewerVersion(appUpdateInfo?.latestVersion, CURRENT_APP_VERSION);
@@ -2354,6 +2483,10 @@ export const AppProvider = ({ children }) => {
       appTheme,
       changeTheme,
       availableThemes: AVAILABLE_THEMES,
+      customThemeConfig,
+      customThemeDescriptor,
+      updateCustomTheme,
+      resetCustomTheme,
       activeGymId,
       switchGym,
       resetDefaultGym,

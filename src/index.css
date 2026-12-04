@@ -123,6 +123,34 @@
   --color-white: #14110c;
 }
 
+/* 3b. Menta Clínica & Fisiología (Clean Mint Lab Light) */
+[data-theme="light-mint"], html[data-theme="light-mint"] {
+  --color-red-50: #ecfdf5;
+  --color-red-100: #d1fae5;
+  --color-red-200: #a7f3d0;
+  --color-red-300: #6ee7b7;
+  --color-red-400: #10b981;
+  --color-red-500: #059669;
+  --color-red-600: #047857;
+  --color-red-700: #065f46;
+  --color-red-800: #064e3b;
+  --color-red-900: #022c22;
+  --color-red-950: #d1fae5;
+
+  --color-slate-950: #edf5f2; /* Fondo menta glaciar suave */
+  --color-slate-900: #ffffff; /* Tarjetas blancas limpias */
+  --color-slate-800: #dfece7; /* Inputs */
+  --color-slate-700: #c5dbd3; /* Bordes salvia claro */
+  --color-slate-600: #8ca89e;
+  --color-slate-500: #577068;
+  --color-slate-400: #3f544d;
+  --color-slate-300: #2a3b36;
+  --color-slate-200: #192622;
+  --color-slate-100: #0c1714;
+  --color-slate-50: #040a08;
+  --color-white: #0c1714;
+}
+
 /* 4. Pizarra Grafito Mate (Equilibrio Medio - Slate) */
 [data-theme="slate-contrast"], html[data-theme="slate-contrast"] {
   --color-red-50: #f7fee7;
@@ -259,6 +287,27 @@
   --color-slate-600: #6d3012;
 }
 
+/* 9b. Ártico Nórdico (Pizarra Polar y Turquesa Boreal) */
+[data-theme="nordic-frost"], html[data-theme="nordic-frost"] {
+  --color-red-50: #f0fdfa;
+  --color-red-100: #ccfbf1;
+  --color-red-200: #99f6e4;
+  --color-red-300: #5eead4;
+  --color-red-400: #2dd4bf;
+  --color-red-500: #14b8a6;
+  --color-red-600: #0d9488;
+  --color-red-700: #0f766e;
+  --color-red-800: #115e59;
+  --color-red-900: #134e4a;
+  --color-red-950: #042f2e;
+
+  --color-slate-950: #0b181f; /* Pizarra ártica */
+  --color-slate-900: #12252f; /* Tarjetas fiordo */
+  --color-slate-800: #1b3644; /* Inputs */
+  --color-slate-700: #264a5c; /* Bordes hielo oscuro */
+  --color-slate-600: #396b82;
+}
+
 /* --------------------------------------------------------
    GRUPO 3: CLÁSICOS OSCUROS ÉLITE
    -------------------------------------------------------- */
@@ -389,8 +438,72 @@
   --color-slate-600: #1e5874;
 }
 
+/* 16. Voltio OLED (Negro Puro AMOLED & Voltio Atlético) */
+[data-theme="amoled-volt"], html[data-theme="amoled-volt"] {
+  --color-red-50: #f7fee7;
+  --color-red-100: #ecfccb;
+  --color-red-200: #d9f99d;
+  --color-red-300: #bef264;
+  --color-red-400: #a3e635;
+  --color-red-500: #84cc16;
+  --color-red-600: #65a30d;
+  --color-red-700: #4d7c0f;
+  --color-red-800: #3f6212;
+  --color-red-900: #365314;
+  --color-red-950: #1a2e05;
+
+  --color-slate-950: #000000; /* Negro puro OLED */
+  --color-slate-900: #0a0a0c; /* Tarjetas obsidiana */
+  --color-slate-800: #141418; /* Inputs */
+  --color-slate-700: #24242c; /* Bordes */
+  --color-slate-600: #3a3a46;
+}
+
+/* 17. Cobre & Espresso (Club Clásico de Halterofilia) */
+[data-theme="copper-espresso"], html[data-theme="copper-espresso"] {
+  --color-red-50: #fdf4f0;
+  --color-red-100: #fbe5dc;
+  --color-red-200: #f6cbb9;
+  --color-red-300: #efa88c;
+  --color-red-400: #e5835d;
+  --color-red-500: #d96b43;
+  --color-red-600: #bd532e;
+  --color-red-700: #9c4124;
+  --color-red-800: #7f3620;
+  --color-red-900: #672f1e;
+  --color-red-950: #38160d;
+
+  --color-slate-950: #0d0806; /* Espresso profundo */
+  --color-slate-900: #17100c; /* Cuero & madera oscura */
+  --color-slate-800: #241914; /* Inputs */
+  --color-slate-700: #38271f; /* Bordes bronce */
+  --color-slate-600: #543b2f;
+}
+
+/* 18. Titanio Grafito Pro (Monocromo Acero & Índigo) */
+[data-theme="graphite-indigo"], html[data-theme="graphite-indigo"] {
+  --color-red-50: #eef2ff;
+  --color-red-100: #e0e7ff;
+  --color-red-200: #c7d2fe;
+  --color-red-300: #a5b4fc;
+  --color-red-400: #818cf8;
+  --color-red-500: #6366f1;
+  --color-red-600: #4f46e5;
+  --color-red-700: #4338ca;
+  --color-red-800: #3730a3;
+  --color-red-900: #312e81;
+  --color-red-950: #1e1b4b;
+
+  --color-slate-950: #090b10; /* Acero oscuro */
+  --color-slate-900: #11151f; /* Tarjetas grafito */
+  --color-slate-800: #1a2030; /* Inputs */
+  --color-slate-700: #283147; /* Bordes */
+  --color-slate-600: #3d4a69;
+}
+
 /* ========================================================
    REGLAS DE CONTRASTE Y LEGIBILIDAD PARA TEMAS CLAROS
+   (Incluye temas claros predefinidos y temas personalizados claros)
    ======================================================== */
 
 /* Botones principales y de acento sólido: forzar texto blanco puro e iconos */
@@ -399,7 +512,13 @@
 [data-theme^="light"] a.bg-red-600,
 [data-theme^="light"] .btn-primary,
 [data-theme^="light"] [class*="from-red-600"],
-[data-theme^="light"] [class*="from-red-500"] {
+[data-theme^="light"] [class*="from-red-500"],
+[data-color-mode="light"] button.bg-red-600,
+[data-color-mode="light"] button.bg-red-500,
+[data-color-mode="light"] a.bg-red-600,
+[data-color-mode="light"] .btn-primary,
+[data-color-mode="light"] [class*="from-red-600"],
+[data-color-mode="light"] [class*="from-red-500"] {
   color: #ffffff !important;
 }
 
@@ -407,25 +526,36 @@
 [data-theme^="light"] button.bg-red-500 *,
 [data-theme^="light"] button.bg-emerald-600 *,
 [data-theme^="light"] button.bg-blue-600 *,
-[data-theme^="light"] [class*="from-red-"] * {
+[data-theme^="light"] [class*="from-red-"] *,
+[data-color-mode="light"] button.bg-red-600 *,
+[data-color-mode="light"] button.bg-red-500 *,
+[data-color-mode="light"] button.bg-emerald-600 *,
+[data-color-mode="light"] button.bg-blue-600 *,
+[data-color-mode="light"] [class*="from-red-"] * {
   color: #ffffff !important;
   stroke: #ffffff !important;
 }
 
 /* Mejorar el relieve de tarjetas en fondo claro */
-[data-theme^="light"] .bg-slate-900 {
+[data-theme^="light"] .bg-slate-900,
+[data-color-mode="light"] .bg-slate-900 {
   box-shadow: 0 4px 12px -2px rgba(0, 0, 0, 0.06), 0 2px 6px -1px rgba(0, 0, 0, 0.04);
 }
 
 /* Campos de entrada en temas claros */
-[data-theme^="light"] input,
+[data-theme^="light"] input:not([type="color"]),
 [data-theme^="light"] select,
-[data-theme^="light"] textarea {
+[data-theme^="light"] textarea,
+[data-color-mode="light"] input:not([type="color"]),
+[data-color-mode="light"] select,
+[data-color-mode="light"] textarea {
   color: #0f172a !important;
 }
 
 [data-theme^="light"] input::placeholder,
-[data-theme^="light"] textarea::placeholder {
+[data-theme^="light"] textarea::placeholder,
+[data-color-mode="light"] input::placeholder,
+[data-color-mode="light"] textarea::placeholder {
   color: #64748b !important;
 }
 
