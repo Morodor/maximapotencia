@@ -4,18 +4,16 @@ import { useApp } from '../../context/AppContext';
 import { CURRENT_APP_VERSION, DEFAULT_APK_URL, startNativeUpdate, reloadWebApp } from '../../utils/updateManager';
 import { 
   Rocket, 
-  Download, 
   CheckCircle2, 
   X, 
   Sparkles, 
   AlertCircle,
-  Smartphone,
   RefreshCw,
   Zap
 } from 'lucide-react';
 
 export const UpdateModal = ({ isOpen, onClose }) => {
-  const { appUpdateInfo, showNotification } = useApp();
+  const { appUpdateInfo, hasUpdateAvailable, showNotification } = useApp();
   const [isDownloading, setIsDownloading] = useState(false);
   const [progressPercent, setProgressPercent] = useState(0);
   const [downloadStats, setDownloadStats] = useState(null);
@@ -23,13 +21,25 @@ export const UpdateModal = ({ isOpen, onClose }) => {
   const [errorMessage, setErrorMessage] = useState('');
   const isNative = Capacitor.isNativePlatform();
 
-  if (!isOpen || !appUpdateInfo) return null;
+  if (!isOpen) return null;
 
-  const targetVersion = appUpdateInfo.latestVersion || '2.0.2';
-  const downloadUrl = appUpdateInfo.downloadUrl || DEFAULT_APK_URL;
+  const targetVersion = appUpdateInfo?.latestVersion || CURRENT_APP_VERSION;
+  const downloadUrl = appUpdateInfo?.downloadUrl || appUpdateInfo?.apkUrl || DEFAULT_APK_URL;
+  const isAlreadyUpToDate = !hasUpdateAvailable;
 
   const handleStartUpdate = async () => {
+    if (isAlreadyUpToDate && !isNative) {
+      try {
+        localStorage.setItem('mp_last_seen_web_version', CURRENT_APP_VERSION);
+      } catch {}
+      onClose();
+      return;
+    }
+
     if (!isNative) {
+      try {
+        localStorage.setItem('mp_last_seen_web_version', targetVersion);
+      } catch {}
       await reloadWebApp();
       return;
     }
@@ -37,11 +47,10 @@ export const UpdateModal = ({ isOpen, onClose }) => {
     setIsDownloading(true);
     setProgressPercent(0);
     setErrorMessage('');
-    setStatusMessage('Conectando con el servidor...');
+    setStatusMessage('Conectando con el servidor oficial...');
 
     const ok = await startNativeUpdate(
       downloadUrl,
-      // Callback de progreso
       (data) => {
         if (data.percent !== undefined) {
           setProgressPercent(data.percent);
@@ -57,7 +66,6 @@ export const UpdateModal = ({ isOpen, onClose }) => {
           setStatusMessage(`Descargando actualización (${data.percent}%)...`);
         }
       },
-      // Callback de error
       (err) => {
         setIsDownloading(false);
         setErrorMessage(err);
@@ -73,14 +81,12 @@ export const UpdateModal = ({ isOpen, onClose }) => {
   return (
     <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
       <div className="bg-slate-900 border border-slate-800 rounded-3xl w-full max-w-lg shadow-2xl relative overflow-hidden animate-in fade-in zoom-in-95 duration-150 p-6 sm:p-8 space-y-6">
-        
-        {/* Glow de fondo decorativo */}
         <div className="absolute -top-24 -right-24 w-48 h-48 bg-red-600/20 rounded-full blur-3xl pointer-events-none" />
         <div className="absolute -bottom-24 -left-24 w-48 h-48 bg-amber-500/20 rounded-full blur-3xl pointer-events-none" />
 
-        {/* Botón cerrar */}
         {!isDownloading && (
           <button
+            type="button"
             onClick={onClose}
             className="absolute top-5 right-5 text-slate-400 hover:text-white p-2 rounded-xl hover:bg-slate-800 transition-colors"
           >
@@ -90,17 +96,29 @@ export const UpdateModal = ({ isOpen, onClose }) => {
 
         {/* Cabecera */}
         <div className="flex items-center gap-4">
-          <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-red-600 to-amber-600 flex items-center justify-center text-white shadow-lg shadow-red-950/50 shrink-0">
-            <Rocket className="w-7 h-7 animate-pulse" />
+          <div className={`w-14 h-14 rounded-2xl flex items-center justify-center text-white shadow-lg shrink-0 ${
+            isAlreadyUpToDate
+              ? 'bg-gradient-to-br from-emerald-600 to-sky-600'
+              : 'bg-gradient-to-br from-red-600 to-amber-600 shadow-red-950/50'
+          }`}>
+            {isAlreadyUpToDate ? <CheckCircle2 className="w-7 h-7" /> : <Rocket className="w-7 h-7 animate-pulse" />}
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <span className="text-[10px] font-black uppercase tracking-wider bg-red-500/20 text-red-400 border border-red-500/30 px-2 py-0.5 rounded-full">
-                {isNative ? 'Actualización Inmediata' : 'Nueva Versión Web'}
+              <span className={`text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full border ${
+                isAlreadyUpToDate
+                  ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30'
+                  : 'bg-red-500/20 text-red-400 border-red-500/30'
+              }`}>
+                {isAlreadyUpToDate
+                  ? 'Versión Activa y Actualizada'
+                  : isNative
+                    ? 'Actualización APK Disponible'
+                    : 'Nueva Versión Web Disponible'}
               </span>
             </div>
             <h3 className="text-xl sm:text-2xl font-black text-white tracking-tight mt-1">
-              Máxima Potencia v{targetVersion}
+              Máxima Potencia v{targetVersion} Pro
             </h3>
           </div>
         </div>
@@ -108,11 +126,11 @@ export const UpdateModal = ({ isOpen, onClose }) => {
         {/* Comparativa de Versiones */}
         <div className="grid grid-cols-2 gap-3 p-3 bg-slate-950/70 rounded-2xl border border-slate-800 text-xs">
           <div className="text-center p-2 rounded-xl bg-slate-900/60 border border-slate-800">
-            <span className="text-[10px] text-slate-500 uppercase font-bold block">Versión Instalada</span>
+            <span className="text-[10px] text-slate-500 uppercase font-bold block">En este dispositivo</span>
             <span className="text-sm font-mono font-bold text-slate-300">v{CURRENT_APP_VERSION}</span>
           </div>
-          <div className="text-center p-2 rounded-xl bg-red-950/20 border border-red-900/40">
-            <span className="text-[10px] text-red-400 uppercase font-bold block">Nueva Versión</span>
+          <div className="text-center p-2 rounded-xl bg-emerald-950/20 border border-emerald-900/40">
+            <span className="text-[10px] text-emerald-400 uppercase font-bold block">Última Oficial</span>
             <span className="text-sm font-mono font-bold text-emerald-400">v{targetVersion} ✨</span>
           </div>
         </div>
@@ -121,15 +139,16 @@ export const UpdateModal = ({ isOpen, onClose }) => {
         <div className="space-y-2">
           <span className="text-xs font-bold text-slate-300 uppercase tracking-wider flex items-center gap-1.5">
             <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-            <span>Novedades en esta versión:</span>
+            <span>Novedades incluidas:</span>
           </span>
-          <div className="p-4 rounded-2xl bg-slate-950/80 border border-slate-800 text-xs text-slate-300 leading-relaxed whitespace-pre-line max-h-40 overflow-y-auto custom-scrollbar font-sans">
-            {appUpdateInfo.releaseNotes || '• Modificación completa de sesiones existentes.\n• Actualización automática en 1 clic.\n• Optimización de márgenes para teléfonos móviles.'}
+          <div className="p-4 rounded-2xl bg-slate-950/80 border border-slate-800 text-xs text-slate-300 leading-relaxed whitespace-pre-line max-h-44 overflow-y-auto custom-scrollbar font-sans">
+            {appUpdateInfo?.releaseNotes ||
+              '• Radar 8D Comparativo (Antes vs Ahora) con Empuje Tren Superior.\n• Historial de Peso Corporal + Categoría Oficial IWF y aviso de pesaje mensual.\n• Control de Asistencia por Cuadrilla, Racha y Detector de Plateau (+45d).\n• 20 temas alineados + Estudio de Tema Personalizado.'}
           </div>
         </div>
 
-        {/* Proceso de Actualización con 1 Clic */}
-        <div className="space-y-3 pt-2">
+        {/* Botón de Acción */}
+        <div className="space-y-3 pt-1">
           {isDownloading ? (
             <div className="p-4 rounded-2xl bg-slate-950/90 border border-slate-800 space-y-3 animate-in fade-in">
               <div className="flex justify-between items-center text-xs font-bold">
@@ -142,7 +161,6 @@ export const UpdateModal = ({ isOpen, onClose }) => {
                 </span>
               </div>
 
-              {/* Barra de progreso interactiva */}
               <div className="w-full bg-slate-800 rounded-full h-3 overflow-hidden border border-slate-700 p-0.5">
                 <div 
                   className="bg-gradient-to-r from-red-600 via-amber-500 to-emerald-500 h-full rounded-full transition-all duration-150"
@@ -152,19 +170,29 @@ export const UpdateModal = ({ isOpen, onClose }) => {
 
               <div className="flex justify-between text-[11px] text-slate-400 font-mono">
                 <span>{downloadStats || 'Descargando paquete oficial...'}</span>
-                <span>Instalación automática</span>
+                <span>Instalación directa</span>
               </div>
 
               <p className="text-[11px] text-amber-300/80 text-center italic pt-1">
-                Apenas termine, la pantalla de Android te pedirá confirmar "Instalar". No cierres la app.
+                Apenas termine, Android te pedirá confirmar "Instalar". No cierres la app.
               </p>
             </div>
           ) : (
             <button
+              type="button"
               onClick={handleStartUpdate}
-              className="w-full flex items-center justify-center gap-2.5 bg-gradient-to-r from-red-600 to-amber-600 hover:from-red-500 hover:to-amber-500 text-white font-black text-sm py-4 px-6 rounded-2xl shadow-xl shadow-red-950/60 transition-all active:scale-98"
+              className={`w-full flex items-center justify-center gap-2.5 text-white font-black text-sm py-3.5 px-6 rounded-2xl shadow-xl transition-all active:scale-98 ${
+                isAlreadyUpToDate
+                  ? 'bg-emerald-600 hover:bg-emerald-500 shadow-emerald-950/40'
+                  : 'bg-gradient-to-r from-red-600 to-amber-600 hover:from-red-500 hover:to-amber-500 shadow-red-950/60'
+              }`}
             >
-              {isNative ? (
+              {isAlreadyUpToDate ? (
+                <>
+                  <CheckCircle2 className="w-4 h-4" />
+                  <span>¡Entendido, continuar!</span>
+                </>
+              ) : isNative ? (
                 <>
                   <Zap className="w-4 h-4 text-yellow-300 fill-yellow-300" />
                   <span>Actualizar Ahora (1 Clic)</span>
@@ -186,11 +214,11 @@ export const UpdateModal = ({ isOpen, onClose }) => {
           )}
         </div>
 
-        {/* Footer */}
         <div className="flex items-center justify-between text-[11px] text-slate-500 pt-2 border-t border-slate-800/60">
-          <span>Publicado: {appUpdateInfo.releaseDate || 'Recientemente'}</span>
-          {!isDownloading && (
+          <span>Publicado: {appUpdateInfo?.releaseDate || 'Hoy'}</span>
+          {!isDownloading && !isAlreadyUpToDate && (
             <button
+              type="button"
               onClick={onClose}
               className="text-slate-400 hover:text-white font-semibold"
             >
@@ -198,7 +226,6 @@ export const UpdateModal = ({ isOpen, onClose }) => {
             </button>
           )}
         </div>
-
       </div>
     </div>
   );

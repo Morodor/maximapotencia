@@ -40,6 +40,7 @@ import { DEFAULT_EXERCISES_DATA } from '../data/defaultExercises';
 import { 
   CURRENT_APP_VERSION, 
   DEFAULT_APK_URL,
+  compareVersions,
   isNewerVersion, 
   downloadAndInstallUpdate 
 } from '../utils/updateManager';
@@ -970,21 +971,55 @@ export const AppProvider = ({ children }) => {
       }
     }, (err) => console.warn("Aviso al cargar perfil:", err));
 
+    const mergeNewerUpdateInfo = (incoming) => {
+      if (!incoming?.latestVersion) return;
+      setAppUpdateInfo((prev) => {
+        if (!prev?.latestVersion) return incoming;
+        return compareVersions(incoming.latestVersion, prev.latestVersion) >= 0
+          ? { ...prev, ...incoming }
+          : prev;
+      });
+    };
+
+    const fetchHostingVersionJson = async () => {
+      try {
+        const baseUrl = Capacitor.isNativePlatform()
+          ? 'https://maximapotencia.web.app'
+          : '';
+        const res = await fetch(`${baseUrl}/version.json?t=${Date.now()}`, { cache: 'no-store' });
+        if (res.ok) {
+          const json = await res.json();
+          mergeNewerUpdateInfo(json);
+          return json;
+        }
+      } catch {}
+      return null;
+    };
+
     const unsubUpdate = onSnapshot(appUpdateDocRef, (docSnap) => {
       if (docSnap.exists()) {
-        setAppUpdateInfo(docSnap.data());
+        mergeNewerUpdateInfo(docSnap.data());
       } else {
-        // Inicializar documento de actualización si no existe
         setDoc(appUpdateDocRef, {
           latestVersion: CURRENT_APP_VERSION,
-          releaseDate: '2026-11-12',
-          releaseNotes: '• Soporte multi-gimnasio y caché offline persistente.\n• Subida de fotos de atletas desde cámara y galería.\n• Compartir resumen de sesión directamente por WhatsApp.',
-          downloadUrl: '',
+          releaseDate: '2026-12-04',
+          releaseNotes: '• Radar 8D Comparativo, Historial de Peso IWF y Control de Asistencia/Plateau.',
+          downloadUrl: DEFAULT_APK_URL,
           mandatory: false,
           updatedAt: serverTimestamp()
         }, { merge: true }).catch(err => console.warn('Aviso inicializando update doc:', err));
       }
     }, (err) => console.warn("Aviso al verificar actualizaciones:", err));
+
+    // Verificación inmediata por canal respaldo version.json y al volver a enfocar la app/pestaña
+    fetchHostingVersionJson();
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        fetchHostingVersionJson();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    const pollInterval = setInterval(fetchHostingVersionJson, 180000);
 
     return () => {
       unsubAthletes();
@@ -996,6 +1031,8 @@ export const AppProvider = ({ children }) => {
       unsubExercises();
       unsubProfile();
       unsubUpdate();
+      document.removeEventListener('visibilitychange', onVisibility);
+      clearInterval(pollInterval);
     };
   }, [activeGymId]);
 
@@ -2480,13 +2517,56 @@ export const AppProvider = ({ children }) => {
     }
   };
 
-  // Comprobar manualmente si hay actualizaciones (desde Ajustes)
-  const checkForUpdatesManual = () => {
-    if (hasUpdateAvailable) {
-      setIsUpdateModalOpen(true);
-      return true;
-    } else {
+  // Auto-mostrar modal en móvil cuando se detecta una nueva versión disponible (1 vez por sesión)
+  useEffect(() => {
+    if (!hasUpdateAvailable || !appUpdateInfo?.latestVersion) return;
+    if (Capacitor.isNativePlatform() || appUpdateInfo.mandatory) {
+      try {
+        const key = `auto_prompted_ota_${appUpdateInfo.latestVersion}`;
+        if (!sessionStorage.getItem(key)) {
+          sessionStorage.setItem(key, 'true');
+          setIsUpdateModalOpen(true);
+        }
+      } catch {
+        setIsUpdateModalOpen(true);
+      }
+    }
+  }, [hasUpdateAvailable, appUpdateInfo?.latestVersion, appUpdateInfo?.mandatory]);
+
+  // Comprobar manualmente si hay actualizaciones en vivo (desde Ajustes)
+  const checkForUpdatesManual = async () => {
+    try {
+      const snap = await getDoc(appUpdateDocRef).catch(() => null);
+      let latestRemote = snap?.exists() ? snap.data() : appUpdateInfo;
+
+      try {
+        const baseUrl = Capacitor.isNativePlatform() ? 'https://maximapotencia.web.app' : '';
+        const res = await fetch(`${baseUrl}/version.json?t=${Date.now()}`, { cache: 'no-store' });
+        if (res.ok) {
+          const json = await res.json();
+          if (!latestRemote?.latestVersion || compareVersions(json.latestVersion, latestRemote.latestVersion) > 0) {
+            latestRemote = { ...(latestRemote || {}), ...json };
+          }
+        }
+      } catch {}
+
+      if (latestRemote?.latestVersion) {
+        setAppUpdateInfo(latestRemote);
+      }
+
+      if (latestRemote?.latestVersion && isNewerVersion(latestRemote.latestVersion, CURRENT_APP_VERSION)) {
+        setIsUpdateModalOpen(true);
+        return true;
+      }
+
       showNotification(`Tu aplicación está al día con la última versión oficial (v${CURRENT_APP_VERSION}).`);
+      return false;
+    } catch {
+      if (hasUpdateAvailable) {
+        setIsUpdateModalOpen(true);
+        return true;
+      }
+      showNotification(`Tu aplicación está al día (v${CURRENT_APP_VERSION}).`);
       return false;
     }
   };
