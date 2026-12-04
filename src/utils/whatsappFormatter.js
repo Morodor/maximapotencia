@@ -1,106 +1,72 @@
 // src/utils/whatsappFormatter.js
 
-/**
- * Limpia y normaliza un número de teléfono para WhatsApp.
- * Si no incluye prefijo país (ej. +56 para Chile), se puede añadir por defecto.
- */
 export const sanitizePhoneNumber = (phone) => {
   if (!phone) return '';
-  // Quitar espacios, guiones, paréntesis
   let cleaned = phone.replace(/[^0-9+]/g, '');
-  // Si empieza con +, quitar el + para wa.me
   if (cleaned.startsWith('+')) {
     cleaned = cleaned.substring(1);
   }
   return cleaned;
 };
 
-/**
- * Abre WhatsApp con un mensaje pre-formateado.
- * Si hay número, abre el chat directo; si no, abre el selector de contactos.
- */
 export const openWhatsApp = ({ phone = '', text = '' }) => {
   const cleanPhone = sanitizePhoneNumber(phone);
   const encodedText = encodeURIComponent(text);
-  
-  let url = '';
-  if (cleanPhone) {
-    url = `https://wa.me/${cleanPhone}?text=${encodedText}`;
-  } else {
-    url = `https://wa.me/?text=${encodedText}`;
-  }
-  
-  // Abrir en nueva ventana o redireccionar
+  const url = cleanPhone
+    ? `https://wa.me/${cleanPhone}?text=${encodedText}`
+    : `https://wa.me/?text=${encodedText}`;
   window.open(url, '_blank');
 };
 
 /**
- * Genera el texto estructurado para WhatsApp de la Ficha Técnica Individual
+ * Genera el texto estructurado para WhatsApp de la Ficha Técnica Individual (7 Pilares + Edad)
  */
 export const generateAthleteWhatsAppReport = ({
   athlete,
   coachName = 'Head Coach',
   coachTitle = 'Máxima Potencia',
-  bestSquat = 0,
-  bestBench = 0,
-  bestDeadlift = 0,
-  bestSnatch = 0,
-  bestCMJ = 0,
-  maxVelocity = 0,
+  perf = null,
   coachNotes = '',
   groups = []
 }) => {
-  const weight = athlete.weight || 0;
-  const relSquat = weight > 0 && bestSquat > 0 ? (bestSquat / weight).toFixed(2) : '-';
-  const relBench = weight > 0 && bestBench > 0 ? (bestBench / weight).toFixed(2) : '-';
-  const relDeadlift = weight > 0 && bestDeadlift > 0 ? (bestDeadlift / weight).toFixed(2) : '-';
+  const weight = athlete?.weight || 0;
+  const ageStr = perf?.ageInfo?.age !== null && perf?.ageInfo?.age !== undefined
+    ? `${perf.ageInfo.age} años${perf.ageInfo.bonusPct > 0 ? ` (Bono +${perf.ageInfo.bonusPct}%)` : ''}`
+    : 'N/R';
 
   const groupNames = groups.map(g => g.name).join(', ') || 'General';
-  const today = new Date().toLocaleDateString('es-ES', { 
-    day: '2-digit', 
-    month: 'long', 
-    year: 'numeric' 
+  const today = new Date().toLocaleDateString('es-ES', {
+    day: '2-digit',
+    month: 'long',
+    year: 'numeric'
   });
 
-  let message = `🔥 *MÁXIMA POTENCIA* | _Ficha de Rendimiento_ 🔥\n`;
+  let message = `🔥 *MÁXIMA POTENCIA* | _Ficha de Rendimiento 7D_ 🔥\n`;
   message += `━━━━━━━━━━━━━━━━━━━━━━━\n`;
-  message += `👤 *Atleta:* ${athlete.name}${athlete.nickname ? ` ("${athlete.nickname}")` : ''}\n`;
+  message += `👤 *Atleta:* ${athlete?.name || 'Atleta'}${athlete?.nickname ? ` ("${athlete.nickname}")` : ''}\n`;
+  message += `🎂 *Edad:* ${ageStr}\n`;
   message += `👥 *Cuadrilla:* ${groupNames}\n`;
-  message += `⚖️ *Peso Corporal:* ${weight ? `${weight} kg` : 'N/A'}${athlete.height ? ` | *Talla:* ${athlete.height} cm` : ''}\n`;
-  message += `📅 *Fecha Evaluación:* ${today}\n`;
-  message += `👑 *Coach Evaluador:* ${coachName} (${coachTitle})\n`;
+  message += `⚖️ *Peso:* ${weight ? `${weight} kg` : 'N/A'}${athlete?.height ? ` | *Talla:* ${athlete.height} cm` : ''}\n`;
+  if (perf?.overallScore > 0) {
+    message += `🏅 *Índice Global:* ${perf.overallScore}/100 pts\n`;
+  }
+  message += `📅 *Fecha:* ${today}\n`;
+  message += `👑 *Evaluador:* ${coachName} (${coachTitle})\n`;
   message += `━━━━━━━━━━━━━━━━━━━━━━━\n\n`;
 
-  message += `🏋️‍♂️ *RÉCORDS 1RM & FUERZA MÁXIMA*\n`;
-  if (bestSquat > 0) {
-    message += `• *Sentadilla:* ${bestSquat} kg _(${relSquat}x peso corp.)_\n`;
-  }
-  if (bestBench > 0) {
-    message += `• *Press Banca:* ${bestBench} kg _(${relBench}x peso corp.)_\n`;
-  }
-  if (bestDeadlift > 0) {
-    message += `• *Peso Muerto:* ${bestDeadlift} kg _(${relDeadlift}x peso corp.)_\n`;
-  }
-  if (bestSnatch > 0) {
-    message += `• *Arranque Olímpico:* ${bestSnatch} kg\n`;
-  }
-  if (bestSquat === 0 && bestBench === 0 && bestDeadlift === 0 && bestSnatch === 0) {
-    message += `• _Sin levantamientos registrados_\n`;
-  }
+  message += `🏋️‍♂️ *PILARES DE FUERZA & OLÍMPICOS (DLP)*\n`;
+  message += `• *Sentadilla Posterior:* ${perf?.bestBackSquat > 0 ? `${perf.bestBackSquat} kg (${perf.relBackSquat}x BW)` : 'Sin registro'}\n`;
+  message += `• *Sentadilla Anterior:* ${perf?.bestFrontSquat > 0 ? `${perf.bestFrontSquat} kg (${perf.relFrontSquat}x BW)` : 'Sin registro'}\n`;
+  message += `• *Clean (incl. DLP):* ${perf?.bestClean > 0 ? `${perf.bestClean} kg (${perf.relClean}x BW)` : 'Sin registro'}\n`;
+  message += `• *Snatch (incl. DLP):* ${perf?.bestSnatch > 0 ? `${perf.bestSnatch} kg (${perf.relSnatch}x BW)` : 'Sin registro'}\n`;
+  message += `• *Fuerza Relativa Media:* ${perf?.avgRelStrength > 0 ? `${perf.avgRelStrengthStr}x Peso Corporal` : 'Sin registro'}\n`;
 
-  message += `\n⚡ *POTENCIA & VBT (CÁMARA / SENSORES)*\n`;
-  if (bestCMJ > 0) {
-    message += `• *Salto Vertical (CMJ):* ${bestCMJ} cm\n`;
-  }
-  if (maxVelocity > 0) {
-    message += `• *Velocidad Barra (VBT):* ${maxVelocity} m/s\n`;
-  }
-  if (bestCMJ === 0 && maxVelocity === 0) {
-    message += `• _Evaluaciones de potencia pendientes_\n`;
-  }
+  message += `\n⚡ *POTENCIA ELÁSTICA & VBT*\n`;
+  message += `• *Salto CMJ Promedio:* ${perf?.avgCMJ > 0 ? `${perf.avgCMJ} cm (Pico: ${perf.bestCMJ} cm)` : 'Sin registro'}\n`;
+  message += `• *Velocidad VBT (Pico / Media):* ${perf?.peakVelocity > 0 ? `${perf.peakVelocity} / ${perf.avgVelocity} m/s` : 'Sin registro'}\n`;
 
   if (coachNotes && coachNotes.trim()) {
-    message += `\n📝 *DIAGNÓSTICO & NOTAS DEL COACH*\n`;
+    message += `\n📝 *DIAGNÓSTICO & SUGERENCIAS DEL COACH*\n`;
     message += `"${coachNotes.trim()}"\n`;
   }
 
@@ -119,39 +85,42 @@ export const generateGroupWhatsAppReport = ({
   athletes = [],
   groupStats = {}
 }) => {
-  const today = new Date().toLocaleDateString('es-ES', { 
-    day: '2-digit', 
-    month: 'long', 
-    year: 'numeric' 
+  const today = new Date().toLocaleDateString('es-ES', {
+    day: '2-digit',
+    month: 'long',
+    year: 'numeric'
   });
 
-  let message = `🏆 *INFORME DE CUADRILLA: ${group.name.toUpperCase()}* 🏆\n`;
+  let message = `🏆 *INFORME DE CUADRILLA: ${(group?.name || 'EQUIPO').toUpperCase()}* 🏆\n`;
   message += `*Máxima Potencia Centro de Alto Rendimiento*\n`;
   message += `━━━━━━━━━━━━━━━━━━━━━━━\n`;
   message += `🛡️ *Coach Responsable:* ${coachName}\n`;
-  message += `👥 *Atletas Evaluados:* ${athletes.length}\n`;
+  message += `👥 *Atletas Evaluados:* ${athletes.length}${groupStats.avgAge ? ` (Edad media: ${groupStats.avgAge} años)` : ''}\n`;
   message += `📅 *Fecha:* ${today}\n`;
-  if (group.schedule) {
+  if (group?.schedule) {
     message += `⏰ *Horario:* ${group.schedule}\n`;
   }
   message += `━━━━━━━━━━━━━━━━━━━━━━━\n\n`;
 
-  message += `📊 *PROMEDIOS DE LA CUADRILLA:*\n`;
-  if (groupStats.avgWeight) message += `• Peso promedio: ${groupStats.avgWeight} kg\n`;
-  if (groupStats.avgSquat) message += `• Sentadilla media: ${groupStats.avgSquat} kg\n`;
-  if (groupStats.avgBench) message += `• Press Banca media: ${groupStats.avgBench} kg\n`;
+  message += `📊 *PROMEDIOS DE LA CUADRILLA (7 PILARES):*\n`;
+  if (groupStats.avgBackSquat) message += `• Sentadilla Posterior media: ${groupStats.avgBackSquat} kg\n`;
+  if (groupStats.avgFrontSquat) message += `• Sentadilla Anterior media: ${groupStats.avgFrontSquat} kg\n`;
+  if (groupStats.avgClean) message += `• Clean (DLP) medio: ${groupStats.avgClean} kg\n`;
+  if (groupStats.avgSnatch) message += `• Snatch (DLP) medio: ${groupStats.avgSnatch} kg\n`;
   if (groupStats.avgCMJ) message += `• Salto CMJ promedio: ${groupStats.avgCMJ} cm\n`;
+  if (groupStats.avgRelStrength) message += `• Fuerza Relativa media: ${groupStats.avgRelStrength}x BW\n`;
+  if (groupStats.peakVelocity) message += `• Velocidad VBT Pico/Media: ${groupStats.peakVelocity} / ${groupStats.avgVelocity} m/s\n`;
 
   if (groupStats.topLifters && groupStats.topLifters.length > 0) {
-    message += `\n🥇 *PODIO FUERZA RELATIVA (x Peso Corporal):*\n`;
+    message += `\n🥇 *PODIO FUERZA RELATIVA GLOBAL:*\n`;
     groupStats.topLifters.slice(0, 3).forEach((item, idx) => {
       const medals = ['🥇', '🥈', '🥉'];
-      message += `${medals[idx]} *${item.name}:* ${item.ratio}x BW (${item.exercise} ${item.weight}kg)\n`;
+      message += `${medals[idx]} *${item.name}:* ${item.ratio}x BW\n`;
     });
   }
 
   if (groupStats.topJumpers && groupStats.topJumpers.length > 0) {
-    message += `\n🚀 *TOP SALTADORES (CMJ):*\n`;
+    message += `\n🚀 *TOP SALTO CMJ PROMEDIO:*\n`;
     groupStats.topJumpers.slice(0, 3).forEach((item, idx) => {
       const medals = ['🥇', '🥈', '🥉'];
       message += `${medals[idx]} *${item.name}:* ${item.height} cm\n`;
@@ -159,7 +128,7 @@ export const generateGroupWhatsAppReport = ({
   }
 
   message += `\n━━━━━━━━━━━━━━━━━━━━━━━\n`;
-  message += `💪 *¡Excelente trabajo equipo! La constancia forja campeones.*`;
+  message += `🚀 _Generado con Máxima Potencia Pro_`;
 
   return message;
 };

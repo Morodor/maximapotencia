@@ -19,8 +19,8 @@ const getPalette = (theme = 'light') => {
         accentText: [248, 113, 113],
         amber: [245, 158, 11],
         emerald: [16, 185, 129],
-        grid: [51, 65, 85],
-        radarFill: [120, 32, 42]
+        sky: [56, 189, 248],
+        grid: [51, 65, 85]
       }
     : {
         isDark: false,
@@ -36,8 +36,8 @@ const getPalette = (theme = 'light') => {
         accentText: [185, 28, 28],
         amber: [217, 119, 6],
         emerald: [5, 150, 105],
-        grid: [203, 213, 225],
-        radarFill: [252, 196, 196]
+        sky: [2, 132, 199],
+        grid: [203, 213, 225]
       };
 };
 
@@ -61,7 +61,6 @@ const hexToRgb = (hex, fallback = [220, 38, 38]) => {
   return fallback;
 };
 
-// Elimina emojis o caracteres fuera del rango Latin-1 soportado por la fuente Helvetica de jsPDF
 const pdfText = (str) => {
   if (str === null || str === undefined) return '';
   return String(str)
@@ -117,7 +116,7 @@ const paintPageBackground = (doc, pal) => {
   doc.rect(0, 0, 210, 297, 'F');
 };
 
-const ensureSpace = (doc, currentY, neededMm, pal, marginTop = 16) => {
+const ensureSpace = (doc, currentY, neededMm, pal, marginTop = 15) => {
   if (currentY + neededMm > 278) {
     doc.addPage();
     paintPageBackground(doc, pal);
@@ -126,15 +125,21 @@ const ensureSpace = (doc, currentY, neededMm, pal, marginTop = 16) => {
   return currentY;
 };
 
-const drawVectorRadar = (doc, cx, cy, radius, radarData = {}, pal) => {
-  const axes = [
-    { label: 'Sentadilla', raw: radarData.squatRaw || 'N/R', score: radarData.squatScore || 20 },
-    { label: 'Banca', raw: radarData.benchRaw || 'N/R', score: radarData.benchScore || 20 },
-    { label: 'P. Muerto', raw: radarData.deadliftRaw || 'N/R', score: radarData.deadliftScore || 20 },
-    { label: 'Salto CMJ', raw: radarData.jumpRaw || 'N/R', score: radarData.jumpScore || 20 },
-    { label: 'Vel. VBT', raw: radarData.vbtRaw || 'N/R', score: radarData.vbtScore || 20 }
+/**
+ * Dibuja el Radar 7D Vectorial Nativo en jsPDF
+ */
+const drawVectorRadar7D = (doc, cx, cy, radius, radarData = {}, pal) => {
+  const defaultAxes = [
+    { label: 'Sent. Post.', raw: 'N/R', score: 20 },
+    { label: 'Sent. Ant.', raw: 'N/R', score: 20 },
+    { label: 'Clean DLP', raw: 'N/R', score: 20 },
+    { label: 'Snatch DLP', raw: 'N/R', score: 20 },
+    { label: 'CMJ Prom.', raw: 'N/R', score: 20 },
+    { label: 'F. Relativa', raw: 'N/R', score: 20 },
+    { label: 'VBT P/M', raw: 'N/R', score: 20 }
   ];
 
+  const axes = Array.isArray(radarData?.axes) && radarData.axes.length > 0 ? radarData.axes : defaultAxes;
   const totalAxes = axes.length;
   const levels = [0.2, 0.4, 0.6, 0.8, 1.0];
 
@@ -147,7 +152,6 @@ const drawVectorRadar = (doc, cx, cy, radius, radarData = {}, pal) => {
     };
   };
 
-  // Polígonos concéntricos
   levels.forEach((lvl, lvlIdx) => {
     doc.setDrawColor(...pal.grid);
     doc.setLineWidth(lvlIdx === levels.length - 1 ? 0.4 : 0.2);
@@ -158,7 +162,6 @@ const drawVectorRadar = (doc, cx, cy, radius, radarData = {}, pal) => {
     }
   });
 
-  // Ejes radiales
   doc.setDrawColor(...pal.grid);
   doc.setLineWidth(0.2);
   axes.forEach((_, i) => {
@@ -166,9 +169,8 @@ const drawVectorRadar = (doc, cx, cy, radius, radarData = {}, pal) => {
     doc.line(cx, cy, outer.x, outer.y);
   });
 
-  // Polígono de datos del atleta (relleno vectorial limpio)
   const dataPts = axes.map((a, i) => {
-    const ratio = Math.max(0.1, Math.min(1.0, (a.score || 20) / 100));
+    const ratio = Math.max(0.12, Math.min(1.0, (a.score || 20) / 100));
     return getPt(i, ratio);
   });
 
@@ -194,54 +196,43 @@ const drawVectorRadar = (doc, cx, cy, radius, radarData = {}, pal) => {
     doc.line(dataPts[i].x, dataPts[i].y, next.x, next.y);
   }
 
-  // Vértices
   dataPts.forEach((p) => {
     doc.setFillColor(...pal.accent);
     doc.setDrawColor(...pal.pageBg);
-    doc.setLineWidth(0.4);
-    doc.circle(p.x, p.y, 1.25, 'FD');
+    doc.setLineWidth(0.35);
+    doc.circle(p.x, p.y, 1.15, 'FD');
   });
 
-  // Etiquetas exteriores
   axes.forEach((axis, i) => {
     const labelPt = getPt(i, 1.28);
     let align = 'center';
-    if (labelPt.x < cx - 6) align = 'right';
-    if (labelPt.x > cx + 6) align = 'left';
+    if (labelPt.x < cx - 5) align = 'right';
+    if (labelPt.x > cx + 5) align = 'left';
 
-    const yOffset = i === 0 ? -1.5 : (i === 2 || i === 3 ? 2 : 0);
+    const yOffset = labelPt.y < cy - radius * 0.8 ? -1.8 : (labelPt.y > cy + radius * 0.7 ? 2.2 : 0);
+    const titleStr = pdfText(axis.shortLabel || axis.label);
 
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(7.2);
+    doc.setFontSize(6.6);
     doc.setTextColor(...pal.text);
-    doc.text(pdfText(axis.label), labelPt.x, labelPt.y + yOffset, { align });
+    doc.text(titleStr, labelPt.x, labelPt.y + yOffset, { align });
 
     doc.setFont('helvetica', 'normal');
-    doc.setFontSize(6.4);
+    doc.setFontSize(5.9);
     doc.setTextColor(...pal.muted);
-    doc.text(pdfText(`${axis.raw} (${axis.score})`), labelPt.x, labelPt.y + yOffset + 3.2, { align });
+    doc.text(pdfText(`${axis.raw} (${axis.score}p)`), labelPt.x, labelPt.y + yOffset + 2.9, { align });
   });
 };
 
 /**
- * Genera un Informe Oficial A4 Vectorial nativo para un Atleta y lo descarga directo como PDF.
+ * Genera el Informe Oficial A4 Vectorial 7D de un Atleta
  */
 export const generateAthletePdfReport = async ({
   athlete,
   athleteGroups = [],
   currentCoach = null,
   gymName = 'Máxima Potencia Club',
-  bestSquat = 0,
-  bestBench = 0,
-  bestDeadlift = 0,
-  bestSnatch = 0,
-  bestCMJ = 0,
-  maxVelocity = 0,
-  relSquat = '-',
-  relBench = '-',
-  relDeadlift = '-',
-  radarData = {},
-  progressions = [],
+  perf = {},
   coachNotes = '',
   theme = 'light'
 }) => {
@@ -253,27 +244,27 @@ export const generateAthletePdfReport = async ({
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true });
   paintPageBackground(doc, pal);
 
-  const margin = 14;
+  const margin = 13;
   const contentWidth = 210 - margin * 2;
-  let y = 14;
+  let y = 13;
 
   // 1. HEADER OFICIAL
   doc.setFillColor(...pal.accent);
-  doc.roundedRect(margin, y, 13, 13, 3, 3, 'F');
+  doc.roundedRect(margin, y, 12.5, 12.5, 2.8, 2.8, 'F');
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(12);
+  doc.setFontSize(11.5);
   doc.setTextColor(255, 255, 255);
-  doc.text('MP', margin + 6.5, y + 8.3, { align: 'center' });
+  doc.text('MP', margin + 6.25, y + 8, { align: 'center' });
 
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(15);
+  doc.setFontSize(14.5);
   doc.setTextColor(...pal.text);
-  doc.text('MAXIMA POTENCIA', margin + 17, y + 5.8);
+  doc.text('MAXIMA POTENCIA', margin + 16.5, y + 5.5);
 
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(7.8);
+  doc.setFontSize(7.5);
   doc.setTextColor(...pal.accentText);
-  doc.text(pdfText(`FICHA TECNICA & ANALISIS DE RENDIMIENTO  |  ${gymName}`), margin + 17, y + 10.6);
+  doc.text(pdfText(`INFORME OFICIAL 7D & VBT  |  ${gymName}`), margin + 16.5, y + 10.2);
 
   const docCode = `DOC #MP-${(athlete.id || '001').slice(0, 6).toUpperCase()}`;
   const formattedDate = new Date().toLocaleDateString('es-ES', { day: '2-digit', month: 'short', year: 'numeric' });
@@ -282,36 +273,36 @@ export const generateAthletePdfReport = async ({
   doc.setFillColor(...pal.accentSoft);
   doc.setDrawColor(...pal.accent);
   doc.setLineWidth(0.25);
-  doc.roundedRect(210 - margin - 34, y, 34, 5.5, 2, 2, 'FD');
+  doc.roundedRect(210 - margin - 34, y, 34, 5.2, 1.8, 1.8, 'FD');
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(7);
+  doc.setFontSize(6.8);
   doc.setTextColor(...pal.accentText);
-  doc.text(docCode, 210 - margin - 17, y + 3.8, { align: 'center' });
+  doc.text(docCode, 210 - margin - 17, y + 3.6, { align: 'center' });
 
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(7.5);
+  doc.setFontSize(7.2);
   doc.setTextColor(...pal.muted);
-  doc.text(pdfText(`Fecha: ${formattedDate}`), 210 - margin, y + 9, { align: 'right' });
-  doc.text(pdfText(`Evaluador: ${coachName}`), 210 - margin, y + 12.6, { align: 'right' });
+  doc.text(pdfText(`Fecha: ${formattedDate}`), 210 - margin, y + 8.6, { align: 'right' });
+  doc.text(pdfText(`Evaluador: ${coachName}`), 210 - margin, y + 12, { align: 'right' });
 
-  y += 17;
+  y += 16;
   doc.setDrawColor(...pal.border);
-  doc.setLineWidth(0.35);
+  doc.setLineWidth(0.3);
   doc.line(margin, y, 210 - margin, y);
-  y += 5;
+  y += 4.5;
 
-  // 2. IDENTIDAD DEL ATLETA & BIOMETRIA
+  // 2. IDENTIDAD DEL ATLETA & BIOMETRIA (Edad, Peso, Talla, Fuerza Relativa)
   const photoDataUrl = await loadImageAsJpegDataUrl(athlete.photoUrl || athlete.avatarUrl || '');
   const athColor = hexToRgb(athlete.color, pal.accent);
 
   if (photoDataUrl) {
-    doc.addImage(photoDataUrl, 'JPEG', margin, y, 18, 18);
+    doc.addImage(photoDataUrl, 'JPEG', margin, y, 17, 17);
     doc.setDrawColor(...pal.accent);
-    doc.setLineWidth(0.45);
-    doc.roundedRect(margin, y, 18, 18, 2, 2, 'S');
+    doc.setLineWidth(0.4);
+    doc.roundedRect(margin, y, 17, 17, 2, 2, 'S');
   } else {
     doc.setFillColor(...athColor);
-    doc.roundedRect(margin, y, 18, 18, 3, 3, 'F');
+    doc.roundedRect(margin, y, 17, 17, 2.5, 2.5, 'F');
     const initials = pdfText(athlete.name || 'AT')
       .split(/\s+/)
       .map(p => p[0])
@@ -319,226 +310,239 @@ export const generateAthletePdfReport = async ({
       .slice(0, 2)
       .toUpperCase() || 'AT';
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(14);
+    doc.setFontSize(13);
     doc.setTextColor(255, 255, 255);
-    doc.text(initials, margin + 9, y + 11.2, { align: 'center' });
+    doc.text(initials, margin + 8.5, y + 10.6, { align: 'center' });
   }
 
-  const infoX = margin + 22;
+  const infoX = margin + 20.5;
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(15);
+  doc.setFontSize(13.5);
   doc.setTextColor(...pal.text);
-  doc.text(pdfText(athlete.name || 'Atleta'), infoX, y + 6);
+  const nameWithScore = perf.overallScore > 0 ? `${athlete.name}  [${perf.overallScore}/100 pts]` : (athlete.name || 'Atleta');
+  doc.text(pdfText(nameWithScore), infoX, y + 5.5);
 
-  let subY = y + 10.5;
-  if (athlete.nickname) {
-    doc.setFont('helvetica', 'italic');
-    doc.setFontSize(9.5);
-    doc.setTextColor(...pal.accentText);
-    doc.text(pdfText(`"${athlete.nickname}"`), infoX, subY);
-    subY += 4.2;
+  let subY = y + 9.8;
+  if (perf.ageInfo?.age !== null && perf.ageInfo?.age !== undefined) {
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(7.5);
+    doc.setTextColor(...pal.amber);
+    const bonusTxt = perf.ageInfo.bonusPct > 0 ? ` | Bono Edad +${perf.ageInfo.bonusPct}%` : '';
+    doc.text(pdfText(`${perf.ageInfo.category}${bonusTxt}`), infoX, subY);
+    subY += 3.8;
   }
 
   if (athleteGroups.length > 0) {
-    const groupText = athleteGroups.map(g => g.name).join('  |  ');
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(7.5);
+    const groupText = athleteGroups.map(g => g.name).join(' | ');
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7.2);
     doc.setTextColor(...pal.muted);
     doc.text(pdfText(`Cuadrilla: ${groupText}`), infoX, subY);
   }
 
-  // 3 Cajas Biométricas (derecha)
-  const bioWidth = 22;
-  const bioGap = 2.5;
-  const bioStartX = 210 - margin - (bioWidth * 3 + bioGap * 2);
+  // 4 Cajas Biométricas
+  const bioW = 19.5;
+  const bioGap = 2;
+  const bioStartX = 210 - margin - (bioW * 4 + bioGap * 3);
   const bioBoxes = [
-    { label: 'PESO', val: athlete.weight ? `${athlete.weight} kg` : '-', color: pal.text },
-    { label: 'TALLA', val: athlete.height ? `${athlete.height} cm` : '-', color: pal.text },
-    { label: 'F. RELATIVA', val: relSquat !== '-' ? `${relSquat}x` : '-', color: pal.accentText }
+    { label: 'EDAD', val: perf.ageInfo?.age !== null && perf.ageInfo?.age !== undefined ? `${perf.ageInfo.age} a` : '-', color: pal.amber },
+    { label: 'PESO', val: perf.weight ? `${perf.weight} kg` : '-', color: pal.text },
+    { label: 'TALLA', val: perf.height ? `${perf.height} cm` : '-', color: pal.text },
+    { label: 'F. REL.', val: perf.avgRelStrength > 0 ? `${perf.avgRelStrengthStr}x` : '-', color: pal.sky }
   ];
 
   bioBoxes.forEach((box, idx) => {
-    const bx = bioStartX + idx * (bioWidth + bioGap);
+    const bx = bioStartX + idx * (bioW + bioGap);
     doc.setFillColor(...pal.cardBg);
     doc.setDrawColor(...pal.border);
     doc.setLineWidth(0.25);
-    doc.roundedRect(bx, y + 1, bioWidth, 16, 2, 2, 'FD');
+    doc.roundedRect(bx, y + 0.5, bioW, 15.5, 2, 2, 'FD');
 
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(6.5);
+    doc.setFontSize(6);
     doc.setTextColor(...pal.muted);
-    doc.text(box.label, bx + bioWidth / 2, y + 6, { align: 'center' });
+    doc.text(box.label, bx + bioW / 2, y + 5.2, { align: 'center' });
 
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(10.5);
+    doc.setFontSize(9.5);
     doc.setTextColor(...box.color);
-    doc.text(pdfText(box.val), bx + bioWidth / 2, y + 12.8, { align: 'center' });
+    doc.text(pdfText(box.val), bx + bioW / 2, y + 12, { align: 'center' });
   });
 
-  y += 22;
+  y += 20.5;
   doc.setDrawColor(...pal.border);
-  doc.setLineWidth(0.35);
+  doc.setLineWidth(0.3);
   doc.line(margin, y, 210 - margin, y);
-  y += 6;
+  y += 5;
 
-  // 3. RADAR 5D + METRICAS CLAVE DE RENDIMIENTO
-  const leftColW = 86;
-  const rightColX = margin + leftColW + 6;
-  const rightColW = contentWidth - leftColW - 6;
+  // 3. RADAR 7D + 7 INDICADORES OFICIALES
+  const leftColW = 88;
+  const rightColX = margin + leftColW + 5;
+  const rightColW = contentWidth - leftColW - 5;
 
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(8.5);
+  doc.setFontSize(8.2);
   doc.setTextColor(...pal.text);
-  doc.text('PERFIL NEUROMUSCULAR & FUERZA (RADAR 5D)', margin, y);
+  doc.text('RADAR 7D DE RENDIMIENTO INTEGRAL', margin, y);
 
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(7.2);
+  doc.setFontSize(6.8);
   doc.setTextColor(...pal.muted);
-  doc.text('Simetria entre tren inferior, empuje, traccion y potencia VBT.', margin, y + 4);
+  doc.text('Sentadillas, Olimpicos DLP, CMJ, Fuerza Relativa y VBT (ajustado por edad).', margin, y + 3.6);
 
-  // Caja del Radar
   doc.setFillColor(...pal.cardBg);
   doc.setDrawColor(...pal.border);
   doc.setLineWidth(0.25);
-  doc.roundedRect(margin, y + 7, leftColW, 74, 2.5, 2.5, 'FD');
-  drawVectorRadar(doc, margin + leftColW / 2, y + 44.5, 22, radarData, pal);
+  doc.roundedRect(margin, y + 6, leftColW, 85, 2.5, 2.5, 'FD');
+  drawVectorRadar7D(doc, margin + leftColW / 2, y + 49, 22, perf.radarData, pal);
 
-  // Columna derecha: Métricas clave
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(8.5);
+  doc.setFontSize(8.2);
   doc.setTextColor(...pal.text);
-  doc.text('METRICAS CLAVE DE RENDIMIENTO', rightColX, y);
+  doc.text('LOS 7 PILARES DE RENDIMIENTO', rightColX, y);
 
   const metricRows = [
     {
-      title: 'SENTADILLA (1RM)',
-      value: bestSquat > 0 ? `${bestSquat} kg` : 'Sin registro',
-      badge: `${relSquat}x BW`,
-      valColor: bestSquat > 0 ? pal.accentText : pal.muted
+      title: 'SENTADILLA POSTERIOR (1RM)',
+      value: perf.bestBackSquat > 0 ? `${perf.bestBackSquat} kg` : 'Sin registro',
+      badge: perf.relBackSquat !== '-' ? `${perf.relBackSquat}x BW` : '1RM',
+      valColor: perf.bestBackSquat > 0 ? pal.accentText : pal.muted
     },
     {
-      title: 'PRESS BANCA (1RM)',
-      value: bestBench > 0 ? `${bestBench} kg` : 'Sin registro',
-      badge: `${relBench}x BW`,
-      valColor: bestBench > 0 ? pal.text : pal.muted
+      title: 'SENTADILLA ANTERIOR (1RM)',
+      value: perf.bestFrontSquat > 0 ? `${perf.bestFrontSquat} kg` : 'Sin registro',
+      badge: perf.relFrontSquat !== '-' ? `${perf.relFrontSquat}x BW` : '1RM',
+      valColor: perf.bestFrontSquat > 0 ? pal.text : pal.muted
     },
     {
-      title: 'PESO MUERTO (1RM)',
-      value: bestDeadlift > 0 ? `${bestDeadlift} kg` : 'Sin registro',
-      badge: `${relDeadlift}x BW`,
-      valColor: bestDeadlift > 0 ? pal.text : pal.muted
+      title: 'CLEAN (CARGADA + DLP)',
+      value: perf.bestClean > 0 ? `${perf.bestClean} kg` : 'Sin registro',
+      badge: perf.relClean !== '-' ? `${perf.relClean}x BW` : `${perf.cleanCount || 0} reg`,
+      valColor: perf.bestClean > 0 ? pal.emerald : pal.muted
     },
     {
-      title: 'ARRANQUE / SNATCH (1RM)',
-      value: bestSnatch > 0 ? `${bestSnatch} kg` : 'Sin registro',
-      badge: athlete.weight > 0 && bestSnatch > 0 ? `${(bestSnatch / athlete.weight).toFixed(2)}x BW` : 'Halterofilia',
-      valColor: bestSnatch > 0 ? pal.emerald : pal.muted
+      title: 'SNATCH (ARRANQUE + DLP)',
+      value: perf.bestSnatch > 0 ? `${perf.bestSnatch} kg` : 'Sin registro',
+      badge: perf.relSnatch !== '-' ? `${perf.relSnatch}x BW` : `${perf.snatchCount || 0} reg`,
+      valColor: perf.bestSnatch > 0 ? pal.accentText : pal.muted
     },
     {
-      title: 'SALTO VERTICAL CMJ & VBT',
-      value: bestCMJ > 0 ? `${bestCMJ} cm` : 'Sin registro',
-      badge: maxVelocity > 0 ? `${maxVelocity} m/s` : 'Potencia',
-      valColor: bestCMJ > 0 ? pal.amber : pal.muted
+      title: 'SALTO CMJ PROMEDIO',
+      value: perf.avgCMJ > 0 ? `${perf.avgCMJ} cm` : 'Sin registro',
+      badge: perf.bestCMJ > 0 ? `Pico ${perf.bestCMJ}cm` : 'Salto',
+      valColor: perf.avgCMJ > 0 ? pal.amber : pal.muted
+    },
+    {
+      title: 'FUERZA RELATIVA MEDIA',
+      value: perf.avgRelStrength > 0 ? `${perf.avgRelStrengthStr}x BW` : 'Sin registro',
+      badge: 'Global',
+      valColor: perf.avgRelStrength > 0 ? pal.sky : pal.muted
+    },
+    {
+      title: 'VELOCIDAD VBT (PICO / MEDIA)',
+      value: perf.peakVelocity > 0 ? `${perf.peakVelocity} / ${perf.avgVelocity} m/s` : 'Sin registro',
+      badge: `${perf.vbtCount || 0} series`,
+      valColor: perf.peakVelocity > 0 ? pal.text : pal.muted
     }
   ];
 
-  let my = y + 7;
+  let my = y + 6;
   metricRows.forEach((m) => {
     doc.setFillColor(...pal.cardBg);
     doc.setDrawColor(...pal.border);
-    doc.setLineWidth(0.25);
-    doc.roundedRect(rightColX, my, rightColW, 13.4, 2, 2, 'FD');
+    doc.setLineWidth(0.22);
+    doc.roundedRect(rightColX, my, rightColW, 11.1, 1.8, 1.8, 'FD');
 
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(6.2);
+    doc.setTextColor(...pal.muted);
+    doc.text(m.title, rightColX + 3, my + 4.1);
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9.6);
+    doc.setTextColor(...m.valColor);
+    doc.text(pdfText(m.value), rightColX + 3, my + 9.1);
+
+    doc.setFillColor(...pal.cardAltBg);
+    doc.roundedRect(rightColX + rightColW - 23.5, my + 2.6, 20.5, 5.8, 1.4, 1.4, 'F');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(6.4);
+    doc.setTextColor(...pal.text);
+    doc.text(pdfText(m.badge), rightColX + rightColW - 13.25, my + 6.4, { align: 'center' });
+
+    my += 12.3;
+  });
+
+  y += 96;
+  doc.setDrawColor(...pal.border);
+  doc.setLineWidth(0.3);
+  doc.line(margin, y, 210 - margin, y);
+  y += 5;
+
+  // 4. PROGRESION DE FUERZA
+  const progressions = perf.progressions || [];
+  if (progressions.length > 0) {
+    y = ensureSpace(doc, y, 20 + progressions.length * 6.8, pal);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8.2);
+    doc.setTextColor(...pal.text);
+    doc.text('HISTORIAL DE GANANCIA DE FUERZA & PROGRESION', margin, y);
+    y += 3.5;
+
+    doc.setFillColor(...pal.cardAltBg);
+    doc.roundedRect(margin, y, contentWidth, 6.8, 1.4, 1.4, 'F');
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(6.8);
     doc.setTextColor(...pal.muted);
-    doc.text(m.title, rightColX + 3.5, my + 4.8);
-
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(11);
-    doc.setTextColor(...m.valColor);
-    doc.text(pdfText(m.value), rightColX + 3.5, my + 10.5);
-
-    doc.setFillColor(...pal.cardAltBg);
-    doc.roundedRect(rightColX + rightColW - 24, my + 3.5, 20.5, 6.4, 1.5, 1.5, 'F');
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(7);
-    doc.setTextColor(...pal.text);
-    doc.text(pdfText(m.badge), rightColX + rightColW - 13.75, my + 7.8, { align: 'center' });
-
-    my += 15.1;
-  });
-
-  y += 86;
-  doc.setDrawColor(...pal.border);
-  doc.setLineWidth(0.35);
-  doc.line(margin, y, 210 - margin, y);
-  y += 6;
-
-  // 4. PROGRESION DE FUERZA
-  if (progressions.length > 0) {
-    y = ensureSpace(doc, y, 24 + progressions.length * 8, pal);
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(8.5);
-    doc.setTextColor(...pal.text);
-    doc.text('HISTORIAL DE GANANCIA DE FUERZA & PROGRESION', margin, y);
-    y += 4;
-
-    // Header tabla
-    doc.setFillColor(...pal.cardAltBg);
-    doc.roundedRect(margin, y, contentWidth, 7.5, 1.5, 1.5, 'F');
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(7.2);
-    doc.setTextColor(...pal.muted);
-    doc.text('Ejercicio', margin + 3.5, y + 5);
-    doc.text('Marca Inicial', margin + 96, y + 5, { align: 'center' });
-    doc.text('Record Actual', margin + 132, y + 5, { align: 'center' });
-    doc.text('Ganancia (%)', 210 - margin - 3.5, y + 5, { align: 'right' });
-    y += 8.5;
+    doc.text('Ejercicio', margin + 3, y + 4.6);
+    doc.text('Marca Inicial', margin + 98, y + 4.6, { align: 'center' });
+    doc.text('Record Actual', margin + 136, y + 4.6, { align: 'center' });
+    doc.text('Ganancia (%)', 210 - margin - 3, y + 4.6, { align: 'right' });
+    y += 7.6;
 
     progressions.forEach((p, idx) => {
-      y = ensureSpace(doc, y, 8, pal);
+      y = ensureSpace(doc, y, 7, pal);
       if (idx % 2 === 1) {
         doc.setFillColor(...pal.cardBg);
-        doc.rect(margin, y - 0.5, contentWidth, 7, 'F');
+        doc.rect(margin, y - 0.5, contentWidth, 6.4, 'F');
       }
       doc.setFont('helvetica', 'bold');
-      doc.setFontSize(7.8);
+      doc.setFontSize(7.4);
       doc.setTextColor(...pal.text);
-      doc.text(pdfText(p.exercise).slice(0, 42), margin + 3.5, y + 4.3);
+      doc.text(pdfText(p.exercise).slice(0, 45), margin + 3, y + 3.9);
 
       doc.setFont('helvetica', 'normal');
       doc.setTextColor(...pal.muted);
-      doc.text(`${p.initial} kg`, margin + 96, y + 4.3, { align: 'center' });
+      doc.text(`${p.initial} kg`, margin + 98, y + 3.9, { align: 'center' });
 
       doc.setFont('helvetica', 'bold');
       doc.setTextColor(...pal.text);
-      doc.text(`${p.current} kg`, margin + 132, y + 4.3, { align: 'center' });
+      doc.text(`${p.current} kg`, margin + 136, y + 3.9, { align: 'center' });
 
       doc.setTextColor(...(p.increasePct > 0 ? pal.emerald : pal.muted));
-      doc.text(p.increasePct > 0 ? `+${p.increasePct}%` : 'Base', 210 - margin - 3.5, y + 4.3, { align: 'right' });
+      doc.text(p.increasePct > 0 ? `+${p.increasePct}%` : 'Base', 210 - margin - 3, y + 3.9, { align: 'right' });
 
-      y += 7;
+      y += 6.4;
     });
 
-    y += 4;
+    y += 3.5;
     doc.setDrawColor(...pal.border);
-    doc.setLineWidth(0.35);
+    doc.setLineWidth(0.3);
     doc.line(margin, y, 210 - margin, y);
-    y += 6;
+    y += 5;
   }
 
-  // 5. OBSERVACIONES TECNICAS & PLANIFICACION
-  const notesText = pdfText(coachNotes || 'Sin observaciones adicionales registradas.');
+  // 5. DIAGNOSTICO Y SUGERENCIAS (CON EDAD)
+  const notesText = pdfText(coachNotes || perf.autoCoachSuggestion || 'Sin observaciones registradas.');
   const noteLines = doc.splitTextToSize(notesText, contentWidth - 8);
-  const notesBoxHeight = Math.max(18, noteLines.length * 4.5 + 8);
-  y = ensureSpace(doc, y, notesBoxHeight + 30, pal);
+  const notesBoxHeight = Math.max(16, noteLines.length * 4.2 + 7);
+  y = ensureSpace(doc, y, notesBoxHeight + 26, pal);
 
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(8.5);
+  doc.setFontSize(8.2);
   doc.setTextColor(...pal.text);
-  doc.text('OBSERVACIONES TECNICAS & PLANIFICACION RECOMENDADA', margin, y);
-  y += 4;
+  doc.text('DIAGNOSTICO & SUGERENCIA TECNICA (FACTOR EDAD Y RATIOS)', margin, y);
+  y += 3.5;
 
   doc.setFillColor(...pal.cardBg);
   doc.setDrawColor(...pal.border);
@@ -546,45 +550,45 @@ export const generateAthletePdfReport = async ({
   doc.roundedRect(margin, y, contentWidth, notesBoxHeight, 2, 2, 'FD');
 
   doc.setFont('helvetica', 'italic');
-  doc.setFontSize(8.3);
+  doc.setFontSize(7.8);
   doc.setTextColor(...pal.text);
-  doc.text(noteLines, margin + 4, y + 6);
+  doc.text(noteLines, margin + 4, y + 5.5);
 
-  y += notesBoxHeight + 10;
+  y += notesBoxHeight + 8;
 
-  // 6. PIE OFICIAL Y FIRMA DEL COACH
-  const footerY = Math.max(y, 268);
-  if (footerY > 276) {
+  // 6. PIE Y FIRMA
+  const footerY = Math.max(y, 270);
+  if (footerY > 278) {
     doc.addPage();
     paintPageBackground(doc, pal);
   }
-  const fy = footerY > 276 ? 260 : footerY;
+  const fy = footerY > 278 ? 262 : footerY;
 
   doc.setDrawColor(...pal.border);
   doc.setLineWidth(0.3);
   doc.line(margin, fy, 210 - margin, fy);
 
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(7.5);
+  doc.setFontSize(7.2);
   doc.setTextColor(...pal.muted);
-  doc.text('Informe expedido por Maxima Potencia Performance System', margin, fy + 6);
+  doc.text('Informe expedido por Maxima Potencia Performance System', margin, fy + 5.5);
 
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(6.8);
+  doc.setFontSize(6.5);
   doc.setTextColor(...pal.subtle);
-  doc.text('Medicion VBT, 1RM & Biomecanica Deportiva', margin, fy + 10);
+  doc.text('Evaluacion 7D: Sentadillas, DLP Olimpicos, CMJ Promedio, Fuerza Relativa, VBT y Factor Edad', margin, fy + 9.2);
 
   doc.setDrawColor(...pal.border);
-  doc.line(210 - margin - 52, fy + 6, 210 - margin, fy + 6);
+  doc.line(210 - margin - 50, fy + 5.5, 210 - margin, fy + 5.5);
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(8);
+  doc.setFontSize(7.8);
   doc.setTextColor(...pal.text);
-  doc.text(coachName, 210 - margin, fy + 10.5, { align: 'right' });
+  doc.text(coachName, 210 - margin, fy + 9.8, { align: 'right' });
 
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(6.8);
+  doc.setFontSize(6.5);
   doc.setTextColor(...pal.accentText);
-  doc.text(pdfText(currentCoach?.title || 'Head Coach & Director Tecnico').toUpperCase(), 210 - margin, fy + 14.2, { align: 'right' });
+  doc.text(pdfText(currentCoach?.title || 'Head Coach & Director Tecnico').toUpperCase(), 210 - margin, fy + 13.3, { align: 'right' });
 
   const sanitizedName = pdfText(athlete.name || 'atleta')
     .toLowerCase()
@@ -595,7 +599,7 @@ export const generateAthletePdfReport = async ({
 };
 
 /**
- * Genera un Informe Oficial A4 Vectorial nativo para una Cuadrilla / Grupo y lo descarga directo como PDF.
+ * Genera el Informe Oficial A4 Vectorial 7D de una Cuadrilla / Grupo
  */
 export const generateGroupPdfReport = async ({
   group,
@@ -613,198 +617,161 @@ export const generateGroupPdfReport = async ({
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true });
   paintPageBackground(doc, pal);
 
-  const margin = 14;
+  const margin = 13;
   const contentWidth = 210 - margin * 2;
-  let y = 14;
+  let y = 13;
   const grpColor = hexToRgb(group.color, pal.accent);
 
-  // Header Cuadrilla
   doc.setFillColor(...grpColor);
-  doc.roundedRect(margin, y, 13, 13, 3, 3, 'F');
+  doc.roundedRect(margin, y, 12.5, 12.5, 2.8, 2.8, 'F');
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(13);
+  doc.setFontSize(12.5);
   doc.setTextColor(255, 255, 255);
-  doc.text(pdfText((group.name || 'G').charAt(0).toUpperCase()), margin + 6.5, y + 8.5, { align: 'center' });
+  doc.text(pdfText((group.name || 'G').charAt(0).toUpperCase()), margin + 6.25, y + 8.2, { align: 'center' });
 
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(14.5);
+  doc.setFontSize(14);
   doc.setTextColor(...pal.text);
-  doc.text(pdfText(`CUADRILLA: ${group.name}`).toUpperCase(), margin + 17, y + 5.8);
+  doc.text(pdfText(`CUADRILLA: ${group.name}`).toUpperCase(), margin + 16.5, y + 5.5);
 
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(7.8);
+  doc.setFontSize(7.5);
   doc.setTextColor(...pal.accentText);
-  doc.text(pdfText(`INFORME COLECTIVO DE RENDIMIENTO  |  ${gymName}`), margin + 17, y + 10.6);
+  doc.text(pdfText(`INFORME COLECTIVO 7D  |  ${gymName}`), margin + 16.5, y + 10.2);
 
   const coachName = pdfText(assignedCoach?.name || 'Bayron Quezada');
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(7.5);
+  doc.setFontSize(7.2);
   doc.setTextColor(...pal.text);
-  doc.text(`${groupAthletes.length} Atletas Registrados`, 210 - margin, y + 5, { align: 'right' });
+  const ageHeader = stats.avgAge ? ` | Edad media ${stats.avgAge}a` : '';
+  doc.text(pdfText(`${groupAthletes.length} Atletas${ageHeader}`), 210 - margin, y + 5, { align: 'right' });
 
   doc.setFont('helvetica', 'normal');
   doc.setTextColor(...pal.muted);
   doc.text(pdfText(`Coach: ${coachName}`), 210 - margin, y + 9, { align: 'right' });
-  if (group.schedule) {
-    doc.text(pdfText(`Horario: ${group.schedule}`), 210 - margin, y + 12.8, { align: 'right' });
-  }
 
-  y += 17;
+  y += 16;
   doc.setDrawColor(...pal.border);
-  doc.setLineWidth(0.35);
+  doc.setLineWidth(0.3);
   doc.line(margin, y, 210 - margin, y);
-  y += 6;
+  y += 5;
 
-  // 4 KPIs promedio
-  const kpiW = (contentWidth - 9) / 4;
-  const kpis = [
-    { label: 'PESO PROMEDIO', value: `${stats.avgWeight || 0} kg`, color: pal.text },
-    { label: 'SENTADILLA MEDIA', value: `${stats.avgSquat || 0} kg`, color: pal.accentText },
-    { label: 'BANCA MEDIA', value: `${stats.avgBench || 0} kg`, color: pal.text },
-    { label: 'SALTO CMJ MEDIO', value: `${stats.avgCMJ || 0} cm`, color: pal.amber }
-  ];
-
-  kpis.forEach((k, idx) => {
-    const kx = margin + idx * (kpiW + 3);
-    doc.setFillColor(...pal.cardBg);
-    doc.setDrawColor(...pal.border);
-    doc.roundedRect(kx, y, kpiW, 18, 2, 2, 'FD');
-
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(6.5);
-    doc.setTextColor(...pal.muted);
-    doc.text(k.label, kx + kpiW / 2, y + 6, { align: 'center' });
-
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(12);
-    doc.setTextColor(...k.color);
-    doc.text(pdfText(k.value), kx + kpiW / 2, y + 13.5, { align: 'center' });
-  });
-
-  y += 23;
-
-  // Podios
-  const podiumW = (contentWidth - 4) / 2;
-  const topLifters = stats.topLifters || [];
-  const topJumpers = stats.topJumpers || [];
+  // Radar 7D Promedio + 7 KPIs Colectivos
+  const leftW = 84;
+  const rightX = margin + leftW + 5;
+  const rightW = contentWidth - leftW - 5;
 
   doc.setFillColor(...pal.cardBg);
   doc.setDrawColor(...pal.border);
-  doc.roundedRect(margin, y, podiumW, 28, 2, 2, 'FD');
-  doc.roundedRect(margin + podiumW + 4, y, podiumW, 28, 2, 2, 'FD');
+  doc.roundedRect(margin, y, leftW, 74, 2.5, 2.5, 'FD');
+  drawVectorRadar7D(doc, margin + leftW / 2, y + 38, 19.5, stats.teamRadarData, pal);
 
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(7.5);
-  doc.setTextColor(...pal.amber);
-  doc.text('TOP FUERZA RELATIVA (X BW)', margin + 4, y + 6);
-  doc.text('TOP POTENCIA & SALTO CMJ', margin + podiumW + 8, y + 6);
+  const kpis = [
+    { label: 'SENT. POSTERIOR MEDIA', val: stats.avgBackSquat > 0 ? `${stats.avgBackSquat} kg` : '-', col: pal.accentText },
+    { label: 'SENT. ANTERIOR MEDIA', val: stats.avgFrontSquat > 0 ? `${stats.avgFrontSquat} kg` : '-', col: pal.text },
+    { label: 'CLEAN (DLP) MEDIO', val: stats.avgClean > 0 ? `${stats.avgClean} kg` : '-', col: pal.emerald },
+    { label: 'SNATCH (DLP) MEDIO', val: stats.avgSnatch > 0 ? `${stats.avgSnatch} kg` : '-', col: pal.accentText },
+    { label: 'SALTO CMJ PROMEDIO', val: stats.avgCMJ > 0 ? `${stats.avgCMJ} cm` : '-', col: pal.amber },
+    { label: 'FUERZA RELATIVA MEDIA', val: stats.avgRelStrength > 0 ? `${stats.avgRelStrength}x BW` : '-', col: pal.sky },
+    { label: 'VELOCIDAD VBT PICO/MEDIA', val: stats.peakVelocity > 0 ? `${stats.peakVelocity} / ${stats.avgVelocity} m/s` : '-', col: pal.text }
+  ];
 
-  if (topLifters.length === 0) {
-    doc.setFont('helvetica', 'italic');
-    doc.setFontSize(7.5);
+  let ky = y;
+  kpis.forEach((k) => {
+    doc.setFillColor(...pal.cardBg);
+    doc.setDrawColor(...pal.border);
+    doc.roundedRect(rightX, ky, rightW, 9.5, 1.6, 1.6, 'FD');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(6.2);
     doc.setTextColor(...pal.muted);
-    doc.text('Sin marcas suficientes', margin + 4, y + 14);
-  } else {
-    topLifters.slice(0, 3).forEach((item, i) => {
-      const ly = y + 12.5 + i * 5.2;
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(7.5);
-      doc.setTextColor(...pal.text);
-      doc.text(pdfText(`#${i + 1}  ${item.name}`).slice(0, 26), margin + 4, ly);
-      doc.setTextColor(...pal.accentText);
-      doc.text(`${item.ratio}x (${item.weight}kg)`, margin + podiumW - 4, ly, { align: 'right' });
-    });
-  }
+    doc.text(k.label, rightX + 3, ky + 5.8);
+    doc.setFontSize(9);
+    doc.setTextColor(...k.col);
+    doc.text(pdfText(k.val), rightX + rightW - 3, ky + 6.1, { align: 'right' });
+    ky += 10.7;
+  });
 
-  if (topJumpers.length === 0) {
-    doc.setFont('helvetica', 'italic');
-    doc.setFontSize(7.5);
-    doc.setTextColor(...pal.muted);
-    doc.text('Sin saltos registrados', margin + podiumW + 8, y + 14);
-  } else {
-    topJumpers.slice(0, 3).forEach((item, i) => {
-      const ly = y + 12.5 + i * 5.2;
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(7.5);
-      doc.setTextColor(...pal.text);
-      doc.text(pdfText(`#${i + 1}  ${item.name}`).slice(0, 26), margin + podiumW + 8, ly);
-      doc.setTextColor(...pal.amber);
-      doc.text(`${item.height} cm`, 210 - margin - 4, ly, { align: 'right' });
-    });
-  }
+  y += 79;
 
-  y += 34;
-
-  // Tabla Nomina de Miembros
+  // Tabla Nomina Individual
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(8.5);
+  doc.setFontSize(8.2);
   doc.setTextColor(...pal.text);
-  doc.text('NOMINA Y DESEMPENO INDIVIDUAL DE LA CUADRILLA', margin, y);
-  y += 4;
+  doc.text('NOMINA INDIVIDUAL DE LA CUADRILLA (7 PILARES & EDAD)', margin, y);
+  y += 3.5;
 
   const drawTableHeader = (currY) => {
     doc.setFillColor(...pal.cardAltBg);
-    doc.roundedRect(margin, currY, contentWidth, 7.5, 1.5, 1.5, 'F');
+    doc.roundedRect(margin, currY, contentWidth, 7, 1.4, 1.4, 'F');
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(7);
+    doc.setFontSize(6.4);
     doc.setTextColor(...pal.muted);
-    doc.text('Atleta', margin + 3, currY + 5);
-    doc.text('Peso', margin + 68, currY + 5, { align: 'center' });
-    doc.text('Sentad.', margin + 91, currY + 5, { align: 'center' });
-    doc.text('Banca', margin + 114, currY + 5, { align: 'center' });
-    doc.text('P. Muerto', margin + 137, currY + 5, { align: 'center' });
-    doc.text('CMJ', margin + 158, currY + 5, { align: 'center' });
-    doc.text('Ratio Rel.', 210 - margin - 3, currY + 5, { align: 'right' });
-    return currY + 8.5;
+    doc.text('Atleta', margin + 2.5, currY + 4.7);
+    doc.text('Edad', margin + 56, currY + 4.7, { align: 'center' });
+    doc.text('S.Post', margin + 74, currY + 4.7, { align: 'center' });
+    doc.text('S.Ant', margin + 93, currY + 4.7, { align: 'center' });
+    doc.text('Clean', margin + 112, currY + 4.7, { align: 'center' });
+    doc.text('Snatch', margin + 131, currY + 4.7, { align: 'center' });
+    doc.text('CMJ', margin + 149, currY + 4.7, { align: 'center' });
+    doc.text('F.Rel', margin + 165, currY + 4.7, { align: 'center' });
+    doc.text('VBT P/M', 210 - margin - 2.5, currY + 4.7, { align: 'right' });
+    return currY + 7.8;
   };
 
   y = drawTableHeader(y);
 
   const summaries = stats.athleteSummaries || [];
   summaries.forEach((ath, idx) => {
-    if (y + 8 > 274) {
+    if (y + 7.5 > 274) {
       doc.addPage();
       paintPageBackground(doc, pal);
-      y = 16;
+      y = 15;
       y = drawTableHeader(y);
     }
 
     if (idx % 2 === 1) {
       doc.setFillColor(...pal.cardBg);
-      doc.rect(margin, y - 0.5, contentWidth, 7, 'F');
+      doc.rect(margin, y - 0.5, contentWidth, 6.5, 'F');
     }
 
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(7.5);
+    doc.setFontSize(6.8);
     doc.setTextColor(...pal.text);
-    const athLabel = ath.nickname ? `${ath.name} (${ath.nickname})` : ath.name;
-    doc.text(pdfText(athLabel).slice(0, 30), margin + 3, y + 4.3);
+    doc.text(pdfText(ath.name).slice(0, 25), margin + 2.5, y + 4);
 
     doc.setFont('helvetica', 'normal');
     doc.setTextColor(...pal.muted);
-    doc.text(ath.weight ? `${ath.weight} kg` : '-', margin + 68, y + 4.3, { align: 'center' });
+    doc.text(ath.age !== null && ath.age !== undefined ? `${ath.age}a` : '-', margin + 56, y + 4, { align: 'center' });
 
     doc.setFont('helvetica', 'bold');
-    doc.setTextColor(...(ath.squat > 0 ? pal.accentText : pal.muted));
-    doc.text(ath.squat > 0 ? `${ath.squat} kg` : '-', margin + 91, y + 4.3, { align: 'center' });
+    doc.setTextColor(...(ath.backSquat > 0 ? pal.accentText : pal.muted));
+    doc.text(ath.backSquat > 0 ? `${ath.backSquat}` : '-', margin + 74, y + 4, { align: 'center' });
 
     doc.setFont('helvetica', 'normal');
     doc.setTextColor(...pal.text);
-    doc.text(ath.bench > 0 ? `${ath.bench} kg` : '-', margin + 114, y + 4.3, { align: 'center' });
-    doc.text(ath.deadlift > 0 ? `${ath.deadlift} kg` : '-', margin + 137, y + 4.3, { align: 'center' });
+    doc.text(ath.frontSquat > 0 ? `${ath.frontSquat}` : '-', margin + 93, y + 4, { align: 'center' });
 
     doc.setFont('helvetica', 'bold');
-    doc.setTextColor(...(ath.jump > 0 ? pal.amber : pal.muted));
-    doc.text(ath.jump > 0 ? `${ath.jump} cm` : '-', margin + 158, y + 4.3, { align: 'center' });
+    doc.setTextColor(...(ath.clean > 0 ? pal.emerald : pal.muted));
+    doc.text(ath.clean > 0 ? `${ath.clean}` : '-', margin + 112, y + 4, { align: 'center' });
 
-    doc.setTextColor(...(ath.relSquat > 0 ? pal.emerald : pal.muted));
-    doc.text(ath.relSquat > 0 ? `${ath.relSquat}x` : '-', 210 - margin - 3, y + 4.3, { align: 'right' });
+    doc.setTextColor(...(ath.snatch > 0 ? pal.accentText : pal.muted));
+    doc.text(ath.snatch > 0 ? `${ath.snatch}` : '-', margin + 131, y + 4, { align: 'center' });
 
-    y += 7;
+    doc.setTextColor(...(ath.avgCMJ > 0 ? pal.amber : pal.muted));
+    doc.text(ath.avgCMJ > 0 ? `${ath.avgCMJ}` : '-', margin + 149, y + 4, { align: 'center' });
+
+    doc.setTextColor(...(ath.avgRelStrength > 0 ? pal.sky : pal.muted));
+    doc.text(ath.avgRelStrength > 0 ? `${ath.avgRelStrength.toFixed(2)}x` : '-', margin + 165, y + 4, { align: 'center' });
+
+    doc.setFont('helvetica', 'normal');
+    doc.setTextColor(...pal.text);
+    doc.text(ath.peakVelocity > 0 ? `${ath.peakVelocity}/${ath.avgVelocity}` : '-', 210 - margin - 2.5, y + 4, { align: 'right' });
+
+    y += 6.5;
   });
 
-  // Pie de página
-  const fy = Math.max(y + 8, 272);
+  const fy = Math.max(y + 8, 274);
   if (fy > 282) {
     doc.addPage();
     paintPageBackground(doc, pal);
@@ -815,10 +782,10 @@ export const generateGroupPdfReport = async ({
   doc.line(margin, finalY, 210 - margin, finalY);
 
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(7.2);
+  doc.setFontSize(7);
   doc.setTextColor(...pal.muted);
-  doc.text('Generado por Maxima Potencia Pro', margin, finalY + 5.5);
-  doc.text(pdfText(`Coach a cargo: ${coachName}`), 210 - margin, finalY + 5.5, { align: 'right' });
+  doc.text('Generado por Maxima Potencia Pro - Evaluacion Integral 7D', margin, finalY + 5);
+  doc.text(pdfText(`Coach a cargo: ${coachName}`), 210 - margin, finalY + 5, { align: 'right' });
 
   const sanitizedName = pdfText(group.name || 'cuadrilla')
     .toLowerCase()
@@ -828,20 +795,12 @@ export const generateGroupPdfReport = async ({
   return true;
 };
 
-/**
- * Fallback seguro para elementos DOM genéricos (nunca fuerza window.print automáticamente en caso de error).
- */
 export const exportElementToPdf = async (element, filename = 'reporte_maxima_potencia.pdf', options = {}) => {
   if (!element) {
     throw new Error('Elemento DOM no encontrado para exportar a PDF.');
   }
 
-  const {
-    orientation = 'portrait',
-    backgroundColor = '#0b0f19',
-    quality = 2
-  } = options;
-
+  const { orientation = 'portrait', backgroundColor = '#0b0f19', quality = 2 } = options;
   const canvas = await html2canvas(element, {
     scale: quality,
     useCORS: true,
@@ -883,9 +842,6 @@ export const exportElementToPdf = async (element, filename = 'reporte_maxima_pot
   return true;
 };
 
-/**
- * Comparte el PDF o reporte utilizando la Web Share API (ideal para móviles / tablets)
- */
 export const shareReportNative = async ({ title, text, url }) => {
   if (navigator.share) {
     try {

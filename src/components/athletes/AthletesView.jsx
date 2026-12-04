@@ -6,6 +6,7 @@ import { GroupManagementModal } from './GroupManagementModal';
 import { AthleteReportModal } from '../reports/AthleteReportModal';
 import { GroupReportModal } from '../reports/GroupReportModal';
 import { UserAvatar } from '../common/UserAvatar';
+import { computeAthletePerformance } from '../../utils/athleteMetrics';
 import { 
   Search, 
   UserPlus, 
@@ -184,24 +185,27 @@ export const AthletesView = () => {
             <thead>
               <tr className="border-b border-slate-800 bg-slate-800/40 text-xs font-semibold text-slate-400 uppercase tracking-wider">
                 <th className="py-4 px-5">Atleta</th>
-                <th className="py-4 px-4 text-center">Peso</th>
-                <th className="py-4 px-4 text-center">Sentadilla (1RM)</th>
-                <th className="py-4 px-4 text-center">Arranque (1RM)</th>
-                <th className="py-4 px-4 text-center">Salto CMJ</th>
+                <th className="py-4 px-3 text-center">Edad / Peso</th>
+                <th className="py-4 px-3 text-center">Sent. Post / Ant</th>
+                <th className="py-4 px-3 text-center">Clean / Snatch (DLP)</th>
+                <th className="py-4 px-3 text-center">CMJ Prom.</th>
+                <th className="py-4 px-3 text-center">F. Rel. / VBT</th>
                 <th className="py-4 px-5 text-right">Acciones</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800/60 text-sm">
               {filteredAthletes.length === 0 ? (
                 <tr>
-                  <td colSpan="6" className="text-center py-12 text-slate-500">
+                  <td colSpan="7" className="text-center py-12 text-slate-500">
                     {searchTerm || selectedGroupFilter !== 'all' 
                       ? 'No se encontraron atletas con ese criterio o en este grupo.' 
                       : 'No hay atletas registrados aún.'}
                   </td>
                 </tr>
               ) : (
-                filteredAthletes.map((athlete) => (
+                filteredAthletes.map((athlete) => {
+                  const perf = computeAthletePerformance(athlete, rmRecords, powerRecords);
+                  return (
                   <tr key={athlete.id} className="hover:bg-slate-800/30 transition-colors">
                     <td className="py-3.5 px-5">
                       <div className="flex items-center gap-3">
@@ -211,7 +215,6 @@ export const AthletesView = () => {
                           {athlete.nickname && (
                             <p className="text-xs text-slate-400 font-medium">"{athlete.nickname}"</p>
                           )}
-                          {/* Insignias de Grupos */}
                           {(() => {
                             const athleteGroups = getAthleteGroups(athlete);
                             if (athleteGroups.length === 0) return null;
@@ -236,17 +239,24 @@ export const AthletesView = () => {
                         </div>
                       </div>
                     </td>
-                    <td className="py-3.5 px-4 text-center font-mono text-slate-300">
-                      {athlete.weight ? `${athlete.weight} kg` : '-'}
+                    <td className="py-3.5 px-3 text-center font-mono text-xs text-slate-300">
+                      <div>{perf.ageInfo.age !== null ? `${perf.ageInfo.age} años` : '-'}</div>
+                      <div className="text-[11px] text-slate-500">{athlete.weight ? `${athlete.weight} kg` : '-'}</div>
                     </td>
-                    <td className="py-3.5 px-4 text-center font-mono font-semibold text-white">
-                      {getBestLift(athlete.id, ['sentadilla'])}
+                    <td className="py-3.5 px-3 text-center font-mono text-xs font-semibold text-white">
+                      <div>{perf.bestBackSquat > 0 ? `${perf.bestBackSquat} kg` : '-'}</div>
+                      <div className="text-[11px] text-slate-400">{perf.bestFrontSquat > 0 ? `Ant: ${perf.bestFrontSquat} kg` : 'Ant: -'}</div>
                     </td>
-                    <td className="py-3.5 px-4 text-center font-mono font-semibold text-white">
-                      {getBestLift(athlete.id, ['arranque', 'snatch'])}
+                    <td className="py-3.5 px-3 text-center font-mono text-xs font-semibold">
+                      <div className="text-emerald-400">{perf.bestClean > 0 ? `C: ${perf.bestClean} kg` : 'C: -'}</div>
+                      <div className="text-red-400 text-[11px]">{perf.bestSnatch > 0 ? `S: ${perf.bestSnatch} kg` : 'S: -'}</div>
                     </td>
-                    <td className="py-3.5 px-4 text-center font-mono font-semibold text-amber-400">
-                      {getBestJump(athlete.id)}
+                    <td className="py-3.5 px-3 text-center font-mono font-semibold text-amber-400 text-xs">
+                      {perf.avgCMJ > 0 ? `${perf.avgCMJ} cm` : '-'}
+                    </td>
+                    <td className="py-3.5 px-3 text-center font-mono text-xs">
+                      <div className="font-bold text-sky-400">{perf.avgRelStrength > 0 ? `${perf.avgRelStrengthStr}x` : '-'}</div>
+                      <div className="text-[11px] text-slate-400">{perf.peakVelocity > 0 ? `${perf.peakVelocity} m/s` : '-'}</div>
                     </td>
                     <td className="py-3.5 px-5 text-right">
                       <div className="flex items-center justify-end gap-1">
@@ -284,7 +294,8 @@ export const AthletesView = () => {
                       </div>
                     </td>
                   </tr>
-                ))
+                  );
+                })
               )}
             </tbody>
           </table>

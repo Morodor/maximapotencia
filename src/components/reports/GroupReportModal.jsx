@@ -1,8 +1,10 @@
 // src/components/reports/GroupReportModal.jsx
 import React, { useState, useRef, useMemo } from 'react';
 import { useApp } from '../../context/AppContext';
+import { RadarChart } from './RadarChart';
 import { generateGroupPdfReport } from '../../utils/pdfGenerator';
 import { generateGroupWhatsAppReport, openWhatsApp } from '../../utils/whatsappFormatter';
+import { computeTeamPerformance } from '../../utils/athleteMetrics';
 import { 
   X, 
   Download, 
@@ -13,21 +15,17 @@ import {
   Users, 
   Award, 
   Trophy, 
-  TrendingUp, 
   Zap, 
-  Calendar, 
-  ShieldCheck,
   Crown
 } from 'lucide-react';
 
 export const GroupReportModal = ({ group, isOpen, onClose }) => {
-  const { athletes, rmRecords, powerRecords, coaches, currentCoach, showNotification, activeGymId, registeredGyms, profile } = useApp();
+  const { athletes, rmRecords, powerRecords, sessions, coaches, currentCoach, showNotification, activeGymId, registeredGyms, profile } = useApp();
   const reportRef = useRef(null);
 
   const [pdfTheme, setPdfTheme] = useState('light');
   const [isExporting, setIsExporting] = useState(false);
 
-  // Filtrar atletas miembros de esta cuadrilla
   const groupAthletes = useMemo(() => {
     if (!group) return [];
     return athletes.filter(a => 
@@ -36,118 +34,61 @@ export const GroupReportModal = ({ group, isOpen, onClose }) => {
     );
   }, [athletes, group]);
 
-  // Coach a cargo
   const assignedCoach = group ? (coaches.find(c => c.id === group.coachId) || currentCoach) : currentCoach;
 
-  // Helpers para calcular mejores marcas por atleta
-  const getAthleteBestLift = (athleteId, keywords) => {
-    const list = rmRecords
-      .filter(r => r.userId === athleteId && keywords.some(k => (r.exercise || '').toLowerCase().includes(k)))
-      .sort((a, b) => b.weight - a.weight);
-    return list[0]?.weight || 0;
-  };
-
-  const getAthleteBestJump = (athleteId) => {
-    const list = powerRecords
-      .filter(r => r.userId === athleteId && ((r.exercise || '').toLowerCase().includes('cmj') || (r.exercise || '').toLowerCase().includes('salto')))
-      .sort((a, b) => (b.distance || 0) - (a.distance || 0));
-    return list[0]?.distance || 0;
-  };
-
-  // Métricas consolidadas de la cuadrilla
   const stats = useMemo(() => {
-    let totalWeight = 0;
-    let weightCount = 0;
-    let totalSquat = 0;
-    let squatCount = 0;
-    let totalBench = 0;
-    let benchCount = 0;
-    let totalCMJ = 0;
-    let cmjCount = 0;
+    const team = computeTeamPerformance(groupAthletes, rmRecords, powerRecords, sessions);
 
-    const athleteSummaries = groupAthletes.map(a => {
-      const squat = getAthleteBestLift(a.id, ['sentadilla']);
-      const bench = getAthleteBestLift(a.id, ['banca', 'bench']);
-      const deadlift = getAthleteBestLift(a.id, ['muerto', 'deadlift']);
-      const jump = getAthleteBestJump(a.id);
-      const bw = a.weight || 0;
+    const athleteSummaries = team.athleteMetricsList.map(({ athlete: a, metrics: m }) => ({
+      id: a.id,
+      name: a.name,
+      nickname: a.nickname,
+      age: m.ageInfo.age,
+      bonusPct: m.ageInfo.bonusPct,
+      weight: m.weight,
+      backSquat: m.bestBackSquat,
+      frontSquat: m.bestFrontSquat,
+      clean: m.bestClean,
+      snatch: m.bestSnatch,
+      avgCMJ: m.avgCMJ,
+      avgRelStrength: m.avgRelStrength,
+      peakVelocity: m.peakVelocity,
+      avgVelocity: m.avgVelocity,
+      overallScore: m.overallScore
+    }));
 
-      if (bw > 0) {
-        totalWeight += bw;
-        weightCount++;
-      }
-      if (squat > 0) {
-        totalSquat += squat;
-        squatCount++;
-      }
-      if (bench > 0) {
-        totalBench += bench;
-        benchCount++;
-      }
-      if (jump > 0) {
-        totalCMJ += jump;
-        cmjCount++;
-      }
-
-      const relSquat = bw > 0 && squat > 0 ? parseFloat((squat / bw).toFixed(2)) : 0;
-
-      return {
-        id: a.id,
-        name: a.name,
-        nickname: a.nickname,
-        weight: bw,
-        squat,
-        bench,
-        deadlift,
-        jump,
-        relSquat
-      };
-    });
-
-    const avgWeight = weightCount > 0 ? (totalWeight / weightCount).toFixed(1) : 0;
-    const avgSquat = squatCount > 0 ? (totalSquat / squatCount).toFixed(1) : 0;
-    const avgBench = benchCount > 0 ? (totalBench / benchCount).toFixed(1) : 0;
-    const avgCMJ = cmjCount > 0 ? (totalCMJ / cmjCount).toFixed(1) : 0;
-
-    // Podios
     const topLifters = [...athleteSummaries]
-      .filter(x => x.relSquat > 0)
-      .sort((a, b) => b.relSquat - a.relSquat)
+      .filter(x => x.avgRelStrength > 0)
+      .sort((a, b) => b.avgRelStrength - a.avgRelStrength)
       .slice(0, 3)
       .map(x => ({
         name: x.name,
-        ratio: x.relSquat,
-        exercise: 'Sentadilla',
-        weight: x.squat
+        ratio: x.avgRelStrength.toFixed(2),
+        score: x.overallScore
       }));
 
     const topJumpers = [...athleteSummaries]
-      .filter(x => x.jump > 0)
-      .sort((a, b) => b.jump - a.jump)
+      .filter(x => x.avgCMJ > 0)
+      .sort((a, b) => b.avgCMJ - a.avgCMJ)
       .slice(0, 3)
       .map(x => ({
         name: x.name,
-        height: x.jump
+        height: x.avgCMJ
       }));
 
     return {
+      ...team,
       athleteSummaries,
-      avgWeight,
-      avgSquat,
-      avgBench,
-      avgCMJ,
       topLifters,
       topJumpers
     };
-  }, [groupAthletes, rmRecords, powerRecords]);
+  }, [groupAthletes, rmRecords, powerRecords, sessions]);
 
-  // Renderizado condicional DESPUÉS de todos los hooks (evita React error #310)
   if (!isOpen || !group) return null;
 
   const activeGymObj = registeredGyms?.find(g => g.id === activeGymId);
   const gymName = activeGymObj?.name || profile?.gymName || 'Máxima Potencia Club';
 
-  // Manejador descarga directa PDF Cuadrilla (A4 Vectorial)
   const handleDownloadPdf = async () => {
     setIsExporting(true);
     try {
@@ -168,7 +109,6 @@ export const GroupReportModal = ({ group, isOpen, onClose }) => {
     }
   };
 
-  // Manejador WhatsApp Cuadrilla
   const handleSendWhatsApp = () => {
     const text = generateGroupWhatsAppReport({
       group,
@@ -191,7 +131,8 @@ export const GroupReportModal = ({ group, isOpen, onClose }) => {
         muted: '#94a3b8',
         accent: '#f87171',
         amber: '#fbbf24',
-        emerald: '#34d399'
+        emerald: '#34d399',
+        sky: '#38bdf8'
       }
     : {
         bg: '#ffffff',
@@ -202,19 +143,20 @@ export const GroupReportModal = ({ group, isOpen, onClose }) => {
         muted: '#475569',
         accent: '#dc2626',
         amber: '#d97706',
-        emerald: '#059669'
+        emerald: '#059669',
+        sky: '#0284c7'
       };
 
   return (
     <div className="printable-modal-root fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
-      <div className="printable-modal-card bg-slate-900 border border-slate-800 rounded-3xl w-full max-w-4xl shadow-2xl relative my-auto max-h-[96vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+      <div className="printable-modal-card bg-slate-900 border border-slate-800 rounded-3xl w-full max-w-5xl shadow-2xl relative my-auto max-h-[96vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150">
         
         {/* Barra Superior */}
         <div className="no-print flex flex-wrap items-center justify-between gap-3 px-6 py-4 bg-slate-950/80 border-b border-slate-800 shrink-0">
           <div className="flex items-center gap-2">
             <Trophy className="w-5 h-5 text-amber-500" />
             <h3 className="text-base sm:text-lg font-black text-white">
-              Informe Oficial de Cuadrilla: {group.name}
+              Informe Oficial 7D de Cuadrilla: {group.name}
             </h3>
           </div>
 
@@ -272,7 +214,7 @@ export const GroupReportModal = ({ group, isOpen, onClose }) => {
               className="flex items-center gap-1.5 bg-red-600 hover:bg-red-500 disabled:bg-slate-800 text-white font-bold text-xs px-4 py-2 rounded-xl shadow-lg shadow-red-950/40 transition-all"
             >
               <Download className="w-3.5 h-3.5" />
-              <span>{isExporting ? 'Generando...' : 'Descargar PDF Cuadrilla'}</span>
+              <span>{isExporting ? 'Generando...' : 'Descargar PDF Cuadrilla (A4)'}</span>
             </button>
 
             <button
@@ -289,7 +231,7 @@ export const GroupReportModal = ({ group, isOpen, onClose }) => {
         <div className="printable-scroll-wrap p-4 sm:p-6 overflow-y-auto custom-scrollbar flex-1 bg-slate-950/40">
           <div
             ref={reportRef}
-            className="printable-report-sheet w-full max-w-[800px] mx-auto p-6 sm:p-8 rounded-2xl border shadow-2xl transition-colors"
+            className="printable-report-sheet w-full max-w-[860px] mx-auto p-6 sm:p-8 rounded-2xl border shadow-2xl transition-colors"
             style={{
               minHeight: '1000px',
               backgroundColor: paperColors.bg,
@@ -298,7 +240,7 @@ export const GroupReportModal = ({ group, isOpen, onClose }) => {
             }}
           >
             {/* Cabecera */}
-            <div className="pb-6 border-b flex flex-col sm:flex-row items-center justify-between gap-4" style={{ borderColor: paperColors.border }}>
+            <div className="pb-5 border-b flex flex-col sm:flex-row items-center justify-between gap-4" style={{ borderColor: paperColors.border }}>
               <div className="flex items-center gap-4 text-center sm:text-left">
                 <div 
                   className="w-14 h-14 rounded-2xl flex items-center justify-center font-black text-xl text-white shadow-lg shrink-0"
@@ -311,7 +253,7 @@ export const GroupReportModal = ({ group, isOpen, onClose }) => {
                     CUADRILLA: {group.name}
                   </h1>
                   <p className="text-xs font-semibold tracking-wider uppercase" style={{ color: paperColors.accent }}>
-                    Informe Colectivo de Rendimiento • {gymName}
+                    Informe Colectivo 7D • {gymName}
                   </p>
                 </div>
               </div>
@@ -321,45 +263,52 @@ export const GroupReportModal = ({ group, isOpen, onClose }) => {
                   className="inline-block font-mono font-bold px-2.5 py-0.5 rounded-full border"
                   style={{ backgroundColor: paperColors.altBg, borderColor: paperColors.border, color: paperColors.text }}
                 >
-                  {groupAthletes.length} Atletas Registrados
+                  {groupAthletes.length} Atletas {stats.avgAge > 0 ? `• Edad media ${stats.avgAge} años` : ''}
                 </span>
                 <p style={{ color: paperColors.muted }}>
                   Coach: <strong style={{ color: paperColors.text }}>{assignedCoach?.name || 'Bayron Quezada'}</strong>
                 </p>
-                {group.schedule && (
-                  <p style={{ color: paperColors.muted }}>
-                    Horario: {group.schedule}
-                  </p>
-                )}
               </div>
             </div>
 
-            {/* Tarjetas de Promedios del Grupo */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 py-6">
-              {[
-                { label: 'Peso Promedio', val: `${stats.avgWeight} kg`, col: paperColors.text },
-                { label: 'Sentadilla Media', val: `${stats.avgSquat} kg`, col: paperColors.accent },
-                { label: 'Banca Media', val: `${stats.avgBench} kg`, col: paperColors.text },
-                { label: 'Salto CMJ Medio', val: `${stats.avgCMJ} cm`, col: paperColors.amber }
-              ].map((kpi) => (
-                <div
-                  key={kpi.label}
-                  className="p-3.5 rounded-xl border text-center"
-                  style={{ backgroundColor: paperColors.cardBg, borderColor: paperColors.border }}
-                >
-                  <p className="text-[10px] font-bold uppercase" style={{ color: paperColors.muted }}>{kpi.label}</p>
-                  <p className="text-xl font-black mt-1" style={{ color: kpi.col }}>{kpi.val}</p>
-                </div>
-              ))}
+            {/* Radar 7D Promedio + KPIs Colectivos */}
+            <div className="py-6 border-b grid grid-cols-1 md:grid-cols-12 gap-6 items-center" style={{ borderColor: paperColors.border }}>
+              <div className="md:col-span-5">
+                <h4 className="text-xs font-black uppercase tracking-wider mb-1 flex items-center gap-1.5" style={{ color: paperColors.text }}>
+                  <Award className="w-4 h-4" style={{ color: paperColors.accent }} />
+                  <span>Radar 7D Promedio del Equipo</span>
+                </h4>
+                <RadarChart data={stats.teamRadarData} theme={pdfTheme} size={255} />
+              </div>
+
+              <div className="md:col-span-7 grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                {[
+                  { label: 'Sent. Posterior', val: stats.avgBackSquat > 0 ? `${stats.avgBackSquat} kg` : '-', col: paperColors.accent },
+                  { label: 'Sent. Anterior', val: stats.avgFrontSquat > 0 ? `${stats.avgFrontSquat} kg` : '-', col: paperColors.text },
+                  { label: 'Clean (DLP)', val: stats.avgClean > 0 ? `${stats.avgClean} kg` : '-', col: paperColors.emerald },
+                  { label: 'Snatch (DLP)', val: stats.avgSnatch > 0 ? `${stats.avgSnatch} kg` : '-', col: paperColors.accent },
+                  { label: 'Salto CMJ Prom.', val: stats.avgCMJ > 0 ? `${stats.avgCMJ} cm` : '-', col: paperColors.amber },
+                  { label: 'Fuerza Rel. Media', val: stats.avgRelStrength > 0 ? `${stats.avgRelStrength}x BW` : '-', col: paperColors.sky },
+                  { label: 'VBT Pico / Media', val: stats.peakVelocity > 0 ? `${stats.peakVelocity}/${stats.avgVelocity} m/s` : '-', col: paperColors.text, wide: true }
+                ].map((kpi) => (
+                  <div
+                    key={kpi.label}
+                    className={`p-3 rounded-xl border ${kpi.wide ? 'col-span-2 sm:col-span-3 flex items-center justify-between' : 'text-center'}`}
+                    style={{ backgroundColor: paperColors.cardBg, borderColor: paperColors.border }}
+                  >
+                    <p className="text-[10px] font-bold uppercase" style={{ color: paperColors.muted }}>{kpi.label}</p>
+                    <p className="text-base font-black font-mono mt-0.5" style={{ color: kpi.col }}>{kpi.val}</p>
+                  </div>
+                ))}
+              </div>
             </div>
 
-            {/* Podios de la Cuadrilla */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pb-6">
-              {/* Top Fuerza Relativa */}
+            {/* Podios */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 py-5">
               <div className="p-4 rounded-xl border" style={{ backgroundColor: paperColors.cardBg, borderColor: paperColors.border }}>
                 <h4 className="text-xs font-black uppercase tracking-wider mb-2.5 flex items-center gap-1.5" style={{ color: paperColors.amber }}>
                   <Crown className="w-4 h-4" />
-                  <span>Top Fuerza Relativa (x Peso Corporal)</span>
+                  <span>Top Fuerza Relativa Media (x BW)</span>
                 </h4>
                 {stats.topLifters.length === 0 ? (
                   <p className="text-xs italic" style={{ color: paperColors.muted }}>Sin marcas suficientes</p>
@@ -368,11 +317,11 @@ export const GroupReportModal = ({ group, isOpen, onClose }) => {
                     {stats.topLifters.map((item, idx) => (
                       <div key={idx} className="flex items-center justify-between text-xs py-1">
                         <span className="font-bold flex items-center gap-2" style={{ color: paperColors.text }}>
-                          <span className="text-sm">{['🥇', '🥈', '🥉'][idx]}</span>
+                          <span>{['🥇', '🥈', '🥉'][idx]}</span>
                           <span>{item.name}</span>
                         </span>
-                        <span className="font-mono font-bold" style={{ color: paperColors.accent }}>
-                          {item.ratio}x BW <span className="text-[10px] font-normal" style={{ color: paperColors.muted }}>({item.weight}kg)</span>
+                        <span className="font-mono font-bold" style={{ color: paperColors.sky }}>
+                          {item.ratio}x BW <span className="text-[10px] font-normal" style={{ color: paperColors.muted }}>({item.score} pts)</span>
                         </span>
                       </div>
                     ))}
@@ -380,11 +329,10 @@ export const GroupReportModal = ({ group, isOpen, onClose }) => {
                 )}
               </div>
 
-              {/* Top Saltadores */}
               <div className="p-4 rounded-xl border" style={{ backgroundColor: paperColors.cardBg, borderColor: paperColors.border }}>
                 <h4 className="text-xs font-black uppercase tracking-wider mb-2.5 flex items-center gap-1.5" style={{ color: paperColors.amber }}>
                   <Zap className="w-4 h-4" />
-                  <span>Top Potencia & Salto CMJ</span>
+                  <span>Top Salto CMJ Promedio</span>
                 </h4>
                 {stats.topJumpers.length === 0 ? (
                   <p className="text-xs italic" style={{ color: paperColors.muted }}>Sin saltos registrados</p>
@@ -393,7 +341,7 @@ export const GroupReportModal = ({ group, isOpen, onClose }) => {
                     {stats.topJumpers.map((item, idx) => (
                       <div key={idx} className="flex items-center justify-between text-xs py-1">
                         <span className="font-bold flex items-center gap-2" style={{ color: paperColors.text }}>
-                          <span className="text-sm">{['🥇', '🥈', '🥉'][idx]}</span>
+                          <span>{['🥇', '🥈', '🥉'][idx]}</span>
                           <span>{item.name}</span>
                         </span>
                         <span className="font-mono font-bold" style={{ color: paperColors.amber }}>
@@ -406,24 +354,26 @@ export const GroupReportModal = ({ group, isOpen, onClose }) => {
               </div>
             </div>
 
-            {/* Tabla Detallada de Miembros */}
+            {/* Tabla Detallada de Miembros (7 Pilares + Edad) */}
             <div className="space-y-2">
               <h4 className="text-xs font-black uppercase tracking-wider flex items-center gap-1.5" style={{ color: paperColors.text }}>
                 <Users className="w-4 h-4" style={{ color: paperColors.muted }} />
-                <span>Nómina y Desempeño Individual de la Cuadrilla</span>
+                <span>Nómina Individual (Sentadillas, DLP, CMJ, F. Relativa, VBT y Edad)</span>
               </h4>
 
               <div className="overflow-x-auto">
-                <table className="w-full text-xs text-left border-collapse">
+                <table className="w-full text-[11px] text-left border-collapse">
                   <thead>
                     <tr style={{ backgroundColor: paperColors.altBg, color: paperColors.muted }}>
-                      <th className="py-2.5 px-3 rounded-l-lg">Atleta</th>
-                      <th className="py-2.5 px-2 text-center">Peso</th>
-                      <th className="py-2.5 px-2 text-center">Sentadilla</th>
-                      <th className="py-2.5 px-2 text-center">Banca</th>
-                      <th className="py-2.5 px-2 text-center">P. Muerto</th>
-                      <th className="py-2.5 px-2 text-center">Salto CMJ</th>
-                      <th className="py-2.5 px-3 text-right rounded-r-lg">Ratio Rel.</th>
+                      <th className="py-2 px-2.5 rounded-l-lg">Atleta</th>
+                      <th className="py-2 px-1.5 text-center">Edad</th>
+                      <th className="py-2 px-1.5 text-center">S. Post</th>
+                      <th className="py-2 px-1.5 text-center">S. Ant</th>
+                      <th className="py-2 px-1.5 text-center">Clean</th>
+                      <th className="py-2 px-1.5 text-center">Snatch</th>
+                      <th className="py-2 px-1.5 text-center">CMJ</th>
+                      <th className="py-2 px-1.5 text-center">F. Rel</th>
+                      <th className="py-2 px-2.5 text-right rounded-r-lg">VBT P/M</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -436,20 +386,32 @@ export const GroupReportModal = ({ group, isOpen, onClose }) => {
                           backgroundColor: idx % 2 === 1 ? paperColors.cardBg : 'transparent'
                         }}
                       >
-                        <td className="py-2.5 px-3 font-bold" style={{ color: paperColors.text }}>
-                          {ath.name} {ath.nickname && <span className="text-[10px]" style={{ color: paperColors.muted }}>"{ath.nickname}"</span>}
+                        <td className="py-2 px-2.5 font-bold" style={{ color: paperColors.text }}>
+                          {ath.name}
                         </td>
-                        <td className="py-2.5 px-2 text-center font-mono" style={{ color: paperColors.muted }}>{ath.weight ? `${ath.weight} kg` : '-'}</td>
-                        <td className="py-2.5 px-2 text-center font-mono font-bold" style={{ color: paperColors.accent }}>
-                          {ath.squat > 0 ? `${ath.squat} kg` : '-'}
+                        <td className="py-2 px-1.5 text-center font-mono" style={{ color: paperColors.muted }}>
+                          {ath.age !== null ? `${ath.age}a` : '-'}
                         </td>
-                        <td className="py-2.5 px-2 text-center font-mono" style={{ color: paperColors.text }}>{ath.bench > 0 ? `${ath.bench} kg` : '-'}</td>
-                        <td className="py-2.5 px-2 text-center font-mono" style={{ color: paperColors.text }}>{ath.deadlift > 0 ? `${ath.deadlift} kg` : '-'}</td>
-                        <td className="py-2.5 px-2 text-center font-mono font-bold" style={{ color: paperColors.amber }}>
-                          {ath.jump > 0 ? `${ath.jump} cm` : '-'}
+                        <td className="py-2 px-1.5 text-center font-mono font-bold" style={{ color: paperColors.accent }}>
+                          {ath.backSquat > 0 ? ath.backSquat : '-'}
                         </td>
-                        <td className="py-2.5 px-3 text-right font-mono font-black" style={{ color: paperColors.emerald }}>
-                          {ath.relSquat > 0 ? `${ath.relSquat}x` : '-'}
+                        <td className="py-2 px-1.5 text-center font-mono" style={{ color: paperColors.text }}>
+                          {ath.frontSquat > 0 ? ath.frontSquat : '-'}
+                        </td>
+                        <td className="py-2 px-1.5 text-center font-mono font-bold" style={{ color: paperColors.emerald }}>
+                          {ath.clean > 0 ? ath.clean : '-'}
+                        </td>
+                        <td className="py-2 px-1.5 text-center font-mono font-bold" style={{ color: paperColors.accent }}>
+                          {ath.snatch > 0 ? ath.snatch : '-'}
+                        </td>
+                        <td className="py-2 px-1.5 text-center font-mono font-bold" style={{ color: paperColors.amber }}>
+                          {ath.avgCMJ > 0 ? ath.avgCMJ : '-'}
+                        </td>
+                        <td className="py-2 px-1.5 text-center font-mono font-black" style={{ color: paperColors.sky }}>
+                          {ath.avgRelStrength > 0 ? `${ath.avgRelStrength.toFixed(2)}x` : '-'}
+                        </td>
+                        <td className="py-2 px-2.5 text-right font-mono" style={{ color: paperColors.text }}>
+                          {ath.peakVelocity > 0 ? `${ath.peakVelocity}/${ath.avgVelocity}` : '-'}
                         </td>
                       </tr>
                     ))}
@@ -459,8 +421,8 @@ export const GroupReportModal = ({ group, isOpen, onClose }) => {
             </div>
 
             {/* Firma */}
-            <div className="mt-8 pt-4 border-t flex items-center justify-between text-[11px]" style={{ borderColor: paperColors.border, color: paperColors.muted }}>
-              <p>Generado automáticamente por Máxima Potencia Pro</p>
+            <div className="mt-7 pt-4 border-t flex items-center justify-between text-[11px]" style={{ borderColor: paperColors.border, color: paperColors.muted }}>
+              <p>Generado por Máxima Potencia Pro • Evaluación Integral 7D</p>
               <p>Coach a cargo: <strong style={{ color: paperColors.text }}>{assignedCoach?.name}</strong></p>
             </div>
 

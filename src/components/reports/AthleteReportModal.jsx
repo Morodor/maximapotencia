@@ -5,6 +5,7 @@ import { RadarChart } from './RadarChart';
 import { generateAthletePdfReport, shareReportNative } from '../../utils/pdfGenerator';
 import { generateAthleteWhatsAppReport, openWhatsApp } from '../../utils/whatsappFormatter';
 import { UserAvatar } from '../common/UserAvatar';
+import { computeAthletePerformance } from '../../utils/athleteMetrics';
 import { 
   X, 
   Download, 
@@ -16,167 +17,42 @@ import {
   Award, 
   Zap, 
   TrendingUp, 
-  ShieldCheck, 
-  Scale, 
-  Ruler, 
-  Calendar, 
   Edit3,
-  CheckCircle2,
-  Phone
+  Phone,
+  RotateCcw
 } from 'lucide-react';
 
 export const AthleteReportModal = ({ athlete, isOpen, onClose }) => {
   const { rmRecords, powerRecords, getAthleteGroups, currentCoach, showNotification, activeGymId, registeredGyms, profile } = useApp();
   const reportRef = useRef(null);
 
-  const [pdfTheme, setPdfTheme] = useState('light'); // 'light' | 'dark'
+  const [pdfTheme, setPdfTheme] = useState('light');
   const [isExporting, setIsExporting] = useState(false);
-  const [coachNotes, setCoachNotes] = useState('Atleta con excelente compromiso y transferencia neuromuscular. Se recomienda priorizar la fase de desaceleración y volumen de trabajo en el rango de potencia máxima (75-80% 1RM).');
+  const [coachNotes, setCoachNotes] = useState('');
   const [athletePhone, setAthletePhone] = useState(athlete?.phone || '');
+
+  const perf = useMemo(
+    () => (athlete ? computeAthletePerformance(athlete, rmRecords, powerRecords) : null),
+    [athlete, rmRecords, powerRecords]
+  );
 
   useEffect(() => {
     setAthletePhone(athlete?.phone || '');
   }, [athlete?.id, athlete?.phone]);
 
-  const athleteId = athlete?.id || null;
-  const athleteGroups = athlete ? getAthleteGroups(athlete) : [];
-  const weight = athlete?.weight || 0;
-  const height = athlete?.height || 0;
+  // Inicializar diagnóstico y sugerencia automática considerando la edad y perfil del atleta
+  useEffect(() => {
+    if (perf?.autoCoachSuggestion) {
+      setCoachNotes(perf.autoCoachSuggestion);
+    }
+  }, [athlete?.id, perf?.autoCoachSuggestion]);
 
-  // Filtrar registros del atleta
-  const athleteRMs = useMemo(() => {
-    if (!athleteId) return [];
-    return rmRecords.filter(r => r.userId === athleteId);
-  }, [rmRecords, athleteId]);
+  if (!isOpen || !athlete || !perf) return null;
 
-  const athletePowers = useMemo(() => {
-    if (!athleteId) return [];
-    return powerRecords.filter(r => r.userId === athleteId);
-  }, [powerRecords, athleteId]);
-
-  // Mejores levantamientos
-  const bestSquat = useMemo(() => {
-    const list = athleteRMs
-      .filter(r => (r.exercise || '').toLowerCase().includes('sentadilla') && !(r.exercise || '').toLowerCase().includes('arranque'))
-      .sort((a, b) => b.weight - a.weight);
-    return list[0]?.weight || 0;
-  }, [athleteRMs]);
-
-  const bestBench = useMemo(() => {
-    const list = athleteRMs
-      .filter(r => (r.exercise || '').toLowerCase().includes('banca') || (r.exercise || '').toLowerCase().includes('bench'))
-      .sort((a, b) => b.weight - a.weight);
-    return list[0]?.weight || 0;
-  }, [athleteRMs]);
-
-  const bestDeadlift = useMemo(() => {
-    const list = athleteRMs
-      .filter(r => (r.exercise || '').toLowerCase().includes('muerto') || (r.exercise || '').toLowerCase().includes('deadlift'))
-      .sort((a, b) => b.weight - a.weight);
-    return list[0]?.weight || 0;
-  }, [athleteRMs]);
-
-  const bestSnatch = useMemo(() => {
-    const list = athleteRMs
-      .filter(r => (r.exercise || '').toLowerCase().includes('arranque') || (r.exercise || '').toLowerCase().includes('snatch'))
-      .sort((a, b) => b.weight - a.weight);
-    return list[0]?.weight || 0;
-  }, [athleteRMs]);
-
-  // Mejor salto CMJ
-  const bestCMJ = useMemo(() => {
-    const list = athletePowers
-      .filter(r => (r.exercise || '').toLowerCase().includes('cmj') || (r.exercise || '').toLowerCase().includes('salto'))
-      .sort((a, b) => (b.distance || 0) - (a.distance || 0));
-    return list[0]?.distance || 0;
-  }, [athletePowers]);
-
-  // Velocidad VBT máxima
-  const maxVelocity = useMemo(() => {
-    const list = athletePowers
-      .filter(r => r.velocity && r.velocity > 0)
-      .sort((a, b) => b.velocity - a.velocity);
-    return list[0]?.velocity || 0;
-  }, [athletePowers]);
-
-  // Ratios relativos
-  const relSquat = weight > 0 && bestSquat > 0 ? (bestSquat / weight).toFixed(2) : '-';
-  const relBench = weight > 0 && bestBench > 0 ? (bestBench / weight).toFixed(2) : '-';
-  const relDeadlift = weight > 0 && bestDeadlift > 0 ? (bestDeadlift / weight).toFixed(2) : '-';
-
-  // Puntajes calculados para el Radar (0 a 100)
-  const radarData = useMemo(() => {
-    // Escalas de rendimiento atlético estándar
-    // Sentadilla: 2.0x peso = 100 pts
-    const squatMultiplier = weight > 0 ? bestSquat / weight : bestSquat / 80;
-    const squatScore = Math.min(100, Math.round((squatMultiplier / 2.0) * 100)) || 20;
-
-    // Banca: 1.5x peso = 100 pts
-    const benchMultiplier = weight > 0 ? bestBench / weight : bestBench / 80;
-    const benchScore = Math.min(100, Math.round((benchMultiplier / 1.5) * 100)) || 20;
-
-    // Peso Muerto: 2.4x peso = 100 pts
-    const deadMultiplier = weight > 0 ? bestDeadlift / weight : bestDeadlift / 80;
-    const deadliftScore = Math.min(100, Math.round((deadMultiplier / 2.4) * 100)) || 20;
-
-    // Salto CMJ: 50 cm = 100 pts
-    const jumpScore = Math.min(100, Math.round((bestCMJ / 50) * 100)) || 20;
-
-    // VBT: 1.2 m/s = 100 pts
-    const vbtScore = Math.min(100, Math.round((maxVelocity / 1.2) * 100)) || 20;
-
-    return {
-      squatRaw: bestSquat > 0 ? `${bestSquat} kg` : 'N/R',
-      squatScore,
-      benchRaw: bestBench > 0 ? `${bestBench} kg` : 'N/R',
-      benchScore,
-      deadliftRaw: bestDeadlift > 0 ? `${bestDeadlift} kg` : 'N/R',
-      deadliftScore,
-      jumpRaw: bestCMJ > 0 ? `${bestCMJ} cm` : 'N/R',
-      jumpScore,
-      vbtRaw: maxVelocity > 0 ? `${maxVelocity} m/s` : 'N/R',
-      vbtScore
-    };
-  }, [bestSquat, bestBench, bestDeadlift, bestCMJ, maxVelocity, weight]);
-
-  // Cálculo de promedios de progreso (Primer registro vs Actual)
-  const progressions = useMemo(() => {
-    const exercisesMap = {};
-    athleteRMs.forEach(r => {
-      const ex = r.exercise;
-      if (!exercisesMap[ex]) {
-        exercisesMap[ex] = [];
-      }
-      exercisesMap[ex].push(r);
-    });
-
-    const res = [];
-    Object.keys(exercisesMap).forEach(ex => {
-      const sorted = exercisesMap[ex].sort((a, b) => new Date(a.date) - new Date(b.date));
-      if (sorted.length >= 1) {
-        const first = sorted[0];
-        const best = [...sorted].sort((a, b) => b.weight - a.weight)[0];
-        const pct = first.weight > 0 ? (((best.weight - first.weight) / first.weight) * 100).toFixed(1) : 0;
-        res.push({
-          exercise: ex,
-          initial: first.weight,
-          initialDate: first.date,
-          current: best.weight,
-          currentDate: best.date,
-          increasePct: parseFloat(pct)
-        });
-      }
-    });
-    return res.slice(0, 4);
-  }, [athleteRMs]);
-
-  // Renderizado condicional DESPUÉS de todos los hooks (evita React error #310)
-  if (!isOpen || !athlete) return null;
-
+  const athleteGroups = getAthleteGroups(athlete);
   const activeGymObj = registeredGyms?.find(g => g.id === activeGymId);
   const gymName = activeGymObj?.name || profile?.gymName || 'Máxima Potencia Club';
 
-  // Manejador de descarga directa de PDF A4 Vectorial
   const handleDownloadPdf = async () => {
     setIsExporting(true);
     try {
@@ -185,17 +61,7 @@ export const AthleteReportModal = ({ athlete, isOpen, onClose }) => {
         athleteGroups,
         currentCoach,
         gymName,
-        bestSquat,
-        bestBench,
-        bestDeadlift,
-        bestSnatch,
-        bestCMJ,
-        maxVelocity,
-        relSquat,
-        relBench,
-        relDeadlift,
-        radarData,
-        progressions,
+        perf,
         coachNotes,
         theme: pdfTheme
       });
@@ -208,48 +74,35 @@ export const AthleteReportModal = ({ athlete, isOpen, onClose }) => {
     }
   };
 
-  // Manejador de WhatsApp
   const handleSendWhatsApp = () => {
     const text = generateAthleteWhatsAppReport({
       athlete,
       coachName: currentCoach?.name || 'Head Coach',
       coachTitle: currentCoach?.title || 'Máxima Potencia',
-      bestSquat,
-      bestBench,
-      bestDeadlift,
-      bestSnatch,
-      bestCMJ,
-      maxVelocity,
+      perf,
       coachNotes,
       groups: athleteGroups
     });
     openWhatsApp({ phone: athletePhone, text });
   };
 
-  // Manejador de compartir nativo
   const handleNativeShare = async () => {
     const text = generateAthleteWhatsAppReport({
       athlete,
       coachName: currentCoach?.name || 'Head Coach',
       coachTitle: currentCoach?.title || 'Máxima Potencia',
-      bestSquat,
-      bestBench,
-      bestDeadlift,
-      bestSnatch,
-      bestCMJ,
-      maxVelocity,
+      perf,
       coachNotes,
       groups: athleteGroups
     });
     await shareReportNative({
       title: `Ficha Técnica: ${athlete.name}`,
-      text: text
+      text
     });
   };
 
   const isDark = pdfTheme === 'dark';
 
-  // Paleta aislada para que el tema global de la app nunca invierta los colores del documento oficial
   const paperColors = isDark
     ? {
         bg: '#0b0f19',
@@ -262,6 +115,7 @@ export const AthleteReportModal = ({ athlete, isOpen, onClose }) => {
         accent: '#f87171',
         amber: '#fbbf24',
         emerald: '#34d399',
+        sky: '#38bdf8',
         pillBg: 'rgba(239, 68, 68, 0.14)',
         pillBorder: 'rgba(239, 68, 68, 0.35)'
       }
@@ -276,25 +130,72 @@ export const AthleteReportModal = ({ athlete, isOpen, onClose }) => {
         accent: '#dc2626',
         amber: '#d97706',
         emerald: '#059669',
+        sky: '#0284c7',
         pillBg: '#fef2f2',
         pillBorder: '#fecaca'
       };
+
+  const sevenMetrics = [
+    {
+      title: 'Sentadilla Posterior (1RM)',
+      val: perf.bestBackSquat > 0 ? `${perf.bestBackSquat} kg` : 'Sin registro',
+      badge: perf.relBackSquat !== '-' ? `${perf.relBackSquat}x BW` : 'Fuerza Base',
+      valColor: perf.bestBackSquat > 0 ? paperColors.accent : paperColors.muted
+    },
+    {
+      title: 'Sentadilla Anterior (1RM)',
+      val: perf.bestFrontSquat > 0 ? `${perf.bestFrontSquat} kg` : 'Sin registro',
+      badge: perf.relFrontSquat !== '-' ? `${perf.relFrontSquat}x BW` : 'Rack Frontal',
+      valColor: perf.bestFrontSquat > 0 ? paperColors.text : paperColors.muted
+    },
+    {
+      title: 'Clean (Cargada + DLP)',
+      val: perf.bestClean > 0 ? `${perf.bestClean} kg` : 'Sin registro',
+      badge: perf.relClean !== '-' ? `${perf.relClean}x BW` : `${perf.cleanCount} reg.`,
+      sub: perf.cleanSource || '',
+      valColor: perf.bestClean > 0 ? paperColors.emerald : paperColors.muted
+    },
+    {
+      title: 'Snatch (Arranque + DLP)',
+      val: perf.bestSnatch > 0 ? `${perf.bestSnatch} kg` : 'Sin registro',
+      badge: perf.relSnatch !== '-' ? `${perf.relSnatch}x BW` : `${perf.snatchCount} reg.`,
+      sub: perf.snatchSource || '',
+      valColor: perf.bestSnatch > 0 ? paperColors.accent : paperColors.muted
+    },
+    {
+      title: 'Salto CMJ Promedio',
+      val: perf.avgCMJ > 0 ? `${perf.avgCMJ} cm` : 'Sin registro',
+      badge: perf.bestCMJ > 0 ? `Pico: ${perf.bestCMJ} cm` : 'Potencia',
+      valColor: perf.avgCMJ > 0 ? paperColors.amber : paperColors.muted
+    },
+    {
+      title: 'Fuerza Relativa Media',
+      val: perf.avgRelStrength > 0 ? `${perf.avgRelStrengthStr}x BW` : 'Sin registro',
+      badge: 'Promedio Global',
+      valColor: perf.avgRelStrength > 0 ? paperColors.sky : paperColors.muted
+    },
+    {
+      title: 'Velocidad VBT (Pico / Media)',
+      val: perf.peakVelocity > 0 ? `${perf.peakVelocity} / ${perf.avgVelocity} m/s` : 'Sin registro',
+      badge: `${perf.vbtCount} series VBT`,
+      valColor: perf.peakVelocity > 0 ? paperColors.text : paperColors.muted
+    }
+  ];
 
   return (
     <div className="printable-modal-root fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
       <div className="printable-modal-card bg-slate-900 border border-slate-800 rounded-3xl w-full max-w-4xl shadow-2xl relative my-auto max-h-[96vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150">
         
-        {/* Barra Superior de Herramientas & Controles */}
+        {/* Barra Superior */}
         <div className="no-print flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6 py-3.5 bg-slate-950/80 border-b border-slate-800 shrink-0">
           <div className="flex items-center gap-2">
             <Award className="w-5 h-5 text-red-500" />
             <h3 className="text-base sm:text-lg font-black text-white">
-              Ficha Técnica & Reporte Oficial
+              Ficha Técnica & Reporte Oficial 7D
             </h3>
           </div>
 
           <div className="flex items-center gap-2">
-            {/* Toggle de Tema de Exportación */}
             <div className="flex items-center bg-slate-900 border border-slate-800 rounded-xl p-1 text-xs">
               <button
                 type="button"
@@ -302,7 +203,6 @@ export const AthleteReportModal = ({ athlete, isOpen, onClose }) => {
                 className={`flex items-center gap-1 px-2.5 py-1 rounded-lg font-bold transition-all ${
                   isDark ? 'bg-red-600 text-white shadow-xs' : 'text-slate-400 hover:text-white'
                 }`}
-                title="Diseño Élite Oscuro"
               >
                 <Moon className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">Oscuro Élite</span>
@@ -314,7 +214,6 @@ export const AthleteReportModal = ({ athlete, isOpen, onClose }) => {
                   !isDark ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-400 hover:text-white'
                 }`}
                 style={!isDark ? { backgroundColor: '#ffffff', color: '#0f172a' } : undefined}
-                title="Diseño Impresión Limpia (Blanco)"
               >
                 <Sun className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">Impresión Blanco</span>
@@ -331,7 +230,7 @@ export const AthleteReportModal = ({ athlete, isOpen, onClose }) => {
           </div>
         </div>
 
-        {/* Acciones Rápidas (Descargar PDF, WhatsApp, Imprimir) */}
+        {/* Acciones Rápidas */}
         <div className="no-print bg-slate-900/90 border-b border-slate-800/80 px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-2 w-full sm:w-auto">
             <div className="relative flex-1 sm:w-56">
@@ -387,13 +286,13 @@ export const AthleteReportModal = ({ athlete, isOpen, onClose }) => {
           </div>
         </div>
 
-        {/* Contenedor Imprimible de la Ficha Técnica (A4 Standard View) */}
+        {/* Contenedor Imprimible A4 */}
         <div className="printable-scroll-wrap p-3 sm:p-6 overflow-y-auto custom-scrollbar flex-1 bg-slate-950/40">
           <div
             ref={reportRef}
-            className="printable-report-sheet w-full max-w-[800px] mx-auto p-6 sm:p-8 rounded-2xl border shadow-2xl transition-colors"
+            className="printable-report-sheet w-full max-w-[820px] mx-auto p-6 sm:p-8 rounded-2xl border shadow-2xl transition-colors"
             style={{
-              minHeight: '1020px',
+              minHeight: '1040px',
               backgroundColor: paperColors.bg,
               color: paperColors.text,
               borderColor: paperColors.border
@@ -401,7 +300,7 @@ export const AthleteReportModal = ({ athlete, isOpen, onClose }) => {
           >
             {/* Header del Documento */}
             <div
-              className="pb-6 border-b flex flex-col sm:flex-row items-center justify-between gap-4"
+              className="pb-5 border-b flex flex-col sm:flex-row items-center justify-between gap-4"
               style={{ borderColor: paperColors.border }}
             >
               <div className="flex items-center gap-4 text-center sm:text-left">
@@ -420,7 +319,7 @@ export const AthleteReportModal = ({ athlete, isOpen, onClose }) => {
                     MÁXIMA POTENCIA
                   </h1>
                   <p className="text-xs font-bold tracking-wider uppercase" style={{ color: paperColors.accent }}>
-                    {gymName} • Análisis de Rendimiento
+                    {gymName} • Informe Científico 7D & VBT
                   </p>
                 </div>
               </div>
@@ -445,22 +344,38 @@ export const AthleteReportModal = ({ athlete, isOpen, onClose }) => {
               </div>
             </div>
 
-            {/* Perfil del Atleta & Datos Biométricos */}
+            {/* Perfil del Atleta & Biometría (incluye Edad y Bono Etario) */}
             <div
-              className="py-6 border-b flex flex-col sm:flex-row items-center justify-between gap-6"
+              className="py-5 border-b flex flex-col sm:flex-row items-center justify-between gap-5"
               style={{ borderColor: paperColors.border }}
             >
               <div className="flex flex-col sm:flex-row items-center gap-4 text-center sm:text-left">
-                <UserAvatar
-                  profile={athlete}
-                  size="xl"
-                  className="rounded-2xl"
-                />
+                <UserAvatar profile={athlete} size="xl" className="rounded-2xl" />
                 <div>
-                  <h2 className="text-2xl font-black" style={{ color: paperColors.text }}>{athlete.name}</h2>
+                  <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
+                    <h2 className="text-2xl font-black" style={{ color: paperColors.text }}>{athlete.name}</h2>
+                    {perf.overallScore > 0 && (
+                      <span
+                        className="text-xs font-mono font-black px-2.5 py-0.5 rounded-full border"
+                        style={{
+                          backgroundColor: paperColors.pillBg,
+                          borderColor: paperColors.pillBorder,
+                          color: paperColors.accent
+                        }}
+                      >
+                        Score {perf.overallScore}/100
+                      </span>
+                    )}
+                  </div>
                   {athlete.nickname && (
                     <p className="text-sm font-semibold italic" style={{ color: paperColors.accent }}>
                       "{athlete.nickname}"
+                    </p>
+                  )}
+                  {perf.ageInfo.age !== null && (
+                    <p className="text-xs font-bold mt-1" style={{ color: paperColors.amber }}>
+                      Categoría {perf.ageInfo.category}
+                      {perf.ageInfo.bonusPct > 0 ? ` • Bonificación por edad +${perf.ageInfo.bonusPct}%` : ''}
                     </p>
                   )}
                   {athleteGroups.length > 0 && (
@@ -483,64 +398,68 @@ export const AthleteReportModal = ({ athlete, isOpen, onClose }) => {
                 </div>
               </div>
 
-              {/* Tarjetas Biométricas Rápidas */}
-              <div className="grid grid-cols-3 gap-3 w-full sm:w-auto">
-                <div className="p-3 rounded-xl border text-center" style={{ backgroundColor: paperColors.cardBg, borderColor: paperColors.border }}>
+              {/* 4 Tarjetas Biométricas: Edad, Peso, Talla, Fuerza Relativa */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 w-full sm:w-auto">
+                <div className="p-2.5 rounded-xl border text-center" style={{ backgroundColor: paperColors.cardBg, borderColor: paperColors.border }}>
+                  <p className="text-[10px] font-bold uppercase" style={{ color: paperColors.muted }}>Edad</p>
+                  <p className="text-base font-black mt-0.5" style={{ color: paperColors.text }}>
+                    {perf.ageInfo.age !== null ? `${perf.ageInfo.age} años` : '-'}
+                  </p>
+                </div>
+                <div className="p-2.5 rounded-xl border text-center" style={{ backgroundColor: paperColors.cardBg, borderColor: paperColors.border }}>
                   <p className="text-[10px] font-bold uppercase" style={{ color: paperColors.muted }}>Peso</p>
-                  <p className="text-base font-black mt-0.5" style={{ color: paperColors.text }}>{weight ? `${weight} kg` : '-'}</p>
+                  <p className="text-base font-black mt-0.5" style={{ color: paperColors.text }}>{perf.weight ? `${perf.weight} kg` : '-'}</p>
                 </div>
-                <div className="p-3 rounded-xl border text-center" style={{ backgroundColor: paperColors.cardBg, borderColor: paperColors.border }}>
+                <div className="p-2.5 rounded-xl border text-center" style={{ backgroundColor: paperColors.cardBg, borderColor: paperColors.border }}>
                   <p className="text-[10px] font-bold uppercase" style={{ color: paperColors.muted }}>Talla</p>
-                  <p className="text-base font-black mt-0.5" style={{ color: paperColors.text }}>{height ? `${height} cm` : '-'}</p>
+                  <p className="text-base font-black mt-0.5" style={{ color: paperColors.text }}>{perf.height ? `${perf.height} cm` : '-'}</p>
                 </div>
-                <div className="p-3 rounded-xl border text-center" style={{ backgroundColor: paperColors.cardBg, borderColor: paperColors.border }}>
-                  <p className="text-[10px] font-bold uppercase" style={{ color: paperColors.muted }}>Fuerza Rel.</p>
-                  <p className="text-base font-black mt-0.5" style={{ color: paperColors.accent }}>{relSquat !== '-' ? `${relSquat}x` : '-'}</p>
+                <div className="p-2.5 rounded-xl border text-center" style={{ backgroundColor: paperColors.cardBg, borderColor: paperColors.border }}>
+                  <p className="text-[10px] font-bold uppercase" style={{ color: paperColors.muted }}>F. Rel. Media</p>
+                  <p className="text-base font-black mt-0.5" style={{ color: paperColors.sky }}>{perf.avgRelStrength > 0 ? `${perf.avgRelStrengthStr}x` : '-'}</p>
                 </div>
               </div>
             </div>
 
-            {/* Radar de Fuerza & KPIs Principales */}
+            {/* Radar 7D & Los 7 Pilares Clave */}
             <div
-              className="py-6 border-b grid grid-cols-1 md:grid-cols-2 gap-6 items-center"
+              className="py-6 border-b grid grid-cols-1 md:grid-cols-12 gap-6 items-center"
               style={{ borderColor: paperColors.border }}
             >
-              <div>
-                <h3 className="text-xs font-black uppercase tracking-wider mb-2 flex items-center gap-1.5" style={{ color: paperColors.text }}>
+              <div className="md:col-span-6">
+                <h3 className="text-xs font-black uppercase tracking-wider mb-1.5 flex items-center gap-1.5" style={{ color: paperColors.text }}>
                   <Award className="w-4 h-4 shrink-0" style={{ color: paperColors.accent }} />
-                  <span>Perfil Neuromuscular & Fuerza (Radar 5D)</span>
+                  <span>Radar 7D de Rendimiento Integral</span>
                 </h3>
                 <p className="text-xs mb-3" style={{ color: paperColors.muted }}>
-                  Muestra la simetría atlética entre empuje, tracción, potencia elástica de salto y velocidad VBT.
+                  Sentadillas (Post/Ant), Olímpicos con todos sus DLP, CMJ Promedio, Fuerza Relativa y VBT Pico/Media (puntajes ajustados por edad).
                 </p>
-                <RadarChart data={radarData} theme={pdfTheme} size={270} />
+                <RadarChart data={perf.radarData} theme={pdfTheme} size={280} />
               </div>
 
-              {/* Cuadrícula de Mejores Marcas */}
-              <div className="space-y-2.5">
+              <div className="md:col-span-6 space-y-2">
                 <h3 className="text-xs font-black uppercase tracking-wider mb-2 flex items-center gap-1.5" style={{ color: paperColors.text }}>
                   <Zap className="w-4 h-4 shrink-0" style={{ color: paperColors.amber }} />
-                  <span>Métricas Clave de Rendimiento</span>
+                  <span>Los 7 Indicadores Oficiales</span>
                 </h3>
 
-                {[
-                  { title: 'Sentadilla (1RM)', val: bestSquat > 0 ? `${bestSquat} kg` : 'Sin registro', badge: `${relSquat}x BW`, valColor: bestSquat > 0 ? paperColors.accent : paperColors.muted },
-                  { title: 'Press Banca (1RM)', val: bestBench > 0 ? `${bestBench} kg` : 'Sin registro', badge: `${relBench}x BW`, valColor: bestBench > 0 ? paperColors.text : paperColors.muted },
-                  { title: 'Peso Muerto (1RM)', val: bestDeadlift > 0 ? `${bestDeadlift} kg` : 'Sin registro', badge: `${relDeadlift}x BW`, valColor: bestDeadlift > 0 ? paperColors.text : paperColors.muted },
-                  { title: 'Arranque / Snatch (1RM)', val: bestSnatch > 0 ? `${bestSnatch} kg` : 'Sin registro', badge: weight > 0 && bestSnatch > 0 ? `${(bestSnatch / weight).toFixed(2)}x BW` : 'Halterofilia', valColor: bestSnatch > 0 ? paperColors.emerald : paperColors.muted },
-                  { title: 'Salto Vertical CMJ', val: bestCMJ > 0 ? `${bestCMJ} cm` : 'Sin registro', badge: maxVelocity > 0 ? `${maxVelocity} m/s VBT` : 'Potencia', valColor: bestCMJ > 0 ? paperColors.amber : paperColors.muted }
-                ].map((metric) => (
+                {sevenMetrics.map((metric) => (
                   <div
                     key={metric.title}
-                    className="p-3 rounded-xl border flex items-center justify-between"
+                    className="px-3 py-2.5 rounded-xl border flex items-center justify-between gap-2"
                     style={{ backgroundColor: paperColors.cardBg, borderColor: paperColors.border }}
                   >
-                    <div>
-                      <p className="text-[11px] font-bold uppercase" style={{ color: paperColors.muted }}>{metric.title}</p>
-                      <p className="text-lg font-black" style={{ color: metric.valColor }}>{metric.val}</p>
+                    <div className="min-w-0">
+                      <p className="text-[10px] font-bold uppercase" style={{ color: paperColors.muted }}>{metric.title}</p>
+                      <p className="text-base font-black leading-tight" style={{ color: metric.valColor }}>{metric.val}</p>
+                      {metric.sub && (
+                        <p className="text-[10px] truncate" style={{ color: paperColors.subtle }}>
+                          Mejor variante: {metric.sub}
+                        </p>
+                      )}
                     </div>
                     <span
-                      className="text-[11px] font-mono font-bold px-2.5 py-0.5 rounded-full"
+                      className="text-[10px] font-mono font-bold px-2.5 py-0.5 rounded-full shrink-0"
                       style={{ backgroundColor: paperColors.altBg, color: paperColors.text }}
                     >
                       {metric.badge}
@@ -550,9 +469,9 @@ export const AthleteReportModal = ({ athlete, isOpen, onClose }) => {
               </div>
             </div>
 
-            {/* Progresión & Evolución Temporal */}
-            {progressions.length > 0 && (
-              <div className="py-6 border-b" style={{ borderColor: paperColors.border }}>
+            {/* Progresión Temporal */}
+            {perf.progressions.length > 0 && (
+              <div className="py-5 border-b" style={{ borderColor: paperColors.border }}>
                 <h3 className="text-xs font-black uppercase tracking-wider mb-3 flex items-center gap-1.5" style={{ color: paperColors.text }}>
                   <TrendingUp className="w-4 h-4 shrink-0" style={{ color: paperColors.emerald }} />
                   <span>Historial de Ganancia de Fuerza & Progresión</span>
@@ -562,14 +481,14 @@ export const AthleteReportModal = ({ athlete, isOpen, onClose }) => {
                   <table className="w-full text-xs text-left border-collapse">
                     <thead>
                       <tr style={{ backgroundColor: paperColors.altBg, color: paperColors.muted }}>
-                        <th className="py-2.5 px-3 rounded-l-lg">Ejercicio</th>
-                        <th className="py-2.5 px-3 text-center">Marca Inicial</th>
-                        <th className="py-2.5 px-3 text-center">Récord Actual</th>
-                        <th className="py-2.5 px-3 text-right rounded-r-lg">Ganancia (%)</th>
+                        <th className="py-2 px-3 rounded-l-lg">Ejercicio</th>
+                        <th className="py-2 px-3 text-center">Marca Inicial</th>
+                        <th className="py-2 px-3 text-center">Récord Actual</th>
+                        <th className="py-2 px-3 text-right rounded-r-lg">Ganancia (%)</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {progressions.map((p, idx) => (
+                      {perf.progressions.map((p, idx) => (
                         <tr
                           key={idx}
                           className="border-b"
@@ -578,10 +497,10 @@ export const AthleteReportModal = ({ athlete, isOpen, onClose }) => {
                             backgroundColor: idx % 2 === 1 ? paperColors.cardBg : 'transparent'
                           }}
                         >
-                          <td className="py-2.5 px-3 font-bold" style={{ color: paperColors.text }}>{p.exercise}</td>
-                          <td className="py-2.5 px-3 text-center font-mono" style={{ color: paperColors.muted }}>{p.initial} kg</td>
-                          <td className="py-2.5 px-3 text-center font-mono font-bold" style={{ color: paperColors.text }}>{p.current} kg</td>
-                          <td className="py-2.5 px-3 text-right font-mono font-black" style={{ color: p.increasePct > 0 ? paperColors.emerald : paperColors.muted }}>
+                          <td className="py-2 px-3 font-bold" style={{ color: paperColors.text }}>{p.exercise}</td>
+                          <td className="py-2 px-3 text-center font-mono" style={{ color: paperColors.muted }}>{p.initial} kg</td>
+                          <td className="py-2 px-3 text-center font-mono font-bold" style={{ color: paperColors.text }}>{p.current} kg</td>
+                          <td className="py-2 px-3 text-right font-mono font-black" style={{ color: p.increasePct > 0 ? paperColors.emerald : paperColors.muted }}>
                             {p.increasePct > 0 ? `+${p.increasePct}%` : 'Base'}
                           </td>
                         </tr>
@@ -592,12 +511,24 @@ export const AthleteReportModal = ({ athlete, isOpen, onClose }) => {
               </div>
             )}
 
-            {/* Diagnóstico & Observaciones Técnicas del Coach */}
-            <div className="py-6">
-              <h3 className="text-xs font-black uppercase tracking-wider mb-2 flex items-center gap-1.5" style={{ color: paperColors.text }}>
-                <Edit3 className="w-4 h-4 shrink-0" style={{ color: '#3b82f6' }} />
-                <span>Observaciones Técnicas & Planificación Recomendada</span>
-              </h3>
+            {/* Diagnóstico & Sugerencias con Edad */}
+            <div className="py-5">
+              <div className="flex items-center justify-between gap-2 mb-2">
+                <h3 className="text-xs font-black uppercase tracking-wider flex items-center gap-1.5" style={{ color: paperColors.text }}>
+                  <Edit3 className="w-4 h-4 shrink-0" style={{ color: '#3b82f6' }} />
+                  <span>Diagnóstico & Sugerencia Técnica (Factor Edad y Ratios)</span>
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setCoachNotes(perf.autoCoachSuggestion)}
+                  className="no-print text-[10px] font-bold flex items-center gap-1 hover:underline"
+                  style={{ color: paperColors.muted }}
+                  title="Restaurar análisis automático"
+                >
+                  <RotateCcw className="w-3 h-3" />
+                  <span>Auto-generar</span>
+                </button>
+              </div>
               
               <div
                 className="p-4 rounded-xl border text-xs leading-relaxed italic"
@@ -610,21 +541,21 @@ export const AthleteReportModal = ({ athlete, isOpen, onClose }) => {
                 <textarea
                   value={coachNotes}
                   onChange={e => setCoachNotes(e.target.value)}
-                  rows="3"
+                  rows="4"
                   className="w-full bg-transparent focus:outline-none resize-none font-sans"
                   style={{ color: paperColors.text }}
-                  placeholder="Escribe tus observaciones y recomendaciones para el atleta antes de exportar..."
+                  placeholder="Escribe tus observaciones y recomendaciones para el atleta..."
                 />
               </div>
 
-              {/* Pie de Firma del Coach */}
-              <div className="mt-8 pt-4 border-t flex flex-col sm:flex-row items-center justify-between gap-4 text-xs" style={{ borderColor: paperColors.border }}>
+              {/* Pie de Firma */}
+              <div className="mt-7 pt-4 border-t flex flex-col sm:flex-row items-center justify-between gap-4 text-xs" style={{ borderColor: paperColors.border }}>
                 <div>
                   <p className="font-semibold" style={{ color: paperColors.muted }}>
                     Informe expedido por Máxima Potencia Performance System
                   </p>
                   <p className="text-[10px]" style={{ color: paperColors.subtle }}>
-                    Medición VBT, 1RM & Biomecánica Deportiva
+                    Evaluación 7D: Sentadillas, DLP Olímpicos, CMJ, Fuerza Relativa, VBT y Factor Etario
                   </p>
                 </div>
 

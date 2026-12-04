@@ -18,11 +18,33 @@ Chart.register(
   Legend
 );
 
-export const VolumeBarChart = ({ sessions = [], rmRecords = [] }) => {
+const extractSetsRepsMultiplier = (notes = '') => {
+  if (!notes || typeof notes !== 'string') return 12; // 3x4 estimado base por bloque
+  const match = notes.match(/(\d{1,2})\s*[xX×]\s*(\d{1,2})/);
+  if (match) {
+    const sets = parseInt(match[1], 10) || 3;
+    const reps = parseInt(match[2], 10) || 4;
+    return Math.min(sets * reps, 60);
+  }
+  return 12;
+};
+
+export const VolumeBarChart = ({ sessions = [], rmRecords = [], powerRecords = [] }) => {
   const canvasRef = useRef(null);
   const chartInstanceRef = useRef(null);
 
-  // Calcular las últimas 6 semanas
+  // Mapa rápido de mejor 1RM por atleta+ejercicio para estimar tonelaje real de bloques con %1RM
+  const bestRMByUserEx = useMemo(() => {
+    const map = {};
+    rmRecords.forEach(r => {
+      const key = `${r.userId}:::${String(r.exercise || '').trim().toLowerCase()}`;
+      const w = parseFloat(r.weight) || 0;
+      if (!map[key] || w > map[key]) map[key] = w;
+    });
+    return map;
+  }, [rmRecords]);
+
+  // Calcular las últimas 6 semanas (Lunes a Domingo)
   const weeklyData = useMemo(() => {
     const weeks = [];
     const now = new Date();
@@ -30,8 +52,9 @@ export const VolumeBarChart = ({ sessions = [], rmRecords = [] }) => {
     for (let i = 5; i >= 0; i--) {
       const d = new Date(now);
       d.setDate(d.getDate() - i * 7);
+      const dayOfWeek = d.getDay() === 0 ? 7 : d.getDay();
       const startOfWeek = new Date(d);
-      startOfWeek.setDate(d.getDate() - d.getDay() + 1); // Lunes
+      startOfWeek.setDate(d.getDate() - dayOfWeek + 1);
       startOfWeek.setHours(0, 0, 0, 0);
 
       const endOfWeek = new Date(startOfWeek);
@@ -39,51 +62,69 @@ export const VolumeBarChart = ({ sessions = [], rmRecords = [] }) => {
       endOfWeek.setHours(23, 59, 59, 999);
 
       const label = `Sem ${startOfWeek.getDate()}/${startOfWeek.getMonth() + 1}`;
-
-      // Sumar volumen de sesiones en esa semana
       let volumeKg = 0;
       let sessionCount = 0;
+      let testsCount = 0;
 
       sessions.forEach(s => {
         const sDate = s.date?.toDate ? s.date.toDate() : new Date(s.date || 0);
         if (sDate >= startOfWeek && sDate <= endOfWeek) {
           sessionCount++;
-          // Calcular tonelaje si la sesión tiene series
-          if (Array.isArray(s.exercises)) {
-            s.exercises.forEach(ex => {
-              if (Array.isArray(ex.sets)) {
-                ex.sets.forEach(set => {
-                  const w = parseFloat(set.weight || 0);
-                  const r = parseInt(set.reps || 0, 10);
-                  if (w > 0 && r > 0) volumeKg += w * r;
+          const attendees = Array.isArray(s.attendees) && s.attendees.length > 0 ? s.attendees : ['default'];
+          const blocks = Array.isArray(s.blocks) ? s.blocks : [];
+
+          if (blocks.length > 0) {
+            blocks.forEach(b => {
+              const totalReps = extractSetsRepsMultiplier(b.notes);
+              const pct = (parseFloat(b.percentage) || 75) / 100;
+              const exList = Array.isArray(b.exercises) ? b.exercises : [];
+
+              exList.forEach(rawEx => {
+                const exName = typeof rawEx === 'string' ? rawEx : (rawEx?.name || '');
+                const cleanEx = exName.trim().toLowerCase();
+                attendees.forEach(uid => {
+                  const athleteRM = bestRMByUserEx[`${uid}:::${cleanEx}`] || 80;
+                  volumeKg += athleteRM * pct * totalReps;
                 });
-              }
+              });
             });
+          } else if (Array.isArray(s.exercises)) {
+            volumeKg += s.exercises.length * attendees.length * 60 * 10;
           }
         }
       });
 
-      // Sumar tonelaje de RMs registrados esa semana como backup
       rmRecords.forEach(r => {
         const rDate = r.date?.toDate ? r.date.toDate() : new Date(r.date || 0);
         if (rDate >= startOfWeek && rDate <= endOfWeek) {
-          volumeKg += parseFloat(r.weight || 0);
+          testsCount++;
+          volumeKg += (parseFloat(r.weight) || 0) * 3;
+        }
+      });
+
+      powerRecords.forEach(p => {
+        const pDate = p.date?.toDate ? p.date.toDate() : new Date(p.date || 0);
+        if (pDate >= startOfWeek && pDate <= endOfWeek) {
+          testsCount++;
+          const load = parseFloat(p.load || p.weight) || 0;
+          if (load > 0) volumeKg += load * 3;
         }
       });
 
       weeks.push({
         label,
-        volumeTons: Math.round((volumeKg / 1000) * 10) / 10, // En toneladas
-        sessionCount
+        volumeTons: Math.round((volumeKg / 1000) * 100) / 100,
+        volumeKg: Math.round(volumeKg),
+        sessionCount,
+        testsCount
       });
     }
 
     return weeks;
-  }, [sessions, rmRecords]);
+  }, [sessions, rmRecords, powerRecords, bestRMByUserEx]);
 
   useEffect(() => {
     if (!canvasRef.current) return;
-
     const ctx = canvasRef.current.getContext('2d');
     if (!ctx) return;
 
@@ -94,26 +135,31 @@ export const VolumeBarChart = ({ sessions = [], rmRecords = [] }) => {
     const labels = weeklyData.map(w => w.label);
     const data = weeklyData.map(w => w.volumeTons);
 
+    const gradient = ctx.createLinearGradient(0, 0, 0, 240);
+    gradient.addColorStop(0, 'rgba(239, 68, 68, 0.92)');
+    gradient.addColorStop(1, 'rgba(220, 38, 38, 0.28)');
+
     chartInstanceRef.current = new Chart(ctx, {
       type: 'bar',
       data: {
         labels,
         datasets: [
           {
-            label: 'Volumen Total (Toneladas)',
+            label: 'Volumen Estimado (Toneladas)',
             data,
-            backgroundColor: 'rgba(239, 68, 68, 0.8)', // red-500
+            backgroundColor: gradient,
             borderColor: '#ef4444',
             borderWidth: 1.5,
-            borderRadius: 6,
-            hoverBackgroundColor: 'rgba(239, 68, 68, 1)'
+            borderRadius: 8,
+            maxBarThickness: 44,
+            hoverBackgroundColor: '#ef4444'
           }
         ]
       },
       options: {
         responsive: true,
         maintainAspectRatio: false,
-        animation: { duration: 600 },
+        animation: { duration: 500 },
         plugins: {
           legend: { display: false },
           tooltip: {
@@ -123,13 +169,13 @@ export const VolumeBarChart = ({ sessions = [], rmRecords = [] }) => {
             borderColor: '#334155',
             borderWidth: 1,
             padding: 10,
-            cornerRadius: 8,
+            cornerRadius: 10,
             callbacks: {
               label: (context) => {
                 const item = weeklyData[context.dataIndex];
                 return [
-                  `🏋️ Tonelaje: ${context.raw} ton (${context.raw * 1000} kg)`,
-                  `📅 Sesiones: ${item?.sessionCount || 0}`
+                  `Tonelaje est.: ${item?.volumeTons || 0} t (${(item?.volumeKg || 0).toLocaleString('es-ES')} kg)`,
+                  `Sesiones: ${item?.sessionCount || 0}  |  Tests/PRs: ${item?.testsCount || 0}`
                 ];
               }
             }
@@ -137,17 +183,17 @@ export const VolumeBarChart = ({ sessions = [], rmRecords = [] }) => {
         },
         scales: {
           x: {
-            grid: { color: '#1e293b' },
-            ticks: { color: '#64748b', font: { family: 'Inter', size: 11 } }
+            grid: { display: false },
+            ticks: { color: '#94a3b8', font: { family: 'Inter', size: 11, weight: '600' } }
           },
           y: {
-            grid: { color: '#1e293b' },
+            grid: { color: 'rgba(148, 163, 184, 0.12)' },
             ticks: {
               color: '#64748b',
               font: { family: 'Inter', size: 11 },
               callback: (val) => `${val} t`
             },
-            suggestedMax: Math.max(1, ...data) * 1.2
+            suggestedMax: Math.max(0.5, ...data) * 1.2
           }
         }
       }
@@ -162,7 +208,7 @@ export const VolumeBarChart = ({ sessions = [], rmRecords = [] }) => {
   }, [weeklyData]);
 
   return (
-    <div className="relative w-full h-64 bg-slate-950/80 rounded-xl border border-slate-800/80 p-3">
+    <div className="w-full h-60 relative">
       <canvas ref={canvasRef} />
     </div>
   );

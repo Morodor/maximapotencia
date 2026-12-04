@@ -7,12 +7,39 @@ import {
   Users, 
   ClipboardList, 
   Award, 
-  Flame, 
   ArrowRight,
   Activity,
-  Layers
+  Layers,
+  Trophy,
+  AlertCircle,
+  FileText,
+  Eye,
+  Share2,
+  BarChart3,
+  Gauge,
+  Cake,
+  Dumbbell,
+  Clock
 } from 'lucide-react';
 import { VolumeBarChart } from '../charts/VolumeBarChart';
+import { RadarChart } from '../reports/RadarChart';
+import { UserAvatar } from '../common/UserAvatar';
+import { AthleteProfileModal } from '../athletes/AthleteProfileModal';
+import { AthleteReportModal } from '../reports/AthleteReportModal';
+import { GroupReportModal } from '../reports/GroupReportModal';
+import { PRShareCardModal } from '../common/PRShareCardModal';
+import { computeTeamPerformance } from '../../utils/athleteMetrics';
+
+const LEADERBOARD_TABS = [
+  { id: 'score', label: 'Índice 7D (Edad)' },
+  { id: 'relStrength', label: 'F. Relativa' },
+  { id: 'backSquat', label: 'Sent. Post.' },
+  { id: 'frontSquat', label: 'Sent. Ant.' },
+  { id: 'clean', label: 'Clean DLP' },
+  { id: 'snatch', label: 'Snatch DLP' },
+  { id: 'cmj', label: 'CMJ Prom.' },
+  { id: 'vbt', label: 'VBT Pico' }
+];
 
 export const DashboardView = () => {
   const { 
@@ -26,8 +53,16 @@ export const DashboardView = () => {
   } = useApp();
 
   const [selectedGroupFilter, setSelectedGroupFilter] = useState('all');
+  const [analyticsTab, setAnalyticsTab] = useState('radar'); // 'radar' | 'volume' | 'zones'
+  const [leaderboardMetric, setLeaderboardMetric] = useState('score');
 
-  // Filtrado de atletas por grupo
+  // Modales directos desde el Command Center
+  const [profileAthlete, setProfileAthlete] = useState(null);
+  const [reportAthlete, setReportAthlete] = useState(null);
+  const [reportGroup, setReportGroup] = useState(null);
+  const [sharePRData, setSharePRData] = useState(null);
+
+  // Filtrado por Cuadrilla
   const filteredAthletes = useMemo(() => {
     if (selectedGroupFilter === 'all') return athletes;
     return athletes.filter(a => {
@@ -53,334 +88,776 @@ export const DashboardView = () => {
     return sessions.filter(s => s.attendees?.some(id => filteredAthleteIds.has(id)));
   }, [sessions, selectedGroupFilter, filteredAthleteIds]);
 
-  // Actividad combinada reciente ordenada por fecha
-  const recentRecords = useMemo(() => {
-    return [
-      ...filteredRMRecords.map(r => ({
-        id: r.id,
-        type: '1RM',
-        name: r.exercise,
-        value: `${r.weight} kg`,
-        userId: r.userId,
-        date: r.date?.toDate ? r.date.toDate() : new Date(r.date || Date.now())
-      })),
-      ...filteredPowerRecords.map(p => ({
-        id: p.id,
-        type: 'Potencia',
-        name: p.exercise,
-        value: p.distance ? `${p.distance} cm` : p.velocity ? `${p.velocity} m/s` : `${p.load} kg`,
-        userId: p.userId,
-        date: p.date?.toDate ? p.date.toDate() : new Date(p.date || Date.now())
-      })),
-      ...filteredSessions.map(s => ({
-        id: s.id,
-        type: 'Sesión',
-        name: `Sesión (${s.exercises?.length || 0} ejercicios)`,
-        value: `${s.attendees?.length || 0} atletas`,
-        userId: s.attendees?.[0] || '',
-        date: s.date?.toDate ? s.date.toDate() : new Date(s.date || Date.now())
-      }))
-    ].sort((a, b) => b.date - a.date).slice(0, 8);
-  }, [filteredRMRecords, filteredPowerRecords, filteredSessions]);
-
-  const getAthleteName = (id) => {
-    const a = athletes.find(x => x.id === id);
-    return a ? a.name : 'Atleta';
-  };
+  // Motor analítico 7D de equipo
+  const teamStats = useMemo(
+    () => computeTeamPerformance(filteredAthletes, filteredRMRecords, filteredPowerRecords, filteredSessions),
+    [filteredAthletes, filteredRMRecords, filteredPowerRecords, filteredSessions]
+  );
 
   const activeGroup = groups.find(g => g.id === selectedGroupFilter);
 
+  // Leaderboard dinámico según métrica seleccionada
+  const leaderboardEntries = useMemo(() => {
+    const mapped = teamStats.athleteMetricsList.map(({ athlete, metrics }) => {
+      let val = 0;
+      let display = '-';
+      let unit = '';
+      let exerciseName = '';
+      let sub = '';
+
+      switch (leaderboardMetric) {
+        case 'score':
+          val = metrics.overallScore;
+          display = `${metrics.overallScore}`;
+          unit = 'pts';
+          exerciseName = 'Índice Global 7D';
+          sub = metrics.ageInfo.bonusPct > 0
+            ? `${metrics.ageInfo.age}a (+${metrics.ageInfo.bonusPct}% edad)`
+            : metrics.ageInfo.age ? `${metrics.ageInfo.age} años` : 'Sin edad';
+          break;
+        case 'relStrength':
+          val = metrics.avgRelStrength;
+          display = metrics.avgRelStrengthStr;
+          unit = 'x BW';
+          exerciseName = 'Fuerza Relativa Media';
+          sub = metrics.weight > 0 ? `Peso: ${metrics.weight} kg` : '';
+          break;
+        case 'backSquat':
+          val = metrics.bestBackSquat;
+          display = `${metrics.bestBackSquat}`;
+          unit = 'kg';
+          exerciseName = 'Sentadilla Posterior';
+          sub = metrics.relBackSquat !== '-' ? `${metrics.relBackSquat}x BW` : '';
+          break;
+        case 'frontSquat':
+          val = metrics.bestFrontSquat;
+          display = `${metrics.bestFrontSquat}`;
+          unit = 'kg';
+          exerciseName = 'Sentadilla Anterior';
+          sub = metrics.relFrontSquat !== '-' ? `${metrics.relFrontSquat}x BW` : '';
+          break;
+        case 'clean':
+          val = metrics.bestClean;
+          display = `${metrics.bestClean}`;
+          unit = 'kg';
+          exerciseName = metrics.cleanSource || 'Clean (DLP)';
+          sub = metrics.relClean !== '-' ? `${metrics.relClean}x BW` : `${metrics.cleanCount} DLP`;
+          break;
+        case 'snatch':
+          val = metrics.bestSnatch;
+          display = `${metrics.bestSnatch}`;
+          unit = 'kg';
+          exerciseName = metrics.snatchSource || 'Snatch (DLP)';
+          sub = metrics.relSnatch !== '-' ? `${metrics.relSnatch}x BW` : `${metrics.snatchCount} DLP`;
+          break;
+        case 'cmj':
+          val = metrics.avgCMJ;
+          display = `${metrics.avgCMJ}`;
+          unit = 'cm';
+          exerciseName = 'Salto CMJ Promedio';
+          sub = metrics.bestCMJ > 0 ? `Pico: ${metrics.bestCMJ} cm` : '';
+          break;
+        case 'vbt':
+          val = metrics.peakVelocity;
+          display = `${metrics.peakVelocity}`;
+          unit = 'm/s';
+          exerciseName = 'Velocidad VBT';
+          sub = metrics.avgVelocity > 0 ? `Media: ${metrics.avgVelocity} m/s` : '';
+          break;
+        default:
+          break;
+      }
+
+      return { athlete, metrics, val, display, unit, exerciseName, sub };
+    });
+
+    return mapped
+      .filter(item => item.val > 0)
+      .sort((a, b) => b.val - a.val)
+      .slice(0, 6);
+  }, [teamStats.athleteMetricsList, leaderboardMetric]);
+
+  // Última sesión (Pizarra Workout Preview estilo TrainHeroic)
+  const latestSession = useMemo(() => {
+    if (filteredSessions.length === 0) return null;
+    return [...filteredSessions].sort((a, b) => {
+      const da = a.date?.toDate ? a.date.toDate() : new Date(a.date || 0);
+      const db = b.date?.toDate ? b.date.toDate() : new Date(b.date || 0);
+      return db - da;
+    })[0];
+  }, [filteredSessions]);
+
+  // Feed reciente con objetos de atleta reales
+  const recentFeed = useMemo(() => {
+    return [
+      ...filteredRMRecords.map(r => ({
+        id: `rm_${r.id}`,
+        type: '1RM',
+        exercise: r.exercise,
+        valueNum: r.weight,
+        valueStr: `${r.weight} kg`,
+        unit: 'kg',
+        athlete: athletes.find(a => a.id === r.userId) || null,
+        date: r.date?.toDate ? r.date.toDate() : new Date(r.date || 0)
+      })),
+      ...filteredPowerRecords.map(p => ({
+        id: `pwr_${p.id}`,
+        type: p.velocity ? 'VBT' : 'Salto',
+        exercise: p.exercise,
+        valueNum: p.distance || p.velocity || p.load || 0,
+        valueStr: p.distance ? `${p.distance} cm` : p.velocity ? `${p.velocity} m/s` : `${p.load} kg`,
+        unit: p.distance ? 'cm' : p.velocity ? 'm/s' : 'kg',
+        athlete: athletes.find(a => a.id === p.userId) || null,
+        date: p.date?.toDate ? p.date.toDate() : new Date(p.date || 0)
+      }))
+    ]
+      .sort((a, b) => b.date - a.date)
+      .slice(0, 6);
+  }, [filteredRMRecords, filteredPowerRecords, athletes]);
+
   return (
-    <div className="space-y-8 animate-in fade-in duration-200">
-      {/* Botones de Acción Rápida */}
-      <section className="grid grid-cols-1 md:grid-cols-3 gap-5">
-        <button
-          onClick={() => setCurrentPanel('sessions')}
-          className="group relative bg-gradient-to-r from-red-600 to-red-700 text-white p-6 rounded-2xl shadow-lg shadow-red-950/40 hover:from-red-500 hover:to-red-600 transition-all duration-200 flex items-center justify-between text-left border border-red-500/20"
-        >
-          <div className="flex items-center gap-4">
-            <div className="w-12 h-12 rounded-xl bg-white/10 flex items-center justify-center backdrop-blur-xs">
-              <CalendarPlus className="w-6 h-6 text-white" />
+    <div className="space-y-6 animate-in fade-in duration-200">
+      {/* 1. COMMAND BAR SUPERIOR: Filtro de Cuadrilla + Acciones Rápidas Compactas */}
+      <section className="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 shadow-xl space-y-4">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div>
+            <div className="flex items-center gap-2">
+              <span className="inline-flex items-center gap-1 text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-red-600/20 text-red-400 border border-red-500/30">
+                <Gauge className="w-3 h-3" />
+                <span>Performance Command Center</span>
+              </span>
+              {teamStats.avgAge > 0 && (
+                <span className="text-[11px] font-mono text-slate-400 flex items-center gap-1">
+                  <Cake className="w-3 h-3 text-amber-400" />
+                  Edad media: {teamStats.avgAge} años
+                </span>
+              )}
             </div>
-            <div>
-              <p className="text-lg font-bold">Nueva Sesión</p>
-              <p className="text-xs text-red-200">Registrar entrenamiento del día</p>
-            </div>
+            <h2 className="text-lg sm:text-xl font-extrabold text-white mt-1">
+              {selectedGroupFilter === 'all' ? 'Panorama Global del Equipo' : `Cuadrilla: ${activeGroup?.name}`}
+            </h2>
           </div>
-          <ArrowRight className="w-5 h-5 text-red-200 group-hover:translate-x-1 transition-transform" />
-        </button>
 
-        <button
-          onClick={() => setCurrentPanel('1rm')}
-          className="group bg-slate-900 border border-slate-800 hover:border-slate-700 text-white p-6 rounded-2xl shadow-md hover:bg-slate-800/80 transition-all duration-200 flex items-center justify-between text-left"
-        >
-          <div className="flex items-center gap-4">
-            <div className="w-12 h-12 rounded-xl bg-slate-800 flex items-center justify-center border border-slate-700">
-              <TrendingUp className="w-6 h-6 text-red-500" />
-            </div>
-            <div>
-              <p className="text-lg font-bold">Registrar 1RM</p>
-              <p className="text-xs text-slate-400">Récords y cálculo Brzycki</p>
-            </div>
-          </div>
-          <ArrowRight className="w-5 h-5 text-slate-400 group-hover:translate-x-1 transition-transform" />
-        </button>
+          {/* Botones de Acción Rápida Compactos */}
+          <div className="grid grid-cols-3 sm:flex sm:flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setCurrentPanel('sessions')}
+              className="flex items-center justify-center gap-1.5 bg-red-600 hover:bg-red-500 text-white font-bold text-xs px-3.5 py-2.5 rounded-xl shadow-md shadow-red-950/40 transition-all active:scale-95"
+            >
+              <CalendarPlus className="w-4 h-4 shrink-0" />
+              <span>+ Sesión</span>
+            </button>
 
-        <button
-          onClick={() => setCurrentPanel('power')}
-          className="group bg-slate-900 border border-slate-800 hover:border-slate-700 text-white p-6 rounded-2xl shadow-md hover:bg-slate-800/80 transition-all duration-200 flex items-center justify-between text-left"
-        >
-          <div className="flex items-center gap-4">
-            <div className="w-12 h-12 rounded-xl bg-slate-800 flex items-center justify-center border border-slate-700">
-              <Zap className="w-6 h-6 text-amber-400" />
-            </div>
-            <div>
-              <p className="text-lg font-bold">Registrar Potencia</p>
-              <p className="text-xs text-slate-400">Saltos CMJ, balísticos y VBT</p>
-            </div>
+            <button
+              type="button"
+              onClick={() => setCurrentPanel('1rm')}
+              className="flex items-center justify-center gap-1.5 bg-slate-800 hover:bg-slate-700 text-white border border-slate-700 font-bold text-xs px-3.5 py-2.5 rounded-xl transition-all active:scale-95"
+            >
+              <TrendingUp className="w-4 h-4 text-emerald-400 shrink-0" />
+              <span>+ 1RM</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setCurrentPanel('power')}
+              className="flex items-center justify-center gap-1.5 bg-slate-800 hover:bg-slate-700 text-white border border-slate-700 font-bold text-xs px-3.5 py-2.5 rounded-xl transition-all active:scale-95"
+            >
+              <Zap className="w-4 h-4 text-amber-400 shrink-0" />
+              <span>+ VBT / CMJ</span>
+            </button>
+
+            {selectedGroupFilter !== 'all' && activeGroup && (
+              <button
+                type="button"
+                onClick={() => setReportGroup(activeGroup)}
+                className="col-span-3 sm:col-span-1 flex items-center justify-center gap-1.5 bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 font-bold text-xs px-3.5 py-2.5 rounded-xl transition-all"
+              >
+                <FileText className="w-3.5 h-3.5" />
+                <span>PDF Cuadrilla</span>
+              </button>
+            )}
           </div>
-          <ArrowRight className="w-5 h-5 text-slate-400 group-hover:translate-x-1 transition-transform" />
-        </button>
+        </div>
+
+        {/* Selector de Cuadrilla */}
+        {groups.length > 0 && (
+          <div className="flex items-center gap-2 overflow-x-auto custom-scrollbar pt-3 border-t border-slate-800/80">
+            <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider shrink-0 flex items-center gap-1">
+              <Layers className="w-3.5 h-3.5 text-red-500" />
+              <span>Vista:</span>
+            </span>
+
+            <button
+              type="button"
+              onClick={() => setSelectedGroupFilter('all')}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all shrink-0 ${
+                selectedGroupFilter === 'all'
+                  ? 'bg-red-600 text-white shadow'
+                  : 'bg-slate-800/80 border border-slate-700/70 text-slate-300 hover:text-white'
+              }`}
+            >
+              Todos ({athletes.length})
+            </button>
+
+            {groups.map(grp => {
+              const isSelected = selectedGroupFilter === grp.id;
+              const count = athletes.filter(a => 
+                (a.groupIds && a.groupIds.includes(grp.id)) || 
+                (grp.athleteIds && grp.athleteIds.includes(a.id))
+              ).length;
+
+              return (
+                <button
+                  key={grp.id}
+                  type="button"
+                  onClick={() => setSelectedGroupFilter(grp.id)}
+                  className="px-3 py-1.5 rounded-xl text-xs font-bold transition-all shrink-0 flex items-center gap-1.5 border"
+                  style={{
+                    backgroundColor: isSelected ? grp.color : 'rgba(30, 41, 59, 0.7)',
+                    borderColor: isSelected ? grp.color : 'rgba(51, 65, 85, 0.7)',
+                    color: isSelected ? '#ffffff' : (grp.color || '#cbd5e1')
+                  }}
+                >
+                  <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: isSelected ? '#ffffff' : grp.color }} />
+                  <span>{grp.name}</span>
+                  <span className="text-[10px] font-mono opacity-85">({count})</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
       </section>
 
-      {/* Barra de Filtro por Grupo de Trabajo / Cuadrilla */}
-      {groups.length > 0 && (
-        <div className="flex items-center gap-2 overflow-x-auto custom-scrollbar pb-1">
-          <span className="text-xs font-bold text-slate-400 uppercase tracking-wider shrink-0 flex items-center gap-1.5 mr-1">
-            <Layers className="w-3.5 h-3.5 text-red-500" />
-            Cuadrilla:
-          </span>
-
-          <button
-            onClick={() => setSelectedGroupFilter('all')}
-            className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all shrink-0 flex items-center gap-1.5 ${
-              selectedGroupFilter === 'all'
-                ? 'bg-red-600 text-white shadow-md shadow-red-950/40'
-                : 'bg-slate-900 border border-slate-800 text-slate-400 hover:text-white hover:border-slate-700'
-            }`}
-          >
-            <span>Todos los Atletas ({athletes.length})</span>
-          </button>
-
-          {groups.map(grp => {
-            const isSelected = selectedGroupFilter === grp.id;
-            const count = athletes.filter(a => 
-              (a.groupIds && a.groupIds.includes(grp.id)) || 
-              (grp.athleteIds && grp.athleteIds.includes(a.id))
-            ).length;
-
-            return (
-              <button
-                key={grp.id}
-                onClick={() => setSelectedGroupFilter(grp.id)}
-                className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all shrink-0 flex items-center gap-2 border ${
-                  isSelected
-                    ? 'shadow-md text-white'
-                    : 'hover:border-slate-600 opacity-80 hover:opacity-100'
-                }`}
-                style={{
-                  backgroundColor: isSelected ? grp.color : 'rgba(15, 23, 42, 0.8)',
-                  borderColor: isSelected ? grp.color : 'rgba(51, 65, 85, 0.6)',
-                  color: isSelected ? '#ffffff' : (grp.color || '#cbd5e1')
-                }}
-              >
-                <span 
-                  className="w-2 h-2 rounded-full shrink-0" 
-                  style={{ backgroundColor: isSelected ? '#ffffff' : grp.color }} 
-                />
-                <span>{grp.name}</span>
-                <span 
-                  className="text-[10px] px-1.5 py-0.2 rounded-full font-mono font-bold"
-                  style={{ backgroundColor: isSelected ? 'rgba(0,0,0,0.25)' : `${grp.color}20` }}
-                >
-                  {count}
-                </span>
-              </button>
-            );
-          })}
-
-          {selectedGroupFilter !== 'all' && (
-            <button
-              onClick={() => setSelectedGroupFilter('all')}
-              className="text-[11px] font-semibold text-slate-500 hover:text-slate-300 underline ml-2 shrink-0"
-            >
-              Ver todos
-            </button>
-          )}
-        </div>
-      )}
-
-      {/* Tarjetas de Estadísticas / KPIs */}
-      <section className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5">
-        <div className="bg-slate-900 border border-slate-800/80 p-4 rounded-2xl">
-          <div className="flex items-center justify-between text-slate-400 mb-1.5">
-            <span className="text-[11px] font-semibold uppercase tracking-wider">Atletas</span>
-            <Users className="w-4 h-4 text-blue-400" />
+      {/* 2. LOS 6 KPIs PROFESIONALES DE RENDIMIENTO REAL */}
+      <section className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
+        <div className="bg-slate-900 border border-slate-800 p-4 rounded-2xl flex flex-col justify-between">
+          <div className="flex items-center justify-between text-slate-400 mb-1">
+            <span className="text-[10px] font-extrabold uppercase tracking-wider">Fuerza Relativa</span>
+            <Award className="w-4 h-4 text-sky-400" />
           </div>
-          <p className="text-2xl font-extrabold text-white">{filteredAthletes.length}</p>
-          <p className="text-[11px] text-slate-500 mt-0.5 truncate">
-            {selectedGroupFilter === 'all' ? 'Total en el gimnasio' : `En ${activeGroup?.name || 'cuadrilla'}`}
+          <p className="text-2xl font-black font-mono text-sky-400">
+            {teamStats.avgRelStrength > 0 ? `${teamStats.avgRelStrength}x` : '-'}
+          </p>
+          <p className="text-[11px] text-slate-500 mt-1 truncate">
+            Promedio global BW ({filteredAthletes.length} atl.)
           </p>
         </div>
 
-        <div 
-          onClick={() => setCurrentPanel('athletes')}
-          className="bg-slate-900 border border-slate-800/80 p-4 rounded-2xl cursor-pointer hover:border-slate-700 transition-colors"
-        >
-          <div className="flex items-center justify-between text-slate-400 mb-1.5">
-            <span className="text-[11px] font-semibold uppercase tracking-wider">Cuadrillas</span>
-            <Layers className="w-4 h-4 text-red-500" />
+        <div className="bg-slate-900 border border-slate-800 p-4 rounded-2xl flex flex-col justify-between">
+          <div className="flex items-center justify-between text-slate-400 mb-1">
+            <span className="text-[10px] font-extrabold uppercase tracking-wider">Sentadillas</span>
+            <Dumbbell className="w-4 h-4 text-red-400" />
           </div>
-          <p className="text-2xl font-extrabold text-white">{groups.length}</p>
-          <p className="text-[11px] text-slate-500 mt-0.5">Grupos registrados</p>
+          <div className="flex items-baseline gap-1.5">
+            <span className="text-xl font-black font-mono text-white">
+              {teamStats.avgBackSquat > 0 ? `${teamStats.avgBackSquat}` : '-'}
+            </span>
+            <span className="text-xs font-mono text-slate-400">
+              / {teamStats.avgFrontSquat > 0 ? `${teamStats.avgFrontSquat} kg` : '- kg'}
+            </span>
+          </div>
+          <p className="text-[11px] text-slate-500 mt-1 truncate">Media Post. / Anterior</p>
         </div>
 
-        <div className="bg-slate-900 border border-slate-800/80 p-4 rounded-2xl">
-          <div className="flex items-center justify-between text-slate-400 mb-1.5">
-            <span className="text-[11px] font-semibold uppercase tracking-wider">Sesiones</span>
+        <div className="bg-slate-900 border border-slate-800 p-4 rounded-2xl flex flex-col justify-between">
+          <div className="flex items-center justify-between text-slate-400 mb-1">
+            <span className="text-[10px] font-extrabold uppercase tracking-wider">Clean / Snatch</span>
+            <Trophy className="w-4 h-4 text-emerald-400" />
+          </div>
+          <div className="flex items-baseline gap-1.5">
+            <span className="text-xl font-black font-mono text-emerald-400">
+              {teamStats.avgClean > 0 ? `${teamStats.avgClean}` : '-'}
+            </span>
+            <span className="text-xs font-mono text-red-400 font-bold">
+              / {teamStats.avgSnatch > 0 ? `${teamStats.avgSnatch} kg` : '- kg'}
+            </span>
+          </div>
+          <p className="text-[11px] text-slate-500 mt-1 truncate">Media incl. todos los DLP</p>
+        </div>
+
+        <div className="bg-slate-900 border border-slate-800 p-4 rounded-2xl flex flex-col justify-between">
+          <div className="flex items-center justify-between text-slate-400 mb-1">
+            <span className="text-[10px] font-extrabold uppercase tracking-wider">CMJ Promedio</span>
+            <Zap className="w-4 h-4 text-amber-400" />
+          </div>
+          <p className="text-2xl font-black font-mono text-amber-400">
+            {teamStats.avgCMJ > 0 ? `${teamStats.avgCMJ} cm` : '-'}
+          </p>
+          <p className="text-[11px] text-slate-500 mt-1 truncate">
+            {teamStats.peakCMJ > 0 ? `Récord pico: ${teamStats.peakCMJ} cm` : 'Potencia vertical'}
+          </p>
+        </div>
+
+        <div className="bg-slate-900 border border-slate-800 p-4 rounded-2xl flex flex-col justify-between">
+          <div className="flex items-center justify-between text-slate-400 mb-1">
+            <span className="text-[10px] font-extrabold uppercase tracking-wider">VBT Pico / Media</span>
+            <Activity className="w-4 h-4 text-purple-400" />
+          </div>
+          <p className="text-xl font-black font-mono text-white">
+            {teamStats.peakVelocity > 0 ? `${teamStats.peakVelocity} / ${teamStats.avgVelocity}` : '-'}
+          </p>
+          <p className="text-[11px] text-slate-500 mt-1 truncate">
+            {teamStats.vbtTotalCount} series medidas (m/s)
+          </p>
+        </div>
+
+        <div className="bg-slate-900 border border-slate-800 p-4 rounded-2xl flex flex-col justify-between">
+          <div className="flex items-center justify-between text-slate-400 mb-1">
+            <span className="text-[10px] font-extrabold uppercase tracking-wider">Pulso 30 Días</span>
             <ClipboardList className="w-4 h-4 text-emerald-400" />
           </div>
-          <p className="text-2xl font-extrabold text-white">{filteredSessions.length}</p>
-          <p className="text-[11px] text-slate-500 mt-0.5 truncate">Planificadas o hechas</p>
-        </div>
-
-        <div className="bg-slate-900 border border-slate-800/80 p-4 rounded-2xl">
-          <div className="flex items-center justify-between text-slate-400 mb-1.5">
-            <span className="text-[11px] font-semibold uppercase tracking-wider">Récords 1RM</span>
-            <Award className="w-4 h-4 text-red-500" />
+          <div className="flex items-baseline gap-2">
+            <span className="text-2xl font-black font-mono text-white">{teamStats.sessionsLast7d}</span>
+            <span className="text-xs text-emerald-400 font-bold">ses. 7d</span>
           </div>
-          <p className="text-2xl font-extrabold text-white">{filteredRMRecords.length}</p>
-          <p className="text-[11px] text-slate-500 mt-0.5">Marcas registradas</p>
-        </div>
-
-        <div className="bg-slate-900 border border-slate-800/80 p-4 rounded-2xl col-span-2 sm:col-span-1">
-          <div className="flex items-center justify-between text-slate-400 mb-1.5">
-            <span className="text-[11px] font-semibold uppercase tracking-wider">Test Potencia</span>
-            <Flame className="w-4 h-4 text-amber-500" />
-          </div>
-          <p className="text-2xl font-extrabold text-white">{filteredPowerRecords.length}</p>
-          <p className="text-[11px] text-slate-500 mt-0.5">Saltos y VBT</p>
+          <p className="text-[11px] text-slate-500 mt-1 truncate">
+            +{teamStats.recordsLast30d} marcas en 30d
+          </p>
         </div>
       </section>
 
-      {/* Visión General del Volumen Semanal */}
-      <section className="bg-slate-900 border border-slate-800 rounded-3xl p-6 shadow-xl">
-        <div className="flex items-center justify-between mb-4 pb-2 border-b border-slate-800">
+      {/* 3. NÚCLEO ANALÍTICO: (Izquierda) Radar 7D / Volumen / Zonas VBT  +  (Derecha) Leaderboard en Vivo */}
+      <section className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        {/* Laboratorio Analítico con Pestañas (Output Sports / VALD Style) */}
+        <div className="lg:col-span-6 bg-slate-900 border border-slate-800 rounded-3xl p-5 sm:p-6 shadow-xl flex flex-col justify-between">
           <div>
-            <h3 className="text-lg font-bold text-white flex items-center gap-2">
-              <TrendingUp className="w-5 h-5 text-red-500" />
-              <span>Carga de Entrenamiento Semanal (Tonelaje)</span>
-            </h3>
-            <p className="text-xs text-slate-400 mt-0.5">
-              Volumen acumulado levantado por {selectedGroupFilter === 'all' ? 'el equipo' : activeGroup?.name} en las últimas 6 semanas
-            </p>
-          </div>
-          <button
-            onClick={() => setCurrentPanel('analysis')}
-            className="text-xs font-semibold text-red-400 hover:text-red-300 transition-colors"
-          >
-            Ver Análisis VBT →
-          </button>
-        </div>
-        <VolumeBarChart sessions={filteredSessions} rmRecords={filteredRMRecords} />
-      </section>
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-slate-800">
+              <div>
+                <h3 className="text-base sm:text-lg font-bold text-white flex items-center gap-2">
+                  <BarChart3 className="w-5 h-5 text-red-500" />
+                  <span>Laboratorio de Rendimiento</span>
+                </h3>
+                <p className="text-xs text-slate-400">
+                  {analyticsTab === 'radar'
+                    ? 'Perfil 7D promedio del grupo (puntajes ajustados por edad)'
+                    : analyticsTab === 'volume'
+                      ? 'Tonelaje semanal estimado de sesiones, bloques %1RM y tests'
+                      : 'Distribución neuromuscular según zonas de velocidad VBT'}
+                </p>
+              </div>
 
-      {/* Actividad Reciente y Atletas del Equipo */}
-      <section className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-2 bg-slate-900 border border-slate-800 rounded-2xl p-6">
-          <div className="flex items-center justify-between mb-6 pb-2 border-b border-slate-800">
-            <h3 className="text-lg font-bold text-white flex items-center gap-2">
-              <Activity className="w-5 h-5 text-red-500" />
-              <span>Actividad y Registros Recientes</span>
-            </h3>
-            <button 
-              onClick={() => setCurrentPanel('history')}
-              className="text-xs font-semibold text-red-400 hover:text-red-300 transition-colors"
+              <div className="flex items-center bg-slate-950 border border-slate-800 p-1 rounded-xl text-xs">
+                {[
+                  { id: 'radar', label: 'Radar 7D' },
+                  { id: 'volume', label: 'Volumen' },
+                  { id: 'zones', label: 'Zonas VBT' }
+                ].map(tab => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setAnalyticsTab(tab.id)}
+                    className={`px-2.5 py-1 rounded-lg font-bold transition-all ${
+                      analyticsTab === tab.id
+                        ? 'bg-red-600 text-white shadow'
+                        : 'text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="pt-5">
+              {analyticsTab === 'radar' && (
+                <div className="flex flex-col items-center">
+                  <RadarChart data={teamStats.teamRadarData} theme="dark" size={290} />
+                </div>
+              )}
+
+              {analyticsTab === 'volume' && (
+                <VolumeBarChart
+                  sessions={filteredSessions}
+                  rmRecords={filteredRMRecords}
+                  powerRecords={filteredPowerRecords}
+                />
+              )}
+
+              {analyticsTab === 'zones' && (
+                <div className="space-y-3 py-2">
+                  {teamStats.vbtTotalCount === 0 ? (
+                    <div className="text-center py-12 text-xs text-slate-500">
+                      Aún no hay series con velocidad (m/s) registradas para graficar zonas VBT.
+                    </div>
+                  ) : (
+                    teamStats.vbtZoneDistribution.map((z) => (
+                      <div key={z.name} className="space-y-1">
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="font-bold text-white flex items-center gap-2">
+                            <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: z.color }} />
+                            <span>{z.name}</span>
+                            <span className="text-[10px] text-slate-500 font-mono">({z.min}-{z.max} m/s)</span>
+                          </span>
+                          <span className="font-mono font-bold text-slate-300">
+                            {z.count} series ({z.pct}%)
+                          </span>
+                        </div>
+                        <div className="w-full h-2.5 bg-slate-800 rounded-full overflow-hidden">
+                          <div
+                            className="h-full rounded-full transition-all duration-500"
+                            style={{ width: `${Math.max(z.count > 0 ? 6 : 0, z.pct)}%`, backgroundColor: z.color }}
+                          />
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="pt-4 mt-4 border-t border-slate-800/80 flex items-center justify-between text-xs">
+            <span className="text-slate-500">
+              Clean y Snatch incluyen todas sus variantes DLP
+            </span>
+            <button
+              type="button"
+              onClick={() => setCurrentPanel('analysis')}
+              className="font-bold text-red-400 hover:text-red-300 flex items-center gap-1"
             >
-              Ver todo el historial →
+              <span>Ir a Laboratorio VBT</span>
+              <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>
+        </div>
 
-          {recentRecords.length === 0 ? (
-            <div className="text-center py-12 text-slate-500 text-sm">
-              No hay actividad registrada aún para esta selección.
+        {/* Leaderboard Interactivo en Vivo (TrainHeroic / TeamBuildr Style) */}
+        <div className="lg:col-span-6 bg-slate-900 border border-slate-800 rounded-3xl p-5 sm:p-6 shadow-xl flex flex-col justify-between">
+          <div>
+            <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-800">
+              <div>
+                <h3 className="text-base sm:text-lg font-bold text-white flex items-center gap-2">
+                  <Trophy className="w-5 h-5 text-amber-400" />
+                  <span>Ranking & Leaderboard en Vivo</span>
+                </h3>
+                <p className="text-xs text-slate-400">
+                  Toca cualquier atleta para abrir su ficha 7D o compartir su récord
+                </p>
+              </div>
             </div>
-          ) : (
-            <div className="divide-y divide-slate-800/60 overflow-hidden">
-              {recentRecords.map((item) => (
-                <div key={item.id} className="py-3.5 flex items-center justify-between hover:bg-slate-800/40 px-2 rounded-xl transition-colors">
-                  <div className="flex items-center gap-3">
-                    <span className={`text-[10px] font-bold px-2 py-1 rounded-md uppercase tracking-wide ${
-                      item.type === '1RM' 
-                        ? 'bg-red-500/10 text-red-400 border border-red-500/20' 
-                        : item.type === 'Potencia'
-                        ? 'bg-amber-500/10 text-amber-400 border border-amber-500/20'
-                        : 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
-                    }`}>
-                      {item.type}
-                    </span>
-                    <div>
-                      <p className="text-sm font-semibold text-white">{item.name}</p>
-                      <p className="text-xs text-slate-400">{getAthleteName(item.userId)}</p>
-                    </div>
-                  </div>
-                  <div className="text-right">
-                    <p className="text-sm font-bold font-mono text-white">{item.value}</p>
-                    <p className="text-[11px] text-slate-500">
-                      {item.date.toLocaleDateString('es-ES', { day: '2-digit', month: 'short' })}
-                    </p>
-                  </div>
-                </div>
+
+            {/* Selector de prueba del Leaderboard */}
+            <div className="flex items-center gap-1.5 overflow-x-auto custom-scrollbar py-3">
+              {LEADERBOARD_TABS.map(tab => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setLeaderboardMetric(tab.id)}
+                  className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold shrink-0 border transition-all ${
+                    leaderboardMetric === tab.id
+                      ? 'bg-amber-500 text-slate-950 border-amber-400 shadow'
+                      : 'bg-slate-800/70 text-slate-300 border-slate-700/70 hover:text-white'
+                  }`}
+                >
+                  {tab.label}
+                </button>
               ))}
             </div>
-          )}
-        </div>
 
-        {/* Panel de Atletas Rápidos */}
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6">
-          <div className="flex items-center justify-between mb-6 pb-2 border-b border-slate-800">
-            <h3 className="text-lg font-bold text-white flex items-center gap-2">
-              <Users className="w-5 h-5 text-blue-400" />
-              <span>{selectedGroupFilter === 'all' ? 'Atletas del Equipo' : `Atletas (${activeGroup?.name})`}</span>
-            </h3>
-            <button 
-              onClick={() => setCurrentPanel('athletes')}
-              className="text-xs font-semibold text-blue-400 hover:text-blue-300"
-            >
-              Gestionar →
-            </button>
-          </div>
+            {/* Lista Top 6 */}
+            <div className="space-y-2 mt-1">
+              {leaderboardEntries.length === 0 ? (
+                <div className="text-center py-12 text-xs text-slate-500">
+                  Sin marcas registradas en esta categoría todavía.
+                </div>
+              ) : (
+                leaderboardEntries.map((entry, idx) => (
+                  <div
+                    key={entry.athlete.id}
+                    onClick={() => setProfileAthlete(entry.athlete)}
+                    className="group p-3 rounded-2xl bg-slate-800/50 hover:bg-slate-800 border border-slate-700/40 hover:border-slate-600 transition-all flex items-center justify-between gap-3 cursor-pointer"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <span className="w-6 text-center font-black font-mono text-sm shrink-0">
+                        {idx < 3 ? ['🥇', '🥈', '🥉'][idx] : <span className="text-slate-500">#{idx + 1}</span>}
+                      </span>
+                      <UserAvatar profile={entry.athlete} size="sm" className="rounded-full" />
+                      <div className="min-w-0">
+                        <p className="text-sm font-bold text-white truncate group-hover:text-red-400 transition-colors">
+                          {entry.athlete.name}
+                        </p>
+                        <p className="text-[11px] text-slate-400 truncate">
+                          {entry.exerciseName}{entry.sub ? ` • ${entry.sub}` : ''}
+                        </p>
+                      </div>
+                    </div>
 
-          <div className="space-y-3">
-            {filteredAthletes.length === 0 ? (
-              <p className="text-xs text-slate-500 text-center py-6">No hay atletas asignados a este grupo.</p>
-            ) : (
-              filteredAthletes.slice(0, 6).map((athlete) => (
-                <div 
-                  key={athlete.id}
-                  onClick={() => setCurrentPanel('athletes')}
-                  className="flex items-center justify-between p-3 rounded-xl bg-slate-800/50 hover:bg-slate-800 cursor-pointer transition-colors border border-slate-700/40"
-                >
-                  <div className="flex items-center gap-3">
-                    <div className="w-9 h-9 rounded-full bg-slate-700 flex items-center justify-center font-bold text-xs text-white overflow-hidden">
-                      {athlete.photoUrl ? (
-                        <img src={athlete.photoUrl} alt="" className="w-full h-full object-cover" />
-                      ) : (
-                        (athlete.name || 'A').charAt(0)
+                    <div className="flex items-center gap-2 shrink-0">
+                      <div className="text-right">
+                        <span className="text-base font-black font-mono text-amber-400">
+                          {entry.display}
+                        </span>
+                        <span className="text-[11px] font-bold text-slate-400 ml-1">{entry.unit}</span>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setReportAthlete(entry.athlete);
+                        }}
+                        title="Abrir Informe Oficial PDF 7D"
+                        className="p-1.5 rounded-lg text-slate-400 hover:text-emerald-400 hover:bg-slate-700/70 transition-colors"
+                      >
+                        <FileText className="w-4 h-4" />
+                      </button>
+
+                      {leaderboardMetric !== 'score' && leaderboardMetric !== 'relStrength' && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSharePRData({
+                              athlete: entry.athlete,
+                              athleteName: entry.athlete.name,
+                              exercise: entry.exerciseName,
+                              value: entry.display,
+                              unit: entry.unit
+                            });
+                          }}
+                          title="Compartir Tarjeta de PR"
+                          className="p-1.5 rounded-lg text-slate-400 hover:text-amber-400 hover:bg-slate-700/70 transition-colors"
+                        >
+                          <Share2 className="w-4 h-4" />
+                        </button>
                       )}
                     </div>
-                    <div>
-                      <p className="text-sm font-bold text-white">{athlete.name}</p>
-                      <p className="text-xs text-slate-400">{athlete.nickname || (athlete.weight ? `${athlete.weight} kg` : 'Atleta')}</p>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+
+          <div className="pt-4 mt-4 border-t border-slate-800/80 flex items-center justify-between text-xs">
+            <span className="text-slate-500">
+              Bonificación automática Master (+5% a +42%) aplicada al Índice 7D
+            </span>
+            <button
+              type="button"
+              onClick={() => setCurrentPanel('athletes')}
+              className="font-bold text-blue-400 hover:text-blue-300 flex items-center gap-1"
+            >
+              <span>Ver Atletas</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+      </section>
+
+      {/* 4. FILA OPERATIVA DE PISO: Pizarra Última Sesión + Alertas de Seguimiento + Feed en Vivo */}
+      <section className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        {/* Pizarra de Entrenamiento (Workout Whiteboard) */}
+        <div className="lg:col-span-4 bg-slate-900 border border-slate-800 rounded-2xl p-5 flex flex-col justify-between">
+          <div>
+            <div className="flex items-center justify-between pb-3 mb-3 border-b border-slate-800">
+              <h3 className="text-sm font-extrabold uppercase tracking-wider text-white flex items-center gap-2">
+                <ClipboardList className="w-4 h-4 text-emerald-400" />
+                <span>Pizarra Última Sesión</span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => setCurrentPanel('sessions')}
+                className="text-xs font-bold text-emerald-400 hover:text-emerald-300"
+              >
+                Sesiones →
+              </button>
+            </div>
+
+            {!latestSession ? (
+              <div className="text-center py-8 text-xs text-slate-500">
+                No hay sesiones registradas todavía.
+              </div>
+            ) : (
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <p className="font-bold text-base text-white truncate">
+                    {latestSession.title || 'Sesión de Equipo'}
+                  </p>
+                  <span className="text-[11px] font-mono text-red-400 bg-red-500/10 border border-red-500/20 px-2 py-0.5 rounded-lg shrink-0">
+                    {(latestSession.date?.toDate ? latestSession.date.toDate() : new Date(latestSession.date || Date.now()))
+                      .toLocaleDateString('es-ES', { day: '2-digit', month: 'short' })}
+                  </span>
+                </div>
+
+                <p className="text-xs text-slate-400 flex items-center gap-1.5">
+                  <Users className="w-3.5 h-3.5 text-blue-400" />
+                  <span>{latestSession.attendees?.length || 0} atletas convocados</span>
+                </p>
+
+                <div className="space-y-2 pt-1">
+                  {(latestSession.blocks || []).slice(0, 4).map((b, i) => {
+                    const exNames = (Array.isArray(b.exercises) ? b.exercises : [])
+                      .map(ex => typeof ex === 'string' ? ex : (ex?.name || ''))
+                      .filter(Boolean);
+                    return (
+                      <div key={i} className="p-2.5 rounded-xl bg-slate-800/60 border border-slate-700/50 text-xs">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-bold text-red-400">Bloque #{i + 1}</span>
+                          {b.percentage && (
+                            <span className="text-[10px] font-mono font-bold text-amber-300 bg-amber-500/15 px-1.5 py-0.5 rounded">
+                              @{b.percentage}% 1RM
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-slate-200 font-semibold mt-0.5 truncate">
+                          {exNames.join(' + ') || 'Ejercicios'}
+                        </p>
+                        {b.notes && <p className="text-[11px] text-slate-400 italic truncate mt-0.5">{b.notes}</p>}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Radar de Seguimiento del Coach (Atletas por evaluar / Sin edad) */}
+        <div className="lg:col-span-4 bg-slate-900 border border-slate-800 rounded-2xl p-5 flex flex-col justify-between">
+          <div>
+            <div className="flex items-center justify-between pb-3 mb-3 border-b border-slate-800">
+              <h3 className="text-sm font-extrabold uppercase tracking-wider text-white flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 text-amber-400" />
+                <span>Monitoreo del Coach</span>
+              </h3>
+              <span className="text-[11px] font-mono text-slate-400">
+                {teamStats.inactiveAthletes.length} alertas
+              </span>
+            </div>
+
+            {teamStats.inactiveAthletes.length === 0 ? (
+              <div className="py-8 text-center space-y-1.5">
+                <p className="text-xs font-bold text-emerald-400">¡Todo el plantel está al día!</p>
+                <p className="text-[11px] text-slate-500">Todos los atletas registran mediciones en los últimos 14 días.</p>
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {teamStats.inactiveAthletes.slice(0, 5).map(({ athlete, metrics }) => (
+                  <div
+                    key={athlete.id}
+                    onClick={() => setProfileAthlete(athlete)}
+                    className="p-2.5 rounded-xl bg-slate-800/50 hover:bg-slate-800 border border-slate-700/50 flex items-center justify-between gap-2 cursor-pointer transition-colors"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <UserAvatar profile={athlete} size="xs" className="rounded-full" />
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-white truncate">{athlete.name}</p>
+                        <p className="text-[10px] text-amber-400 flex items-center gap-1">
+                          <Clock className="w-3 h-3" />
+                          <span>
+                            {metrics.daysSinceLastRecord === null
+                              ? 'Sin evaluaciones aún'
+                              : `Hace ${metrics.daysSinceLastRecord} días sin test`}
+                          </span>
+                        </p>
+                      </div>
+                    </div>
+                    <Eye className="w-4 h-4 text-slate-400 shrink-0" />
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Feed en Vivo de Últimas Marcas */}
+        <div className="lg:col-span-4 bg-slate-900 border border-slate-800 rounded-2xl p-5 flex flex-col justify-between">
+          <div>
+            <div className="flex items-center justify-between pb-3 mb-3 border-b border-slate-800">
+              <h3 className="text-sm font-extrabold uppercase tracking-wider text-white flex items-center gap-2">
+                <Activity className="w-4 h-4 text-red-500" />
+                <span>Marcas Recientes</span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => setCurrentPanel('history')}
+                className="text-xs font-bold text-red-400 hover:text-red-300"
+              >
+                Historial →
+              </button>
+            </div>
+
+            {recentFeed.length === 0 ? (
+              <div className="text-center py-8 text-xs text-slate-500">
+                Sin marcas recientes registradas.
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {recentFeed.map((item) => (
+                  <div
+                    key={item.id}
+                    className="p-2.5 rounded-xl bg-slate-800/40 border border-slate-800 flex items-center justify-between gap-2"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span className={`text-[9px] font-black px-1.5 py-0.5 rounded uppercase shrink-0 ${
+                        item.type === '1RM'
+                          ? 'bg-red-500/15 text-red-400 border border-red-500/30'
+                          : item.type === 'VBT'
+                            ? 'bg-purple-500/15 text-purple-300 border border-purple-500/30'
+                            : 'bg-amber-500/15 text-amber-300 border border-amber-500/30'
+                      }`}>
+                        {item.type}
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-white truncate">{item.exercise}</p>
+                        <p className="text-[10px] text-slate-400 truncate">
+                          {item.athlete?.name || 'Atleta'} • {item.date.toLocaleDateString('es-ES', { day: '2-digit', month: 'short' })}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <span className="text-xs font-black font-mono text-white">{item.valueStr}</span>
+                      <button
+                        type="button"
+                        onClick={() => setSharePRData({
+                          athlete: item.athlete,
+                          athleteName: item.athlete?.name || 'Atleta',
+                          exercise: item.exercise,
+                          value: item.valueNum,
+                          unit: item.unit,
+                          date: item.date
+                        })}
+                        className="p-1 text-slate-400 hover:text-amber-400 transition-colors"
+                        title="Compartir marca"
+                      >
+                        <Share2 className="w-3.5 h-3.5" />
+                      </button>
                     </div>
                   </div>
-                  <ArrowRight className="w-4 h-4 text-slate-500" />
-                </div>
-              ))
+                ))}
+              </div>
             )}
           </div>
         </div>
       </section>
+
+      {/* Modales integrados sin salir del Dashboard */}
+      <AthleteProfileModal
+        athlete={profileAthlete}
+        isOpen={!!profileAthlete}
+        onClose={() => setProfileAthlete(null)}
+        onGoToHistory={() => setCurrentPanel('history')}
+      />
+
+      <AthleteReportModal
+        athlete={reportAthlete}
+        isOpen={!!reportAthlete}
+        onClose={() => setReportAthlete(null)}
+      />
+
+      <GroupReportModal
+        group={reportGroup}
+        isOpen={!!reportGroup}
+        onClose={() => setReportGroup(null)}
+      />
+
+      <PRShareCardModal
+        isOpen={!!sharePRData}
+        onClose={() => setSharePRData(null)}
+        prData={sharePRData}
+      />
     </div>
   );
 };
