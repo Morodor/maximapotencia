@@ -2,18 +2,13 @@
 import React from 'react';
 
 /**
- * Gráfico de Radar SVG de 8 ejes (Octágono Simétrico - Radar 8D):
- * 1. Sentadilla Posterior (Arriba 12:00)
- * 2. Sentadilla Anterior (Diagonal Sup. Derecha 1:30)
- * 3. Empuje Superior (Derecha 3:00)
- * 4. Clean DLP (Diagonal Inf. Derecha 4:30)
- * 5. Snatch DLP (Abajo 6:00)
- * 6. Salto CMJ Promedio (Diagonal Inf. Izquierda 7:30)
- * 7. Fuerza Relativa (Izquierda 9:00)
- * 8. Velocidad VBT Pico/Media (Diagonal Sup. Izquierda 10:30)
+ * Gráfico de Radar SVG de 8 ejes (Octágono Simétrico - Radar 8D) con soporte Comparativo ("Antes vs Ahora"):
+ * - data: polígono sólido actual
+ * - comparisonData (opcional): { label: 'Hace 90 días', overallScore, scoreDelta, axes: [...] } dibujado en línea punteada
  */
 export const RadarChart = ({ 
   data = {}, 
+  comparisonData = null,
   theme = 'dark', // 'dark' | 'light'
   size = 300 
 }) => {
@@ -34,6 +29,12 @@ export const RadarChart = ({
   const radius = (size / 2) - 52;
   const levels = [0.2, 0.4, 0.6, 0.8, 1.0];
 
+  const hasComparison = Boolean(
+    comparisonData &&
+    Array.isArray(comparisonData.axes) &&
+    comparisonData.axes.length === totalAxes
+  );
+
   const getCoordinates = (index, valueRatio) => {
     const angle = ((Math.PI * 2) / totalAxes) * index - Math.PI / 2;
     const r = radius * valueRatio;
@@ -50,12 +51,22 @@ export const RadarChart = ({
 
   const polygonPath = points.map(p => `${p.x},${p.y}`).join(' ');
 
+  const compPoints = hasComparison
+    ? comparisonData.axes.map((axis, i) => {
+        const ratio = Math.max(0.12, Math.min(1.0, (axis.score || 18) / 100));
+        return getCoordinates(i, ratio);
+      })
+    : [];
+  const compPolygonPath = compPoints.map(p => `${p.x},${p.y}`).join(' ');
+
   const isDark = theme === 'dark';
   const gridColor = isDark ? '#334155' : '#cbd5e1';
   const textColor = isDark ? '#f8fafc' : '#0f172a';
   const subtextColor = isDark ? '#94a3b8' : '#475569';
   const polyStroke = isDark ? '#ef4444' : '#dc2626';
   const pointFill = isDark ? '#f87171' : '#b91c1c';
+  const compStroke = isDark ? '#94a3b8' : '#64748b';
+  const compFill = isDark ? 'rgba(148, 163, 184, 0.16)' : 'rgba(100, 116, 139, 0.14)';
 
   return (
     <div className="flex flex-col items-center justify-center select-none w-full">
@@ -109,7 +120,32 @@ export const RadarChart = ({
           );
         })}
 
-        {/* Polígono de Rendimiento */}
+        {/* Polígono Histórico Comparativo ("Antes" - Línea punteada) */}
+        {hasComparison && (
+          <>
+            <polygon
+              points={compPolygonPath}
+              fill={compFill}
+              stroke={compStroke}
+              strokeWidth="1.9"
+              strokeDasharray="5 3"
+              className="transition-all duration-300"
+            />
+            {compPoints.map((cp, idx) => (
+              <circle
+                key={`comp_${idx}`}
+                cx={cp.x}
+                cy={cp.y}
+                r="3"
+                fill={isDark ? '#0f172a' : '#ffffff'}
+                stroke={compStroke}
+                strokeWidth="1.6"
+              />
+            ))}
+          </>
+        )}
+
+        {/* Polígono Actual ("Ahora" - Sólido) */}
         <polygon
           points={polygonPath}
           fill={`url(#radarGlow8D_${theme})`}
@@ -118,7 +154,7 @@ export const RadarChart = ({
           className="transition-all duration-300"
         />
 
-        {/* Puntos en los Vértices */}
+        {/* Puntos en los Vértices Actuales */}
         {points.map((p, i) => (
           <circle
             key={i}
@@ -144,6 +180,10 @@ export const RadarChart = ({
           if (isRight) textAnchor = 'start';
 
           const yShift = isTop ? -7 : isBottom ? 8 : 0;
+          const prevAxis = hasComparison ? comparisonData.axes[i] : null;
+          const deltaPts = prevAxis && axis.raw !== 'N/R' && prevAxis.raw !== 'N/R'
+            ? (axis.score - prevAxis.score)
+            : 0;
 
           return (
             <g key={axis.key || i}>
@@ -165,16 +205,48 @@ export const RadarChart = ({
                 textAnchor={textAnchor}
                 fill={subtextColor}
                 style={{ fill: subtextColor }}
-                fontSize="9.3"
+                fontSize="9.1"
                 fontWeight="600"
                 className="font-mono"
               >
-                {axis.raw} ({axis.score}p)
+                {axis.raw} ({axis.score}p{deltaPts !== 0 ? ` ${deltaPts > 0 ? `+${deltaPts}` : deltaPts}` : ''})
               </text>
             </g>
           );
         })}
       </svg>
+
+      {/* Leyenda Comparativa ("Antes vs Ahora") */}
+      {hasComparison && (
+        <div
+          className="flex flex-wrap items-center justify-center gap-3 mt-1 px-3 py-1 rounded-full border text-[10px] font-bold"
+          style={{
+            backgroundColor: isDark ? 'rgba(15, 23, 42, 0.75)' : '#f8fafc',
+            borderColor: isDark ? '#334155' : '#cbd5e1',
+            color: textColor
+          }}
+        >
+          <span className="flex items-center gap-1.5">
+            <span className="w-2.5 h-2.5 rounded-full inline-block" style={{ backgroundColor: polyStroke }} />
+            <span>Actual ({data?.overallScore ?? '-'}p)</span>
+          </span>
+          <span className="flex items-center gap-1.5" style={{ color: subtextColor }}>
+            <span
+              className="w-3.5 h-0 inline-block border-t-2 border-dashed"
+              style={{ borderColor: compStroke }}
+            />
+            <span>Antes: {comparisonData.label} ({comparisonData.overallScore ?? '-'}p)</span>
+          </span>
+          {typeof comparisonData.scoreDelta === 'number' && comparisonData.scoreDelta !== 0 && (
+            <span
+              className="font-mono font-black"
+              style={{ color: comparisonData.scoreDelta > 0 ? '#10b981' : '#f59e0b' }}
+            >
+              {comparisonData.scoreDelta > 0 ? `+${comparisonData.scoreDelta} pts` : `${comparisonData.scoreDelta} pts`}
+            </span>
+          )}
+        </div>
+      )}
     </div>
   );
 };

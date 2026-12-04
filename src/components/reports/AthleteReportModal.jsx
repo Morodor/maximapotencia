@@ -23,45 +23,66 @@ import {
 } from 'lucide-react';
 
 export const AthleteReportModal = ({ athlete, isOpen, onClose }) => {
-  const { rmRecords, powerRecords, getAthleteGroups, currentCoach, showNotification, activeGymId, registeredGyms, profile } = useApp();
+  const { athletes, rmRecords, powerRecords, getAthleteGroups, currentCoach, showNotification, activeGymId, registeredGyms, profile } = useApp();
   const reportRef = useRef(null);
+
+  const liveAthlete = useMemo(
+    () => (athlete ? athletes.find(a => a.id === athlete.id) || athlete : null),
+    [athletes, athlete]
+  );
 
   const [pdfTheme, setPdfTheme] = useState('light');
   const [isExporting, setIsExporting] = useState(false);
   const [coachNotes, setCoachNotes] = useState('');
   const [athletePhone, setAthletePhone] = useState(athlete?.phone || '');
+  const [compareMode, setCompareMode] = useState('auto');
 
   const perf = useMemo(
-    () => (athlete ? computeAthletePerformance(athlete, rmRecords, powerRecords) : null),
-    [athlete, rmRecords, powerRecords]
+    () => (liveAthlete ? computeAthletePerformance(liveAthlete, rmRecords, powerRecords) : null),
+    [liveAthlete, rmRecords, powerRecords]
   );
 
   useEffect(() => {
-    setAthletePhone(athlete?.phone || '');
-  }, [athlete?.id, athlete?.phone]);
+    setAthletePhone(liveAthlete?.phone || '');
+    setCompareMode('auto');
+  }, [liveAthlete?.id, liveAthlete?.phone]);
 
   // Inicializar diagnóstico y sugerencia automática considerando la edad y perfil del atleta
   useEffect(() => {
     if (perf?.autoCoachSuggestion) {
       setCoachNotes(perf.autoCoachSuggestion);
     }
-  }, [athlete?.id, perf?.autoCoachSuggestion]);
+  }, [liveAthlete?.id, perf?.autoCoachSuggestion]);
 
-  if (!isOpen || !athlete || !perf) return null;
+  if (!isOpen || !liveAthlete || !perf) return null;
 
-  const athleteGroups = getAthleteGroups(athlete);
+  const athleteGroups = getAthleteGroups(liveAthlete);
   const activeGymObj = registeredGyms?.find(g => g.id === activeGymId);
   const gymName = activeGymObj?.name || profile?.gymName || 'Máxima Potencia Club';
+
+  const resolvedCompareKey = (() => {
+    if (compareMode !== 'auto') return compareMode;
+    if (perf.radarSnapshots?.d90?.hasData) return 'd90';
+    if (perf.radarSnapshots?.initial?.hasData) return 'initial';
+    if (perf.radarSnapshots?.d180?.hasData) return 'd180';
+    return 'none';
+  })();
+
+  const activeComparison =
+    resolvedCompareKey !== 'none' && perf.radarSnapshots?.[resolvedCompareKey]?.hasData
+      ? perf.radarSnapshots[resolvedCompareKey]
+      : null;
 
   const handleDownloadPdf = async () => {
     setIsExporting(true);
     try {
       await generateAthletePdfReport({
-        athlete,
+        athlete: liveAthlete,
         athleteGroups,
         currentCoach,
         gymName,
         perf,
+        comparisonData: activeComparison,
         coachNotes,
         theme: pdfTheme
       });
@@ -261,6 +282,18 @@ export const AthleteReportModal = ({ athlete, isOpen, onClose }) => {
           </div>
 
           <div className="flex items-center gap-2">
+            <select
+              value={resolvedCompareKey}
+              onChange={(e) => setCompareMode(e.target.value)}
+              className="bg-slate-950 border border-slate-800 rounded-xl px-2.5 py-2 text-xs font-bold text-slate-200 focus:outline-none focus:ring-1 focus:ring-red-500"
+              title="Comparar Radar 8D (Antes vs Ahora)"
+            >
+              <option value="none">Radar: Solo Actual</option>
+              {perf.radarSnapshots?.initial?.hasData && <option value="initial">Comparar: Base Inicial</option>}
+              {perf.radarSnapshots?.d90?.hasData && <option value="d90">Comparar: Hace 90 días</option>}
+              {perf.radarSnapshots?.d180?.hasData && <option value="d180">Comparar: Hace 180 días</option>}
+            </select>
+
             <button
               type="button"
               onClick={handleDownloadPdf}
@@ -379,10 +412,11 @@ export const AthleteReportModal = ({ athlete, isOpen, onClose }) => {
                       "{athlete.nickname}"
                     </p>
                   )}
-                  {perf.ageInfo.age !== null && (
+                  {(perf.ageInfo.age !== null || perf.iwfCategory.code !== 'Sin peso') && (
                     <p className="text-xs font-bold mt-1" style={{ color: paperColors.amber }}>
-                      Categoría {perf.ageInfo.category}
-                      {perf.ageInfo.bonusPct > 0 ? ` • Bonificación por edad +${perf.ageInfo.bonusPct}%` : ''}
+                      {perf.ageInfo.age !== null ? `Categoría ${perf.ageInfo.category}` : ''}
+                      {perf.ageInfo.bonusPct > 0 ? ` • Bono edad +${perf.ageInfo.bonusPct}%` : ''}
+                      {perf.iwfCategory.code !== 'Sin peso' ? ` • ${perf.iwfCategory.fullLabel}` : ''}
                     </p>
                   )}
                   {athleteGroups.length > 0 && (
@@ -441,7 +475,7 @@ export const AthleteReportModal = ({ athlete, isOpen, onClose }) => {
                 <p className="text-xs mb-3" style={{ color: paperColors.muted }}>
                   Sentadillas, Empuje Superior, Olímpicos DLP, CMJ Promedio, Fuerza Relativa y VBT Pico/Media (puntajes ajustados por edad).
                 </p>
-                <RadarChart data={perf.radarData} theme={pdfTheme} size={280} />
+                <RadarChart data={perf.radarData} comparisonData={activeComparison} theme={pdfTheme} size={280} />
               </div>
 
               <div className="md:col-span-6 space-y-2">

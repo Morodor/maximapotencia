@@ -19,7 +19,10 @@ import {
   Gauge,
   Cake,
   Dumbbell,
-  Clock
+  Clock,
+  Flame,
+  Scale,
+  CheckCircle2
 } from 'lucide-react';
 import { VolumeBarChart } from '../charts/VolumeBarChart';
 import { RadarChart } from '../reports/RadarChart';
@@ -56,6 +59,7 @@ export const DashboardView = () => {
   const [selectedGroupFilter, setSelectedGroupFilter] = useState('all');
   const [analyticsTab, setAnalyticsTab] = useState('radar'); // 'radar' | 'volume' | 'zones'
   const [leaderboardMetric, setLeaderboardMetric] = useState('score');
+  const [monitorTab, setMonitorTab] = useState('plateau'); // 'plateau' | 'weighin' | 'inactive'
 
   // Modales directos desde el Command Center
   const [profileAthlete, setProfileAthlete] = useState(null);
@@ -89,13 +93,25 @@ export const DashboardView = () => {
     return sessions.filter(s => s.attendees?.some(id => filteredAthleteIds.has(id)));
   }, [sessions, selectedGroupFilter, filteredAthleteIds]);
 
-  // Motor analítico 7D de equipo
+  const activeGroup = groups.find(g => g.id === selectedGroupFilter);
+
+  // Motor analítico 8D de equipo + Asistencia por cuadrilla + Racha + Plateau
   const teamStats = useMemo(
-    () => computeTeamPerformance(filteredAthletes, filteredRMRecords, filteredPowerRecords, filteredSessions),
-    [filteredAthletes, filteredRMRecords, filteredPowerRecords, filteredSessions]
+    () => computeTeamPerformance(
+      filteredAthletes,
+      filteredRMRecords,
+      filteredPowerRecords,
+      filteredSessions,
+      selectedGroupFilter === 'all' ? groups : (activeGroup ? [activeGroup] : [])
+    ),
+    [filteredAthletes, filteredRMRecords, filteredPowerRecords, filteredSessions, selectedGroupFilter, groups, activeGroup]
   );
 
-  const activeGroup = groups.find(g => g.id === selectedGroupFilter);
+  // Panorama completo de asistencia de todas las cuadrillas
+  const allSquadsAttendance = useMemo(
+    () => computeTeamPerformance(athletes, rmRecords, powerRecords, sessions, groups).squadAttendance,
+    [athletes, rmRecords, powerRecords, sessions, groups]
+  );
 
   // Leaderboard dinámico según métrica seleccionada
   const leaderboardEntries = useMemo(() => {
@@ -414,15 +430,19 @@ export const DashboardView = () => {
 
         <div className="bg-slate-900 border border-slate-800 p-4 rounded-2xl flex flex-col justify-between">
           <div className="flex items-center justify-between text-slate-400 mb-1">
-            <span className="text-[10px] font-extrabold uppercase tracking-wider">Pulso 30 Días</span>
-            <ClipboardList className="w-4 h-4 text-emerald-400" />
+            <span className="text-[10px] font-extrabold uppercase tracking-wider">Asistencia & Racha</span>
+            <Flame className="w-4 h-4 text-orange-400" />
           </div>
           <div className="flex items-baseline gap-2">
-            <span className="text-2xl font-black font-mono text-white">{teamStats.sessionsLast7d}</span>
-            <span className="text-xs text-emerald-400 font-bold">ses. 7d</span>
+            <span className="text-2xl font-black font-mono text-emerald-400">
+              {teamStats.sessionsLast30d > 0 ? `${teamStats.globalAttendancePct}%` : `${teamStats.sessionsLast7d}`}
+            </span>
+            <span className="text-xs text-orange-400 font-bold font-mono">
+              {teamStats.weeklyStreak > 0 ? `🔥 ${teamStats.weeklyStreak} sem.` : `${teamStats.sessionsLast30d} ses.`}
+            </span>
           </div>
           <p className="text-[11px] text-slate-500 mt-1 truncate">
-            +{teamStats.recordsLast30d} marcas en 30d
+            {teamStats.sessionsLast30d} ses. (30d) • {teamStats.plateauAthletes.length} plateau
           </p>
         </div>
       </section>
@@ -655,10 +675,303 @@ export const DashboardView = () => {
         </div>
       </section>
 
-      {/* 4. FILA OPERATIVA DE PISO: Pizarra Última Sesión + Alertas de Seguimiento + Feed en Vivo */}
+      {/* 4. CONTROL DE ASISTENCIA MENSUAL POR CUADRILLA, RACHA ACTIVA & DETECTOR DE ESTANCAMIENTO (PLATEAU +45D) */}
+      <section className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        {/* Panel Izquierdo: % de Asistencia Real por Cuadrilla (30 días) y Racha */}
+        <div className="lg:col-span-6 bg-slate-900 border border-slate-800 rounded-3xl p-5 sm:p-6 shadow-xl flex flex-col justify-between">
+          <div>
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 mb-4 border-b border-slate-800">
+              <div>
+                <h3 className="text-base sm:text-lg font-bold text-white flex items-center gap-2">
+                  <Flame className="w-5 h-5 text-orange-400" />
+                  <span>Asistencia Mensual & Racha por Cuadrilla</span>
+                </h3>
+                <p className="text-xs text-slate-400">
+                  Porcentaje de asistencia real a las sesiones de los últimos 30 días y semanas consecutivas activas
+                </p>
+              </div>
+              <span className="text-xs font-mono font-black px-3 py-1 rounded-full bg-orange-500/15 text-orange-300 border border-orange-500/30">
+                🔥 Racha Equipo: {teamStats.weeklyStreak} {teamStats.weeklyStreak === 1 ? 'semana' : 'semanas'}
+              </span>
+            </div>
+
+            {allSquadsAttendance.length === 0 ? (
+              <div className="py-8 text-center space-y-2">
+                <p className="text-xs text-slate-400">
+                  Asistencia general del plantel (30d): <strong className="text-emerald-400 font-mono">{teamStats.globalAttendancePct}%</strong> ({teamStats.sessionsLast30d} sesiones).
+                </p>
+                <p className="text-[11px] text-slate-500">
+                  Crea cuadrillas en la vista Atletas para desglosar el % de asistencia por grupo.
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {allSquadsAttendance.map((sq) => {
+                  const barColor = sq.attendancePct >= 80
+                    ? '#10b981'
+                    : sq.attendancePct >= 50
+                      ? '#f59e0b'
+                      : sq.sessionsCount === 0
+                        ? '#475569'
+                        : '#ef4444';
+
+                  return (
+                    <div
+                      key={sq.groupId}
+                      onClick={() => setSelectedGroupFilter(selectedGroupFilter === sq.groupId ? 'all' : sq.groupId)}
+                      className={`p-3 rounded-2xl border transition-all cursor-pointer ${
+                        selectedGroupFilter === sq.groupId
+                          ? 'bg-slate-800 border-slate-600 shadow'
+                          : 'bg-slate-800/40 border-slate-800 hover:border-slate-700'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2 text-xs mb-1.5">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="w-3 h-3 rounded-full shrink-0" style={{ backgroundColor: sq.color }} />
+                          <span className="font-bold text-white truncate">{sq.name}</span>
+                          <span className="text-[10px] font-mono text-slate-400 shrink-0">
+                            ({sq.memberCount} atl. • {sq.sessionsCount} ses. mes)
+                          </span>
+                        </div>
+
+                        <div className="flex items-center gap-2 shrink-0">
+                          {sq.streakWeeks > 0 && (
+                            <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-orange-500/15 text-orange-300 border border-orange-500/25">
+                              🔥 {sq.streakWeeks} sem
+                            </span>
+                          )}
+                          <span className="font-mono font-black text-sm" style={{ color: barColor }}>
+                            {sq.sessionsCount > 0 ? `${sq.attendancePct}%` : 'Sin ses.'}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="w-full h-2.5 bg-slate-950 rounded-full overflow-hidden">
+                        <div
+                          className="h-full rounded-full transition-all duration-500"
+                          style={{
+                            width: `${sq.sessionsCount > 0 ? Math.max(5, sq.attendancePct) : 0}%`,
+                            backgroundColor: barColor
+                          }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          <div className="pt-4 mt-4 border-t border-slate-800/80 flex items-center justify-between text-xs">
+            <span className="text-slate-500">
+              Toca una cuadrilla para filtrar el Dashboard
+            </span>
+            <button
+              type="button"
+              onClick={() => setCurrentPanel('sessions')}
+              className="font-bold text-emerald-400 hover:text-emerald-300 flex items-center gap-1"
+            >
+              <span>Registrar Asistencia en Sesión</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+
+        {/* Panel Derecho: Detector de Estancamiento (Plateau +45d <90% 1RM), Pesaje Mensual (+30d) e Inactividad */}
+        <div className="lg:col-span-6 bg-slate-900 border border-slate-800 rounded-3xl p-5 sm:p-6 shadow-xl flex flex-col justify-between">
+          <div>
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-800">
+              <div>
+                <h3 className="text-base sm:text-lg font-bold text-white flex items-center gap-2">
+                  <AlertCircle className="w-5 h-5 text-red-400" />
+                  <span>Detector de Estancamiento & Control Mensual</span>
+                </h3>
+                <p className="text-xs text-slate-400">
+                  Atletas con +45 días sin intentos ≥90% 1RM, pesaje mensual pendiente o inactividad
+                </p>
+              </div>
+            </div>
+
+            {/* Pestañas del Monitor */}
+            <div className="grid grid-cols-3 gap-1.5 p-1 my-3 bg-slate-950 rounded-xl border border-slate-800 text-[11px]">
+              <button
+                type="button"
+                onClick={() => setMonitorTab('plateau')}
+                className={`py-2 px-2 rounded-lg font-bold transition-all truncate ${
+                  monitorTab === 'plateau'
+                    ? 'bg-red-600 text-white shadow'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                Plateau +45d ({teamStats.plateauAthletes.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setMonitorTab('weighin')}
+                className={`py-2 px-2 rounded-lg font-bold transition-all truncate ${
+                  monitorTab === 'weighin'
+                    ? 'bg-amber-500 text-slate-950 shadow'
+                    : 'text-amber-400/85 hover:text-amber-300'
+                }`}
+              >
+                Pesaje 30d ({teamStats.weighInDueAthletes.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setMonitorTab('inactive')}
+                className={`py-2 px-2 rounded-lg font-bold transition-all truncate ${
+                  monitorTab === 'inactive'
+                    ? 'bg-slate-700 text-white shadow'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                Inactivos 14d ({teamStats.inactiveAthletes.length})
+              </button>
+            </div>
+
+            {/* Contenido Pestaña 1: Plateau +45d sin intento >= 90% 1RM */}
+            {monitorTab === 'plateau' && (
+              teamStats.plateauAthletes.length === 0 ? (
+                <div className="py-10 text-center space-y-1.5">
+                  <CheckCircle2 className="w-7 h-7 text-emerald-400 mx-auto" />
+                  <p className="text-xs font-bold text-emerald-400">¡Cero estancamiento detectado!</p>
+                  <p className="text-[11px] text-slate-500">
+                    Todos los atletas evaluados registran tests o intentos ≥90% 1RM en los últimos 45 días.
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {teamStats.plateauAthletes.slice(0, 5).map(({ athlete, metrics }) => (
+                    <div
+                      key={athlete.id}
+                      onClick={() => setProfileAthlete(athlete)}
+                      className="p-3 rounded-2xl bg-slate-800/50 hover:bg-slate-800 border border-red-500/25 flex items-center justify-between gap-2 cursor-pointer transition-colors"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <UserAvatar profile={athlete} size="sm" className="rounded-full" />
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-white truncate">{athlete.name}</p>
+                          <p className="text-[11px] text-red-400 truncate">
+                            {metrics.plateauInfo.daysSinceHeavyAttempt !== null
+                              ? `${metrics.plateauInfo.daysSinceHeavyAttempt} días sin ≥90% 1RM`
+                              : '+45 días sin registro pesado'}
+                            {metrics.plateauInfo.lastHeavyExercise
+                              ? ` • Últ: ${metrics.plateauInfo.lastHeavyExercise} (${metrics.plateauInfo.lastHeavyWeight}kg)`
+                              : ''}
+                          </p>
+                        </div>
+                      </div>
+                      <span className="text-[10px] font-bold px-2.5 py-1 rounded-lg bg-red-500/15 text-red-300 border border-red-500/30 shrink-0">
+                        Ver 8D →
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )
+            )}
+
+            {/* Contenido Pestaña 2: Solicitud de Pesaje Mensual (+30 días) */}
+            {monitorTab === 'weighin' && (
+              teamStats.weighInDueAthletes.length === 0 ? (
+                <div className="py-10 text-center space-y-1.5">
+                  <CheckCircle2 className="w-7 h-7 text-emerald-400 mx-auto" />
+                  <p className="text-xs font-bold text-emerald-400">¡Pesajes mensuales al día!</p>
+                  <p className="text-[11px] text-slate-500">
+                    Todo el plantel tiene su peso corporal y categoría IWF actualizados en los últimos 30 días.
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {teamStats.weighInDueAthletes.slice(0, 5).map(({ athlete, metrics }) => (
+                    <div
+                      key={athlete.id}
+                      onClick={() => setProfileAthlete(athlete)}
+                      className="p-3 rounded-2xl bg-slate-800/50 hover:bg-slate-800 border border-amber-500/25 flex items-center justify-between gap-2 cursor-pointer transition-colors"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <UserAvatar profile={athlete} size="sm" className="rounded-full" />
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-white truncate">
+                            {athlete.name}
+                            {metrics.weight > 0 ? ` (${metrics.weight} kg)` : ''}
+                          </p>
+                          <p className="text-[11px] text-amber-400 flex items-center gap-1 truncate">
+                            <Scale className="w-3 h-3 shrink-0" />
+                            <span>
+                              {metrics.weighInStatus.daysSinceWeighIn !== null
+                                ? `Hace ${metrics.weighInStatus.daysSinceWeighIn} días del último pesaje`
+                                : 'Solicitar pesaje mensual para Fuerza Relativa'}
+                            </span>
+                          </p>
+                        </div>
+                      </div>
+                      <span className="text-[10px] font-bold px-2.5 py-1 rounded-lg bg-amber-500/20 text-amber-300 border border-amber-500/30 shrink-0">
+                        Pesar →
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )
+            )}
+
+            {/* Contenido Pestaña 3: Inactivos +14d */}
+            {monitorTab === 'inactive' && (
+              teamStats.inactiveAthletes.length === 0 ? (
+                <div className="py-10 text-center space-y-1.5">
+                  <CheckCircle2 className="w-7 h-7 text-emerald-400 mx-auto" />
+                  <p className="text-xs font-bold text-emerald-400">¡Todo el plantel está activo!</p>
+                  <p className="text-[11px] text-slate-500">Todos registran mediciones en los últimos 14 días.</p>
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {teamStats.inactiveAthletes.slice(0, 5).map(({ athlete, metrics }) => (
+                    <div
+                      key={athlete.id}
+                      onClick={() => setProfileAthlete(athlete)}
+                      className="p-3 rounded-2xl bg-slate-800/50 hover:bg-slate-800 border border-slate-700/50 flex items-center justify-between gap-2 cursor-pointer transition-colors"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <UserAvatar profile={athlete} size="sm" className="rounded-full" />
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-white truncate">{athlete.name}</p>
+                          <p className="text-[11px] text-slate-400 flex items-center gap-1">
+                            <Clock className="w-3 h-3 text-amber-400" />
+                            <span>
+                              {metrics.daysSinceLastRecord === null
+                                ? 'Sin evaluaciones aún'
+                                : `Hace ${metrics.daysSinceLastRecord} días sin registros`}
+                            </span>
+                          </p>
+                        </div>
+                      </div>
+                      <Eye className="w-4 h-4 text-slate-400 shrink-0" />
+                    </div>
+                  ))}
+                </div>
+              )
+            )}
+          </div>
+
+          <div className="pt-4 mt-4 border-t border-slate-800/80 flex items-center justify-between text-xs">
+            <span className="text-slate-500">
+              Toca un atleta para abrir su ficha o registrar su peso del mes
+            </span>
+            <button
+              type="button"
+              onClick={() => setCurrentPanel('1rm')}
+              className="font-bold text-red-400 hover:text-red-300 flex items-center gap-1"
+            >
+              <span>Tomar Test 1RM</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+      </section>
+
+      {/* 5. FILA OPERATIVA DE PISO: Pizarra Última Sesión + Feed en Vivo */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Pizarra de Entrenamiento (Workout Whiteboard) */}
-        <div className="lg:col-span-4 bg-slate-900 border border-slate-800 rounded-2xl p-5 flex flex-col justify-between">
+        <div className="lg:col-span-6 bg-slate-900 border border-slate-800 rounded-2xl p-5 flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between pb-3 mb-3 border-b border-slate-800">
               <h3 className="text-sm font-extrabold uppercase tracking-wider text-white flex items-center gap-2">
@@ -695,7 +1008,7 @@ export const DashboardView = () => {
                   <span>{latestSession.attendees?.length || 0} atletas convocados</span>
                 </p>
 
-                <div className="space-y-2 pt-1">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
                   {(latestSession.blocks || []).slice(0, 4).map((b, i) => {
                     const exNames = (Array.isArray(b.exercises) ? b.exercises : [])
                       .map(ex => typeof ex === 'string' ? ex : (ex?.name || ''))
@@ -723,56 +1036,8 @@ export const DashboardView = () => {
           </div>
         </div>
 
-        {/* Radar de Seguimiento del Coach (Atletas por evaluar / Sin edad) */}
-        <div className="lg:col-span-4 bg-slate-900 border border-slate-800 rounded-2xl p-5 flex flex-col justify-between">
-          <div>
-            <div className="flex items-center justify-between pb-3 mb-3 border-b border-slate-800">
-              <h3 className="text-sm font-extrabold uppercase tracking-wider text-white flex items-center gap-2">
-                <AlertCircle className="w-4 h-4 text-amber-400" />
-                <span>Monitoreo del Coach</span>
-              </h3>
-              <span className="text-[11px] font-mono text-slate-400">
-                {teamStats.inactiveAthletes.length} alertas
-              </span>
-            </div>
-
-            {teamStats.inactiveAthletes.length === 0 ? (
-              <div className="py-8 text-center space-y-1.5">
-                <p className="text-xs font-bold text-emerald-400">¡Todo el plantel está al día!</p>
-                <p className="text-[11px] text-slate-500">Todos los atletas registran mediciones en los últimos 14 días.</p>
-              </div>
-            ) : (
-              <div className="space-y-2">
-                {teamStats.inactiveAthletes.slice(0, 5).map(({ athlete, metrics }) => (
-                  <div
-                    key={athlete.id}
-                    onClick={() => setProfileAthlete(athlete)}
-                    className="p-2.5 rounded-xl bg-slate-800/50 hover:bg-slate-800 border border-slate-700/50 flex items-center justify-between gap-2 cursor-pointer transition-colors"
-                  >
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <UserAvatar profile={athlete} size="xs" className="rounded-full" />
-                      <div className="min-w-0">
-                        <p className="text-xs font-bold text-white truncate">{athlete.name}</p>
-                        <p className="text-[10px] text-amber-400 flex items-center gap-1">
-                          <Clock className="w-3 h-3" />
-                          <span>
-                            {metrics.daysSinceLastRecord === null
-                              ? 'Sin evaluaciones aún'
-                              : `Hace ${metrics.daysSinceLastRecord} días sin test`}
-                          </span>
-                        </p>
-                      </div>
-                    </div>
-                    <Eye className="w-4 h-4 text-slate-400 shrink-0" />
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
-
         {/* Feed en Vivo de Últimas Marcas */}
-        <div className="lg:col-span-4 bg-slate-900 border border-slate-800 rounded-2xl p-5 flex flex-col justify-between">
+        <div className="lg:col-span-6 bg-slate-900 border border-slate-800 rounded-2xl p-5 flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between pb-3 mb-3 border-b border-slate-800">
               <h3 className="text-sm font-extrabold uppercase tracking-wider text-white flex items-center gap-2">

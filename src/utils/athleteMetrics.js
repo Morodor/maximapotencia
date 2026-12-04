@@ -2,6 +2,69 @@
 import { VELOCITY_ZONES } from './vbtAnalysis';
 
 /**
+ * Categorías Oficiales de Peso Corporal IWF (Vigentes desde Agosto 2026 + marca Olímpica LA28)
+ */
+export const IWF_CATEGORIES = {
+  M: [
+    { max: 60, code: '60 kg', isOlympic: false },
+    { max: 65, code: '65 kg', isOlympic: true },
+    { max: 70, code: '70 kg', isOlympic: false },
+    { max: 75, code: '75 kg', isOlympic: true },
+    { max: 85, code: '85 kg', isOlympic: true },
+    { max: 95, code: '95 kg', isOlympic: true },
+    { max: 110, code: '110 kg', isOlympic: true },
+    { max: Infinity, code: '+110 kg', isOlympic: true }
+  ],
+  F: [
+    { max: 49, code: '49 kg', isOlympic: false },
+    { max: 53, code: '53 kg', isOlympic: true },
+    { max: 57, code: '57 kg', isOlympic: false },
+    { max: 61, code: '61 kg', isOlympic: true },
+    { max: 69, code: '69 kg', isOlympic: true },
+    { max: 77, code: '77 kg', isOlympic: true },
+    { max: 86, code: '86 kg', isOlympic: true },
+    { max: Infinity, code: '+86 kg', isOlympic: true }
+  ]
+};
+
+/**
+ * Determina la categoría oficial IWF según peso corporal y sexo ('M' | 'F')
+ */
+export const getIwfCategory = (weightKg, sex = 'M') => {
+  const w = parseFloat(weightKg) || 0;
+  const normalizedSex = String(sex || 'M').toUpperCase() === 'F' ? 'F' : 'M';
+  const genderLabel = normalizedSex === 'F' ? 'Femenino' : 'Masculino';
+
+  if (w <= 0) {
+    return {
+      code: 'Sin peso',
+      fullLabel: 'Sin categoría IWF',
+      sex: normalizedSex,
+      genderLabel,
+      isOlympic: false,
+      limit: null,
+      marginToLimit: null
+    };
+  }
+
+  const list = IWF_CATEGORIES[normalizedSex];
+  const found = list.find(c => w <= c.max) || list[list.length - 1];
+  const marginToLimit = Number.isFinite(found.max)
+    ? Math.round((found.max - w) * 10) / 10
+    : null;
+
+  return {
+    code: found.code,
+    fullLabel: `IWF ${found.code} (${genderLabel})`,
+    sex: normalizedSex,
+    genderLabel,
+    isOlympic: found.isOlympic,
+    limit: Number.isFinite(found.max) ? found.max : null,
+    marginToLimit
+  };
+};
+
+/**
  * Calcula la edad exacta en años a partir de fecha YYYY-MM-DD
  */
 export const calculateAge = (dob) => {
@@ -19,7 +82,6 @@ export const calculateAge = (dob) => {
 
 /**
  * Factor de ajuste por edad inspirado en coeficientes IWF / IPF Master & Juvenil.
- * A mayor edad (30+), un buen rendimiento otorga bonificación progresiva en puntaje (0-100).
  */
 export const getAgeAdjustment = (dob) => {
   const age = calculateAge(dob);
@@ -130,21 +192,220 @@ export const isCMJExercise = (name = '') => {
   return s.includes('cmj') || s.includes('salto') || s.includes('abalakov') || s.includes('drop jump');
 };
 
-const parseRecordDate = (d) => {
+export const parseRecordDate = (d) => {
   if (!d) return new Date(0);
   if (d?.toDate) return d.toDate();
+  if (typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d.trim())) {
+    const [y, m, day] = d.trim().split('-').map(Number);
+    return new Date(y, m - 1, day, 12, 0, 0);
+  }
   const parsed = new Date(d);
   return Number.isNaN(parsed.getTime()) ? new Date(0) : parsed;
 };
 
 /**
- * Calcula los 8 indicadores oficiales, Radar 8D (octágono simétrico) y diagnóstico con edad para un atleta.
+ * Normaliza el historial de peso corporal de un atleta y evalúa si requiere pesaje mensual (>=30 días)
+ */
+export const normalizeAthleteWeightHistory = (athlete) => {
+  const currentWeight = parseFloat(athlete?.weight) || 0;
+  const rawList = Array.isArray(athlete?.weightHistory) ? athlete.weightHistory : [];
+
+  const validEntries = rawList
+    .map(item => ({
+      date: item?.date || '',
+      dateObj: parseRecordDate(item?.date),
+      weight: parseFloat(item?.weight) || 0,
+      note: item?.note || ''
+    }))
+    .filter(item => item.weight > 0 && item.dateObj.getTime() > 0)
+    .sort((a, b) => a.dateObj - b.dateObj);
+
+  // Si aún no existe arreglo weightHistory pero tiene peso actual, crear punto base
+  if (validEntries.length === 0 && currentWeight > 0) {
+    const fallbackDate = athlete?.lastWeighInDate
+      ? parseRecordDate(athlete.lastWeighInDate)
+      : athlete?.createdAt
+        ? parseRecordDate(athlete.createdAt)
+        : null;
+    const isoStr = fallbackDate && fallbackDate.getTime() > 0
+      ? fallbackDate.toISOString().split('T')[0]
+      : '';
+    return {
+      entries: isoStr
+        ? [{ date: isoStr, dateObj: fallbackDate, weight: currentWeight, synthetic: true }]
+        : [{ date: 'Base', dateObj: new Date(0), weight: currentWeight, synthetic: true }],
+      hasExplicitWeighDate: Boolean(athlete?.lastWeighInDate)
+    };
+  }
+
+  return {
+    entries: validEntries,
+    hasExplicitWeighDate: validEntries.length > 0 || Boolean(athlete?.lastWeighInDate)
+  };
+};
+
+/**
+ * Obtiene el peso corporal vigente en o antes de una fecha dada
+ */
+const getWeightAtDate = (weightEntries = [], targetDate, fallbackWeight = 0) => {
+  if (!weightEntries || weightEntries.length === 0) return fallbackWeight;
+  const t = targetDate.getTime();
+  const candidates = weightEntries.filter(e => e.dateObj.getTime() > 0 && e.dateObj.getTime() <= t);
+  if (candidates.length > 0) {
+    return candidates[candidates.length - 1].weight;
+  }
+  return weightEntries[0]?.weight || fallbackWeight;
+};
+
+/**
+ * Motor interno reutilizable para evaluar un conjunto de registros (Actual o Snapshot Histórico)
+ */
+const evaluatePerformanceSubset = (loadEntries = [], powerEntries = [], bw = 0, ageMult = 1.0) => {
+  const pickBest = (predicate) => {
+    const matches = loadEntries.filter(e => predicate(e.exercise)).sort((a, b) => b.weight - a.weight);
+    return {
+      best: matches[0]?.weight || 0,
+      bestExercise: matches[0]?.exercise || '',
+      count: matches.length
+    };
+  };
+
+  const backSquatStats = pickBest(isBackSquatExercise);
+  const frontSquatStats = pickBest(isFrontSquatExercise);
+  const upperPushStats = pickBest(isUpperPushExercise);
+  const cleanStats = pickBest(isCleanDLPExercise);
+  const snatchStats = pickBest(isSnatchDLPExercise);
+
+  const bestBackSquat = backSquatStats.best;
+  const bestFrontSquat = frontSquatStats.best;
+  const bestUpperPush = upperPushStats.best;
+  const bestClean = cleanStats.best;
+  const bestSnatch = snatchStats.best;
+
+  const strictCMJ = powerEntries
+    .filter(p => String(p.exercise || '').toLowerCase().includes('cmj') && (parseFloat(p.distance) || 0) > 0)
+    .map(p => parseFloat(p.distance));
+  const fallbackJumps = powerEntries
+    .filter(p => isCMJExercise(p.exercise) && (parseFloat(p.distance) || 0) > 0)
+    .map(p => parseFloat(p.distance));
+  const cmjValues = strictCMJ.length > 0 ? strictCMJ : fallbackJumps;
+
+  const avgCMJ = cmjValues.length > 0
+    ? Math.round((cmjValues.reduce((s, v) => s + v, 0) / cmjValues.length) * 10) / 10
+    : 0;
+  const bestCMJ = cmjValues.length > 0
+    ? Math.round(Math.max(...cmjValues) * 10) / 10
+    : 0;
+
+  const velocities = powerEntries
+    .map(p => parseFloat(p.velocity) || 0)
+    .filter(v => v > 0);
+  const peakVelocity = velocities.length > 0
+    ? Math.round(Math.max(...velocities) * 100) / 100
+    : 0;
+  const avgVelocity = velocities.length > 0
+    ? Math.round((velocities.reduce((s, v) => s + v, 0) / velocities.length) * 100) / 100
+    : 0;
+
+  const relBackSquat = bw > 0 && bestBackSquat > 0 ? Math.round((bestBackSquat / bw) * 100) / 100 : 0;
+  const relFrontSquat = bw > 0 && bestFrontSquat > 0 ? Math.round((bestFrontSquat / bw) * 100) / 100 : 0;
+  const relUpperPush = bw > 0 && bestUpperPush > 0 ? Math.round((bestUpperPush / bw) * 100) / 100 : 0;
+  const relClean = bw > 0 && bestClean > 0 ? Math.round((bestClean / bw) * 100) / 100 : 0;
+  const relSnatch = bw > 0 && bestSnatch > 0 ? Math.round((bestSnatch / bw) * 100) / 100 : 0;
+
+  const bestByExerciseMap = {};
+  loadEntries.forEach((e) => {
+    const key = (e.exercise || '').trim().toLowerCase();
+    if (!key) return;
+    if (!bestByExerciseMap[key] || e.weight > bestByExerciseMap[key]) {
+      bestByExerciseMap[key] = e.weight;
+    }
+  });
+
+  const pillarRatios = [relBackSquat, relFrontSquat, relUpperPush, relClean, relSnatch].filter(r => r > 0);
+  const allExerciseRatios = bw > 0
+    ? Object.values(bestByExerciseMap).map(w => w / bw).filter(r => r > 0)
+    : [];
+
+  const avgRelStrength = pillarRatios.length > 0
+    ? Math.round((pillarRatios.reduce((s, r) => s + r, 0) / pillarRatios.length) * 100) / 100
+    : allExerciseRatios.length > 0
+      ? Math.round((allExerciseRatios.reduce((s, r) => s + r, 0) / allExerciseRatios.length) * 100) / 100
+      : 0;
+
+  const refBw = bw > 0 ? bw : 78;
+  const scoreFromRatio = (val, targetMax) => {
+    if (!val || val <= 0) return 15;
+    const raw = (val / targetMax) * 100 * ageMult;
+    return Math.max(18, Math.min(100, Math.round(raw)));
+  };
+
+  const backSquatScore = scoreFromRatio(bestBackSquat / refBw, 2.0);
+  const frontSquatScore = scoreFromRatio(bestFrontSquat / refBw, 1.7);
+  const upperPushScore = scoreFromRatio(bestUpperPush / refBw, 1.4);
+  const cleanScore = scoreFromRatio(bestClean / refBw, 1.45);
+  const snatchScore = scoreFromRatio(bestSnatch / refBw, 1.15);
+  const cmjScore = scoreFromRatio(avgCMJ, 48);
+  const relStrengthScore = scoreFromRatio(avgRelStrength, 1.50);
+  const vbtComposite = peakVelocity > 0 ? (peakVelocity * 0.6 + avgVelocity * 0.4) : 0;
+  const vbtScore = scoreFromRatio(vbtComposite, 1.10);
+
+  const axes = [
+    { key: 'backSquat', label: 'Sent. Posterior', shortLabel: 'Sent. Post.', raw: bestBackSquat > 0 ? `${bestBackSquat} kg` : 'N/R', numVal: bestBackSquat, score: backSquatScore },
+    { key: 'frontSquat', label: 'Sent. Anterior', shortLabel: 'Sent. Ant.', raw: bestFrontSquat > 0 ? `${bestFrontSquat} kg` : 'N/R', numVal: bestFrontSquat, score: frontSquatScore },
+    { key: 'upperPush', label: 'Empuje Superior', shortLabel: 'Empuje Sup.', raw: bestUpperPush > 0 ? `${bestUpperPush} kg` : 'N/R', numVal: bestUpperPush, score: upperPushScore },
+    { key: 'clean', label: 'Clean (DLP)', shortLabel: 'Clean DLP', raw: bestClean > 0 ? `${bestClean} kg` : 'N/R', numVal: bestClean, score: cleanScore },
+    { key: 'snatch', label: 'Snatch (DLP)', shortLabel: 'Snatch DLP', raw: bestSnatch > 0 ? `${bestSnatch} kg` : 'N/R', numVal: bestSnatch, score: snatchScore },
+    { key: 'cmj', label: 'CMJ Promedio', shortLabel: 'CMJ Prom.', raw: avgCMJ > 0 ? `${avgCMJ} cm` : 'N/R', numVal: avgCMJ, score: cmjScore },
+    { key: 'relStrength', label: 'Fuerza Relativa', shortLabel: 'F. Relativa', raw: avgRelStrength > 0 ? `${avgRelStrength}x BW` : 'N/R', numVal: avgRelStrength, score: relStrengthScore },
+    { key: 'vbt', label: 'VBT Pico/Media', shortLabel: 'VBT P/M', raw: peakVelocity > 0 ? `${peakVelocity}/${avgVelocity} m/s` : 'N/R', numVal: peakVelocity, score: vbtScore }
+  ];
+
+  const activeAxisScores = axes.filter(a => a.raw !== 'N/R').map(a => a.score);
+  const overallScore = activeAxisScores.length > 0
+    ? Math.round(activeAxisScores.reduce((s, v) => s + v, 0) / activeAxisScores.length)
+    : 0;
+
+  return {
+    backSquatStats,
+    frontSquatStats,
+    upperPushStats,
+    cleanStats,
+    snatchStats,
+    bestBackSquat,
+    bestFrontSquat,
+    bestUpperPush,
+    bestClean,
+    bestSnatch,
+    avgCMJ,
+    bestCMJ,
+    cmjCount: cmjValues.length,
+    peakVelocity,
+    avgVelocity,
+    vbtCount: velocities.length,
+    relBackSquat,
+    relFrontSquat,
+    relUpperPush,
+    relClean,
+    relSnatch,
+    avgRelStrength,
+    bestByExerciseMap,
+    axes,
+    overallScore,
+    hasAnyData: activeAxisScores.length > 0
+  };
+};
+
+/**
+ * Calcula los 8 indicadores oficiales, Radar 8D Comparativo, Historial de Peso + IWF y Detector de Plateau (+45d <90% 1RM)
  */
 export const computeAthletePerformance = (athlete, rmRecords = [], powerRecords = []) => {
   const athleteId = athlete?.id;
   const weight = parseFloat(athlete?.weight) || 0;
   const height = parseFloat(athlete?.height) || 0;
+  const sex = athlete?.sex || 'M';
   const ageInfo = getAgeAdjustment(athlete?.dob);
+  const iwfCategory = getIwfCategory(weight, sex);
 
   const athRMs = athleteId ? rmRecords.filter(r => r.userId === athleteId) : [];
   const athPowers = athleteId ? powerRecords.filter(p => p.userId === athleteId) : [];
@@ -166,169 +427,186 @@ export const computeAthletePerformance = (athlete, rmRecords = [], powerRecords 
       }))
   ].filter(e => e.weight > 0);
 
-  const pickBestEntry = (predicate) => {
-    const matches = allLoadEntries.filter(e => predicate(e.exercise)).sort((a, b) => b.weight - a.weight);
-    return {
-      best: matches[0]?.weight || 0,
-      bestExercise: matches[0]?.exercise || '',
-      count: matches.length,
-      avg: matches.length > 0
-        ? Math.round((matches.reduce((sum, x) => sum + x.weight, 0) / matches.length) * 10) / 10
-        : 0
-    };
+  const parsedPowers = athPowers.map(p => ({
+    ...p,
+    dateObj: parseRecordDate(p.date)
+  }));
+
+  // 1. Evaluación Actual
+  const curr = evaluatePerformanceSubset(allLoadEntries, parsedPowers, weight, ageInfo.multiplier);
+
+  // 2. Normalización e Historial de Peso Corporal + Fuerza Relativa en el tiempo + Control Mensual (30d)
+  const { entries: weightEntries, hasExplicitWeighDate } = normalizeAthleteWeightHistory(athlete);
+  const lastWeighObj = athlete?.lastWeighInDate
+    ? parseRecordDate(athlete.lastWeighInDate)
+    : weightEntries.length > 0 && !weightEntries[weightEntries.length - 1].synthetic
+      ? weightEntries[weightEntries.length - 1].dateObj
+      : null;
+
+  const daysSinceWeighIn = lastWeighObj && lastWeighObj.getTime() > 0
+    ? Math.floor((Date.now() - lastWeighObj.getTime()) / (1000 * 60 * 60 * 24))
+    : null;
+
+  const weighInStatus = {
+    lastDate: lastWeighObj && lastWeighObj.getTime() > 0
+      ? lastWeighObj.toISOString().split('T')[0]
+      : null,
+    daysSinceWeighIn,
+    hasExplicitWeighDate,
+    needsMonthlyWeighIn: weight <= 0 || daysSinceWeighIn === null || daysSinceWeighIn >= 30
   };
 
-  const backSquatStats = pickBestEntry(isBackSquatExercise);
-  const frontSquatStats = pickBestEntry(isFrontSquatExercise);
-  const upperPushStats = pickBestEntry(isUpperPushExercise);
-  const cleanStats = pickBestEntry(isCleanDLPExercise);
-  const snatchStats = pickBestEntry(isSnatchDLPExercise);
-
-  const bestBackSquat = backSquatStats.best;
-  const bestFrontSquat = frontSquatStats.best;
-  const bestUpperPush = upperPushStats.best;
-  const bestClean = cleanStats.best;
-  const bestSnatch = snatchStats.best;
-
-  // Saltos CMJ Promedio + Pico
-  const strictCMJ = athPowers
-    .filter(p => String(p.exercise || '').toLowerCase().includes('cmj') && (parseFloat(p.distance) || 0) > 0)
-    .map(p => parseFloat(p.distance));
-  const fallbackJumps = athPowers
-    .filter(p => isCMJExercise(p.exercise) && (parseFloat(p.distance) || 0) > 0)
-    .map(p => parseFloat(p.distance));
-  const cmjValues = strictCMJ.length > 0 ? strictCMJ : fallbackJumps;
-
-  const avgCMJ = cmjValues.length > 0
-    ? Math.round((cmjValues.reduce((s, v) => s + v, 0) / cmjValues.length) * 10) / 10
-    : 0;
-  const bestCMJ = cmjValues.length > 0
-    ? Math.round(Math.max(...cmjValues) * 10) / 10
-    : 0;
-
-  // Velocidad VBT Pico y Media
-  const velocities = athPowers
-    .map(p => parseFloat(p.velocity) || 0)
-    .filter(v => v > 0);
-  const peakVelocity = velocities.length > 0
-    ? Math.round(Math.max(...velocities) * 100) / 100
-    : 0;
-  const avgVelocity = velocities.length > 0
-    ? Math.round((velocities.reduce((s, v) => s + v, 0) / velocities.length) * 100) / 100
-    : 0;
-
-  // Fuerza Relativa individual y Promedio Global
-  const relBackSquat = weight > 0 && bestBackSquat > 0 ? Math.round((bestBackSquat / weight) * 100) / 100 : 0;
-  const relFrontSquat = weight > 0 && bestFrontSquat > 0 ? Math.round((bestFrontSquat / weight) * 100) / 100 : 0;
-  const relUpperPush = weight > 0 && bestUpperPush > 0 ? Math.round((bestUpperPush / weight) * 100) / 100 : 0;
-  const relClean = weight > 0 && bestClean > 0 ? Math.round((bestClean / weight) * 100) / 100 : 0;
-  const relSnatch = weight > 0 && bestSnatch > 0 ? Math.round((bestSnatch / weight) * 100) / 100 : 0;
-
-  const bestByExerciseMap = {};
-  allLoadEntries.forEach((e) => {
-    const key = e.exercise.trim().toLowerCase();
-    if (!key) return;
-    if (!bestByExerciseMap[key] || e.weight > bestByExerciseMap[key]) {
-      bestByExerciseMap[key] = e.weight;
-    }
+  // Curva Peso Corporal (kg) vs Fuerza Relativa Media (x BW)
+  const weightTimeline = weightEntries.map((we) => {
+    const loadsUpTo = we.dateObj.getTime() > 0
+      ? allLoadEntries.filter(l => l.date.getTime() <= we.dateObj.getTime() + 86400000)
+      : allLoadEntries;
+    const effectiveLoads = loadsUpTo.length > 0 ? loadsUpTo : allLoadEntries;
+    const snap = evaluatePerformanceSubset(effectiveLoads, [], we.weight, ageInfo.multiplier);
+    const cat = getIwfCategory(we.weight, sex);
+    return {
+      date: we.date,
+      weight: we.weight,
+      relStrength: snap.avgRelStrength,
+      iwfCode: cat.code,
+      synthetic: Boolean(we.synthetic)
+    };
   });
 
-  const pillarRatios = [relBackSquat, relFrontSquat, relUpperPush, relClean, relSnatch].filter(r => r > 0);
-  const allExerciseRatios = weight > 0
-    ? Object.values(bestByExerciseMap).map(w => w / weight).filter(r => r > 0)
-    : [];
+  let weightEvolutionSummary = null;
+  if (weightTimeline.length >= 2) {
+    const firstPt = weightTimeline[0];
+    const lastPt = weightTimeline[weightTimeline.length - 1];
+    const deltaKg = Math.round((lastPt.weight - firstPt.weight) * 10) / 10;
+    const deltaRel = Math.round((lastPt.relStrength - firstPt.relStrength) * 100) / 100;
+    const improvedRel = deltaRel > 0.01;
+    const droppedRel = deltaRel < -0.01;
 
-  const avgRelStrength = pillarRatios.length > 0
-    ? Math.round((pillarRatios.reduce((s, r) => s + r, 0) / pillarRatios.length) * 100) / 100
-    : allExerciseRatios.length > 0
-      ? Math.round((allExerciseRatios.reduce((s, r) => s + r, 0) / allExerciseRatios.length) * 100) / 100
-      : 0;
+    let insight = 'Mantiene peso corporal y fuerza relativa estables.';
+    if (deltaKg > 0.2 && improvedRel) {
+      insight = `Subió +${deltaKg} kg y MEJORÓ su Fuerza Relativa (+${deltaRel.toFixed(2)}x BW): hipertrofia funcional efectiva.`;
+    } else if (deltaKg > 0.2 && droppedRel) {
+      insight = `Subió +${deltaKg} kg pero redujo su Fuerza Relativa (${deltaRel.toFixed(2)}x BW): vigilar composición corporal.`;
+    } else if (deltaKg < -0.2 && improvedRel) {
+      insight = `Bajó ${deltaKg} kg y AUMENTÓ su Fuerza Relativa (+${deltaRel.toFixed(2)}x BW): corte de peso óptimo.`;
+    } else if (deltaKg < -0.2 && droppedRel) {
+      insight = `Bajó ${deltaKg} kg con caída en Fuerza Relativa (${deltaRel.toFixed(2)}x BW): cuidar recuperación energética.`;
+    }
 
-  // Puntajes Radar 8D (0 a 100) con bonificación por edad
-  const refBw = weight > 0 ? weight : 78;
-  const mult = ageInfo.multiplier;
+    weightEvolutionSummary = {
+      initialWeight: firstPt.weight,
+      currentWeight: lastPt.weight,
+      deltaKg,
+      initialRel: firstPt.relStrength,
+      currentRel: lastPt.relStrength,
+      deltaRel,
+      improvedRel,
+      insight
+    };
+  }
 
-  const scoreFromRatio = (val, targetMax) => {
-    if (!val || val <= 0) return 15;
-    const raw = (val / targetMax) * 100 * mult;
-    return Math.max(18, Math.min(100, Math.round(raw)));
+  // 3. Snapshots Históricos para Radar 8D Comparativo ("Antes vs Ahora")
+  const nowMs = Date.now();
+  const cutoff90d = new Date(nowMs - 90 * 24 * 60 * 60 * 1000);
+  const cutoff180d = new Date(nowMs - 180 * 24 * 60 * 60 * 1000);
+
+  const loads90d = allLoadEntries.filter(e => e.date.getTime() > 0 && e.date <= cutoff90d);
+  const powers90d = parsedPowers.filter(p => p.dateObj.getTime() > 0 && p.dateObj <= cutoff90d);
+  const snap90d = evaluatePerformanceSubset(
+    loads90d,
+    powers90d,
+    getWeightAtDate(weightEntries, cutoff90d, weight),
+    ageInfo.multiplier
+  );
+
+  const loads180d = allLoadEntries.filter(e => e.date.getTime() > 0 && e.date <= cutoff180d);
+  const powers180d = parsedPowers.filter(p => p.dateObj.getTime() > 0 && p.dateObj <= cutoff180d);
+  const snap180d = evaluatePerformanceSubset(
+    loads180d,
+    powers180d,
+    getWeightAtDate(weightEntries, cutoff180d, weight),
+    ageInfo.multiplier
+  );
+
+  // Snapshot "Inicio de Temporada / Base Inicial": primera marca cronológica de cada ejercicio
+  const firstLoadsByExercise = (() => {
+    const map = {};
+    [...allLoadEntries]
+      .sort((a, b) => a.date - b.date)
+      .forEach((entry) => {
+        const key = (entry.exercise || '').trim().toLowerCase();
+        if (key && !map[key]) {
+          map[key] = entry;
+        }
+      });
+    return Object.values(map);
+  })();
+
+  const sortedPowersAsc = [...parsedPowers].sort((a, b) => a.dateObj - b.dateObj);
+  const initialJumpSlice = sortedPowersAsc.filter(p => (parseFloat(p.distance) || 0) > 0).slice(0, 1);
+  const initialVbtSlice = sortedPowersAsc.filter(p => (parseFloat(p.velocity) || 0) > 0).slice(0, 2);
+  const initialWeight = weightEntries[0]?.weight || weight;
+  const snapInitial = evaluatePerformanceSubset(
+    firstLoadsByExercise,
+    [...initialJumpSlice, ...initialVbtSlice],
+    initialWeight,
+    ageInfo.multiplier
+  );
+
+  const radarSnapshots = {
+    d90: {
+      id: 'd90',
+      label: 'Hace 90 días',
+      hasData: snap90d.hasAnyData,
+      overallScore: snap90d.overallScore,
+      scoreDelta: curr.overallScore - snap90d.overallScore,
+      axes: snap90d.axes
+    },
+    d180: {
+      id: 'd180',
+      label: 'Hace 180 días',
+      hasData: snap180d.hasAnyData,
+      overallScore: snap180d.overallScore,
+      scoreDelta: curr.overallScore - snap180d.overallScore,
+      axes: snap180d.axes
+    },
+    initial: {
+      id: 'initial',
+      label: 'Base Inicial',
+      hasData: snapInitial.hasAnyData && (allLoadEntries.length > firstLoadsByExercise.length || parsedPowers.length > 1 || weightTimeline.length > 1),
+      overallScore: snapInitial.overallScore,
+      scoreDelta: curr.overallScore - snapInitial.overallScore,
+      axes: snapInitial.axes
+    }
   };
 
-  const backSquatScore = scoreFromRatio(bestBackSquat / refBw, 2.0);
-  const frontSquatScore = scoreFromRatio(bestFrontSquat / refBw, 1.7);
-  const upperPushScore = scoreFromRatio(bestUpperPush / refBw, 1.4);
-  const cleanScore = scoreFromRatio(bestClean / refBw, 1.45);
-  const snatchScore = scoreFromRatio(bestSnatch / refBw, 1.15);
-  const cmjScore = scoreFromRatio(avgCMJ, 48);
-  const relStrengthScore = scoreFromRatio(avgRelStrength, 1.50);
-  const vbtComposite = peakVelocity > 0 ? (peakVelocity * 0.6 + avgVelocity * 0.4) : 0;
-  const vbtScore = scoreFromRatio(vbtComposite, 1.10);
+  // 4. Detector de Estancamiento (Plateau: +45 días sin registrar test o intento >= 90% de su 1RM)
+  const heavyAttempts = allLoadEntries.filter((entry) => {
+    const key = (entry.exercise || '').trim().toLowerCase();
+    const maxForEx = curr.bestByExerciseMap[key] || 0;
+    if (maxForEx <= 0) return false;
+    return entry.weight >= maxForEx * 0.90;
+  });
 
-  // Octágono 8D simétrico (en incrementos exactos de 45° partiendo arriba a las 12:00)
-  const radarAxes = [
-    {
-      key: 'backSquat',
-      label: 'Sent. Posterior',
-      shortLabel: 'Sent. Post.',
-      raw: bestBackSquat > 0 ? `${bestBackSquat} kg` : 'N/R',
-      score: backSquatScore
-    },
-    {
-      key: 'frontSquat',
-      label: 'Sent. Anterior',
-      shortLabel: 'Sent. Ant.',
-      raw: bestFrontSquat > 0 ? `${bestFrontSquat} kg` : 'N/R',
-      score: frontSquatScore
-    },
-    {
-      key: 'upperPush',
-      label: 'Empuje Superior',
-      shortLabel: 'Empuje Sup.',
-      raw: bestUpperPush > 0 ? `${bestUpperPush} kg` : 'N/R',
-      score: upperPushScore
-    },
-    {
-      key: 'clean',
-      label: 'Clean (DLP)',
-      shortLabel: 'Clean DLP',
-      raw: bestClean > 0 ? `${bestClean} kg` : 'N/R',
-      score: cleanScore
-    },
-    {
-      key: 'snatch',
-      label: 'Snatch (DLP)',
-      shortLabel: 'Snatch DLP',
-      raw: bestSnatch > 0 ? `${bestSnatch} kg` : 'N/R',
-      score: snatchScore
-    },
-    {
-      key: 'cmj',
-      label: 'CMJ Promedio',
-      shortLabel: 'CMJ Prom.',
-      raw: avgCMJ > 0 ? `${avgCMJ} cm` : 'N/R',
-      score: cmjScore
-    },
-    {
-      key: 'relStrength',
-      label: 'Fuerza Relativa',
-      shortLabel: 'F. Relativa',
-      raw: avgRelStrength > 0 ? `${avgRelStrength}x BW` : 'N/R',
-      score: relStrengthScore
-    },
-    {
-      key: 'vbt',
-      label: 'VBT Pico/Media',
-      shortLabel: 'VBT P/M',
-      raw: peakVelocity > 0 ? `${peakVelocity}/${avgVelocity} m/s` : 'N/R',
-      score: vbtScore
-    }
-  ];
+  const sortedHeavyAttempts = [...heavyAttempts]
+    .filter(e => e.date.getTime() > 0)
+    .sort((a, b) => b.date - a.date);
 
-  const activeAxisScores = radarAxes.filter(a => a.raw !== 'N/R').map(a => a.score);
-  const overallScore = activeAxisScores.length > 0
-    ? Math.round(activeAxisScores.reduce((s, v) => s + v, 0) / activeAxisScores.length)
-    : 0;
+  const lastHeavyAttempt = sortedHeavyAttempts[0] || null;
+  const daysSinceHeavyAttempt = lastHeavyAttempt
+    ? Math.floor((nowMs - lastHeavyAttempt.date.getTime()) / (1000 * 60 * 60 * 24))
+    : null;
 
+  const plateauInfo = {
+    hasLoadHistory: allLoadEntries.length > 0,
+    lastHeavyDate: lastHeavyAttempt ? lastHeavyAttempt.date : null,
+    lastHeavyExercise: lastHeavyAttempt ? lastHeavyAttempt.exercise : '',
+    lastHeavyWeight: lastHeavyAttempt ? lastHeavyAttempt.weight : 0,
+    daysSinceHeavyAttempt,
+    isPlateaued: allLoadEntries.length > 0 && (daysSinceHeavyAttempt === null || daysSinceHeavyAttempt >= 45)
+  };
+
+  // 5. Fechas generales y progresión
   const allDates = [
     ...athRMs.map(r => parseRecordDate(r.date)),
     ...athPowers.map(p => parseRecordDate(p.date))
@@ -337,7 +615,7 @@ export const computeAthletePerformance = (athlete, rmRecords = [], powerRecords 
     ? new Date(Math.max(...allDates.map(d => d.getTime())))
     : null;
   const daysSinceLastRecord = lastActivityDate
-    ? Math.floor((Date.now() - lastActivityDate.getTime()) / (1000 * 60 * 60 * 24))
+    ? Math.floor((nowMs - lastActivityDate.getTime()) / (1000 * 60 * 60 * 24))
     : null;
 
   const progressions = (() => {
@@ -368,54 +646,64 @@ export const computeAthletePerformance = (athlete, rmRecords = [], powerRecords 
 
   const autoCoachSuggestion = buildAgeAwareRecommendation({
     ageInfo,
-    overallScore,
-    bestBackSquat,
-    bestFrontSquat,
-    bestUpperPush,
-    bestClean,
-    bestSnatch,
-    avgCMJ,
-    avgRelStrength,
-    peakVelocity,
-    avgVelocity
+    iwfCategory,
+    overallScore: curr.overallScore,
+    bestBackSquat: curr.bestBackSquat,
+    bestFrontSquat: curr.bestFrontSquat,
+    bestUpperPush: curr.bestUpperPush,
+    bestClean: curr.bestClean,
+    bestSnatch: curr.bestSnatch,
+    avgCMJ: curr.avgCMJ,
+    avgRelStrength: curr.avgRelStrength,
+    peakVelocity: curr.peakVelocity,
+    avgVelocity: curr.avgVelocity,
+    plateauInfo,
+    weighInStatus
   });
 
   return {
     athleteId,
     weight,
     height,
+    sex,
+    iwfCategory,
+    weighInStatus,
+    weightTimeline,
+    weightEvolutionSummary,
     ageInfo,
-    bestBackSquat,
-    bestFrontSquat,
-    bestUpperPush,
-    upperPushSource: upperPushStats.bestExercise,
-    upperPushCount: upperPushStats.count,
-    bestClean,
-    cleanSource: cleanStats.bestExercise,
-    cleanCount: cleanStats.count,
-    bestSnatch,
-    snatchSource: snatchStats.bestExercise,
-    snatchCount: snatchStats.count,
-    avgCMJ,
-    bestCMJ,
-    cmjCount: cmjValues.length,
-    peakVelocity,
-    avgVelocity,
-    vbtCount: velocities.length,
-    relBackSquat: relBackSquat > 0 ? relBackSquat.toFixed(2) : '-',
-    relFrontSquat: relFrontSquat > 0 ? relFrontSquat.toFixed(2) : '-',
-    relUpperPush: relUpperPush > 0 ? relUpperPush.toFixed(2) : '-',
-    relClean: relClean > 0 ? relClean.toFixed(2) : '-',
-    relSnatch: relSnatch > 0 ? relSnatch.toFixed(2) : '-',
-    avgRelStrength,
-    avgRelStrengthStr: avgRelStrength > 0 ? avgRelStrength.toFixed(2) : '-',
-    overallScore,
+    bestBackSquat: curr.bestBackSquat,
+    bestFrontSquat: curr.bestFrontSquat,
+    bestUpperPush: curr.bestUpperPush,
+    upperPushSource: curr.upperPushStats.bestExercise,
+    upperPushCount: curr.upperPushStats.count,
+    bestClean: curr.bestClean,
+    cleanSource: curr.cleanStats.bestExercise,
+    cleanCount: curr.cleanStats.count,
+    bestSnatch: curr.bestSnatch,
+    snatchSource: curr.snatchStats.bestExercise,
+    snatchCount: curr.snatchStats.count,
+    avgCMJ: curr.avgCMJ,
+    bestCMJ: curr.bestCMJ,
+    cmjCount: curr.cmjCount,
+    peakVelocity: curr.peakVelocity,
+    avgVelocity: curr.avgVelocity,
+    vbtCount: curr.vbtCount,
+    relBackSquat: curr.relBackSquat > 0 ? curr.relBackSquat.toFixed(2) : '-',
+    relFrontSquat: curr.relFrontSquat > 0 ? curr.relFrontSquat.toFixed(2) : '-',
+    relUpperPush: curr.relUpperPush > 0 ? curr.relUpperPush.toFixed(2) : '-',
+    relClean: curr.relClean > 0 ? curr.relClean.toFixed(2) : '-',
+    relSnatch: curr.relSnatch > 0 ? curr.relSnatch.toFixed(2) : '-',
+    avgRelStrength: curr.avgRelStrength,
+    avgRelStrengthStr: curr.avgRelStrength > 0 ? curr.avgRelStrength.toFixed(2) : '-',
+    overallScore: curr.overallScore,
     radarData: {
-      axes: radarAxes,
-      overallScore,
+      axes: curr.axes,
+      overallScore: curr.overallScore,
       ageBonusPct: ageInfo.bonusPct,
       ageCategory: ageInfo.category
     },
+    radarSnapshots,
+    plateauInfo,
     progressions,
     autoCoachSuggestion,
     lastActivityDate,
@@ -425,6 +713,7 @@ export const computeAthletePerformance = (athlete, rmRecords = [], powerRecords 
 
 export const buildAgeAwareRecommendation = ({
   ageInfo,
+  iwfCategory,
   overallScore,
   bestBackSquat,
   bestFrontSquat,
@@ -434,31 +723,37 @@ export const buildAgeAwareRecommendation = ({
   avgCMJ,
   avgRelStrength,
   peakVelocity,
-  avgVelocity
+  avgVelocity,
+  plateauInfo,
+  weighInStatus
 }) => {
   const parts = [];
+
+  const catPrefix = iwfCategory?.code && iwfCategory.code !== 'Sin peso'
+    ? ` [${iwfCategory.fullLabel}]`
+    : '';
 
   if (ageInfo?.age !== null) {
     if (ageInfo.age >= 35) {
       parts.push(
-        `Perfil ${ageInfo.category} (${ageInfo.age} años): sus marcas reciben una bonificación competitiva de +${ageInfo.bonusPct}% en el índice 8D (${overallScore}/100 pts) por longevidad atlética. Se sugiere dosificar la densidad de cargas máximas (>85% 1RM), priorizando recuperación neural de 48-72h y velocidad de ejecución controlada.`
+        `Perfil ${ageInfo.category} (${ageInfo.age} años)${catPrefix}: sus marcas reciben una bonificación competitiva de +${ageInfo.bonusPct}% en el índice 8D (${overallScore}/100 pts) por longevidad atlética. Se sugiere dosificar la densidad de cargas máximas (>85% 1RM), priorizando recuperación neural de 48-72h y velocidad de ejecución controlada.`
       );
     } else if (ageInfo.age >= 30) {
       parts.push(
-        `Atleta en etapa ${ageInfo.category} (${ageInfo.age} años, ajuste +${ageInfo.bonusPct}%, índice 8D ${overallScore}/100 pts): excelente madurez neuromuscular; conviene alternar microciclos de intensidad con bloques DLP de potencia submáxima.`
+        `Atleta en etapa ${ageInfo.category} (${ageInfo.age} años, ajuste +${ageInfo.bonusPct}%, índice 8D ${overallScore}/100 pts)${catPrefix}: excelente madurez neuromuscular; conviene alternar microciclos de intensidad con bloques DLP de potencia submáxima.`
       );
     } else if (ageInfo.age < 18) {
       parts.push(
-        `Atleta ${ageInfo.category} (${ageInfo.age} años, proyección +${ageInfo.bonusPct}%): priorizar eficiencia técnica en derivados olímpicos (DLP), estabilidad axial y empuje superior progresivo sin llegar al fallo mecánico.`
+        `Atleta ${ageInfo.category} (${ageInfo.age} años, proyección +${ageInfo.bonusPct}%)${catPrefix}: priorizar eficiencia técnica en derivados olímpicos (DLP), estabilidad axial y empuje superior progresivo sin llegar al fallo mecánico.`
       );
     } else {
       parts.push(
-        `Atleta en etapa ${ageInfo.category} (${ageInfo.age} años, índice 8D ${overallScore}/100 pts): ventana óptima para tolerar bloques de alta intensidad estructural y transferencia explosiva.`
+        `Atleta en etapa ${ageInfo.category} (${ageInfo.age} años, índice 8D ${overallScore}/100 pts)${catPrefix}: ventana óptima para tolerar bloques de alta intensidad estructural y transferencia explosiva.`
       );
     }
   } else {
     parts.push(
-      `Índice 8D actual: ${overallScore}/100 pts (registra la fecha de nacimiento en la ficha del atleta para activar la bonificación y sugerencia por edad).`
+      `Índice 8D actual: ${overallScore}/100 pts${catPrefix} (registra la fecha de nacimiento en la ficha del atleta para activar la bonificación por edad).`
     );
   }
 
@@ -474,16 +769,22 @@ export const buildAgeAwareRecommendation = ({
   if (bestClean > 0 && bestUpperPush > 0) {
     const jerkVsClean = Math.round((bestUpperPush / bestClean) * 100);
     if (jerkVsClean < 92) {
-      parts.push(`El Empuje Superior (${bestUpperPush} kg) está por debajo de su capacidad de Cargada (${bestClean} kg): trabajar Push Press, Split Jerk y fuerza de bloqueo overhead asegurará completar el dos tiempos.`);
+      parts.push(`El Empuje Superior (${bestUpperPush} kg) está por debajo de su capacidad de Cargada (${bestClean} kg): trabajar Push Press y Split Jerk asegurará el dos tiempos.`);
     }
   } else if (bestFrontSquat > 0 && bestClean > 0) {
     const cleanEff = Math.round((bestClean / bestFrontSquat) * 100);
     if (cleanEff < 80) {
-      parts.push(`Eficiencia técnica Clean/DLP sobre Sentadilla Anterior en ${cleanEff}%: existe reserva de fuerza para explotar con Hang Power Clean.`);
+      parts.push(`Eficiencia técnica Clean/DLP sobre Sentadilla Anterior en ${cleanEff}%: reserva de fuerza explotable con Hang Power Clean.`);
     }
   }
 
-  if (avgCMJ > 0 || peakVelocity > 0) {
+  if (plateauInfo?.isPlateaued) {
+    parts.push(`Alerta de estancamiento (Plateau): lleva ${plateauInfo.daysSinceHeavyAttempt ?? '+45'} días sin registrar intentos ≥90% 1RM; programar sesión de toma de marcas o single pesado controlado.`);
+  }
+
+  if (weighInStatus?.needsMonthlyWeighIn) {
+    parts.push(`Nota: actualizar el pesaje mensual para mantener exactos los ratios de Fuerza Relativa (x BW).`);
+  } else if (avgCMJ > 0 || peakVelocity > 0) {
     const metricsNote = [];
     if (avgCMJ > 0) metricsNote.push(`CMJ promedio de ${avgCMJ} cm`);
     if (peakVelocity > 0) metricsNote.push(`VBT pico/media de ${peakVelocity}/${avgVelocity} m/s`);
@@ -495,9 +796,49 @@ export const buildAgeAwareRecommendation = ({
 };
 
 /**
- * Calcula métricas agregadas 8D de Equipo / Cuadrilla para el Dashboard Pro y GroupReportModal
+ * Calcula semanas consecutivas con al menos 1 sesión o registro de entrenamiento (Racha Activa)
  */
-export const computeTeamPerformance = (athletes = [], rmRecords = [], powerRecords = [], sessions = []) => {
+const computeConsecutiveWeekStreak = (dates = []) => {
+  const validMs = dates.map(d => d.getTime()).filter(t => t > 0);
+  if (validMs.length === 0) return 0;
+
+  const getIsoWeekKey = (ms) => {
+    const d = new Date(ms);
+    d.setHours(0, 0, 0, 0);
+    const dayNum = d.getDay() || 7;
+    d.setDate(d.getDate() + 4 - dayNum);
+    const yearStart = new Date(d.getFullYear(), 0, 1);
+    const weekNo = Math.ceil((((d - yearStart) / 86400000) + 1) / 7);
+    return `${d.getFullYear()}-W${String(weekNo).padStart(2, '0')}`;
+  };
+
+  const activeWeeks = new Set(validMs.map(getIsoWeekKey));
+  let streak = 0;
+  const cursor = new Date();
+
+  // Si esta semana aún no tiene sesión pero la anterior sí, empezamos a contar desde la anterior sin romper racha
+  if (!activeWeeks.has(getIsoWeekKey(cursor.getTime()))) {
+    cursor.setDate(cursor.getDate() - 7);
+  }
+
+  while (activeWeeks.has(getIsoWeekKey(cursor.getTime())) && streak < 104) {
+    streak++;
+    cursor.setDate(cursor.getDate() - 7);
+  }
+
+  return streak;
+};
+
+/**
+ * Calcula métricas agregadas 8D de Equipo, % de Asistencia Real por Cuadrilla, Racha y Detector de Plateau (+45d)
+ */
+export const computeTeamPerformance = (
+  athletes = [],
+  rmRecords = [],
+  powerRecords = [],
+  sessions = [],
+  groups = []
+) => {
   const athleteMetricsList = athletes.map(a => ({
     athlete: a,
     metrics: computeAthletePerformance(a, rmRecords, powerRecords)
@@ -529,11 +870,90 @@ export const computeTeamPerformance = (athletes = [], rmRecords = [], powerRecor
   const ms7d = 7 * 24 * 60 * 60 * 1000;
   const ms30d = 30 * 24 * 60 * 60 * 1000;
 
-  const sessionsLast7d = sessions.filter(s => (now - parseRecordDate(s.date).getTime()) <= ms7d).length;
-  const sessionsLast30d = sessions.filter(s => (now - parseRecordDate(s.date).getTime()) <= ms30d).length;
+  const sessions30dList = sessions.filter(s => {
+    const t = parseRecordDate(s.date).getTime();
+    return t > 0 && (now - t) <= ms30d;
+  });
+
+  const sessionsLast7d = sessions.filter(s => {
+    const t = parseRecordDate(s.date).getTime();
+    return t > 0 && (now - t) <= ms7d;
+  }).length;
+  const sessionsLast30d = sessions30dList.length;
+
   const recordsLast30d =
     rmRecords.filter(r => (now - parseRecordDate(r.date).getTime()) <= ms30d).length +
     powerRecords.filter(p => (now - parseRecordDate(p.date).getTime()) <= ms30d).length;
+
+  // Racha semanal del plantel / grupo filtrado
+  const allTeamDates = [
+    ...sessions.map(s => parseRecordDate(s.date)),
+    ...rmRecords.map(r => parseRecordDate(r.date)),
+    ...powerRecords.map(p => parseRecordDate(p.date))
+  ];
+  const weeklyStreak = computeConsecutiveWeekStreak(allTeamDates);
+
+  // % de Asistencia Real por Cuadrilla en los últimos 30 días
+  const squadAttendance = (groups || []).map((grp) => {
+    const members = athletes.filter(a =>
+      (Array.isArray(a.groupIds) && a.groupIds.includes(grp.id)) ||
+      (Array.isArray(grp.athleteIds) && grp.athleteIds.includes(a.id))
+    );
+    const memberSet = new Set(members.map(m => m.id));
+
+    if (members.length === 0) {
+      return {
+        groupId: grp.id,
+        name: grp.name,
+        color: grp.color || '#ef4444',
+        memberCount: 0,
+        sessionsCount: 0,
+        attendancePct: 0,
+        streakWeeks: 0
+      };
+    }
+
+    const grpSessions30d = sessions30dList.filter(s =>
+      s.groupId === grp.id ||
+      (Array.isArray(s.attendees) && s.attendees.some(id => memberSet.has(id)))
+    );
+
+    const grpAllSessionDates = sessions
+      .filter(s => s.groupId === grp.id || (Array.isArray(s.attendees) && s.attendees.some(id => memberSet.has(id))))
+      .map(s => parseRecordDate(s.date));
+
+    const totalPossible = grpSessions30d.length * members.length;
+    const totalPresent = grpSessions30d.reduce((sum, s) => {
+      const presentInGrp = (Array.isArray(s.attendees) ? s.attendees : []).filter(id => memberSet.has(id)).length;
+      return sum + presentInGrp;
+    }, 0);
+
+    const attendancePct = totalPossible > 0 ? Math.round((totalPresent / totalPossible) * 100) : 0;
+
+    return {
+      groupId: grp.id,
+      name: grp.name,
+      color: grp.color || '#ef4444',
+      memberCount: members.length,
+      sessionsCount: grpSessions30d.length,
+      attendancePct,
+      streakWeeks: computeConsecutiveWeekStreak(grpAllSessionDates)
+    };
+  });
+
+  // Asistencia global media de las sesiones de los últimos 30 días para los atletas filtrados
+  const filteredSet = new Set(athletes.map(a => a.id));
+  const globalAttendancePct = (() => {
+    if (athletes.length === 0 || sessions30dList.length === 0) return 0;
+    const activeSquadPcts = squadAttendance.filter(sq => sq.sessionsCount > 0).map(sq => sq.attendancePct);
+    if (activeSquadPcts.length > 0) {
+      return Math.round(activeSquadPcts.reduce((s, p) => s + p, 0) / activeSquadPcts.length);
+    }
+    const presentSum = sessions30dList.reduce((sum, s) => {
+      return sum + (Array.isArray(s.attendees) ? s.attendees.filter(id => filteredSet.has(id)).length : 0);
+    }, 0);
+    return Math.round((presentSum / (sessions30dList.length * athletes.length)) * 100);
+  })();
 
   const vbtZoneDistribution = VELOCITY_ZONES.map(zone => {
     const count = allVelocities.filter(v => v >= zone.min && v < zone.max).length;
@@ -552,6 +972,14 @@ export const computeTeamPerformance = (athletes = [], rmRecords = [], powerRecor
     { key: 'relStrength', label: 'Fuerza Relativa', shortLabel: 'F. Relativa', raw: avgRelStrength > 0 ? `${avgRelStrength}x BW` : 'N/R', score: avgOf(athleteMetricsList.map(x => x.metrics.avgRelStrength > 0 ? x.metrics.radarData.axes[6].score : 0), 0) || 20 },
     { key: 'vbt', label: 'VBT Pico/Media', shortLabel: 'VBT P/M', raw: peakVelocity > 0 ? `${peakVelocity}/${avgVelocity} m/s` : 'N/R', score: avgOf(athleteMetricsList.map(x => x.metrics.peakVelocity > 0 ? x.metrics.radarData.axes[7].score : 0), 0) || 20 }
   ];
+
+  const plateauAthletes = athleteMetricsList
+    .filter(x => x.metrics.plateauInfo.isPlateaued)
+    .sort((a, b) => (b.metrics.plateauInfo.daysSinceHeavyAttempt ?? 999) - (a.metrics.plateauInfo.daysSinceHeavyAttempt ?? 999));
+
+  const weighInDueAthletes = athleteMetricsList
+    .filter(x => x.metrics.weighInStatus.needsMonthlyWeighIn)
+    .sort((a, b) => (b.metrics.weighInStatus.daysSinceWeighIn ?? 999) - (a.metrics.weighInStatus.daysSinceWeighIn ?? 999));
 
   const inactiveAthletes = athleteMetricsList
     .filter(x => x.metrics.daysSinceLastRecord === null || x.metrics.daysSinceLastRecord >= 14)
@@ -575,8 +1003,13 @@ export const computeTeamPerformance = (athletes = [], rmRecords = [], powerRecor
     sessionsLast7d,
     sessionsLast30d,
     recordsLast30d,
+    weeklyStreak,
+    globalAttendancePct,
+    squadAttendance,
     vbtZoneDistribution,
     teamRadarData: { axes: teamRadarAxes },
+    plateauAthletes,
+    weighInDueAthletes,
     inactiveAthletes
   };
 };

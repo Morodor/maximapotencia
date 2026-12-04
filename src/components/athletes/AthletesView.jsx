@@ -242,7 +242,24 @@ export const AthletesView = () => {
                     </td>
                     <td className="py-3.5 px-3 text-center font-mono text-xs text-slate-300">
                       <div>{perf.ageInfo.age !== null ? `${perf.ageInfo.age} años` : '-'}</div>
-                      <div className="text-[11px] text-slate-500">{athlete.weight ? `${athlete.weight} kg` : '-'}</div>
+                      <div className="text-[11px] text-slate-400">
+                        {athlete.weight ? `${athlete.weight} kg` : '-'}
+                        {perf.iwfCategory.code !== 'Sin peso' && (
+                          <span className="ml-1 text-[10px] text-sky-400 font-bold">
+                            ({perf.iwfCategory.code})
+                          </span>
+                        )}
+                      </div>
+                      {perf.weighInStatus.needsMonthlyWeighIn && (
+                        <button
+                          type="button"
+                          onClick={() => setSelectedAthleteProfile(athlete)}
+                          className="mt-0.5 inline-block text-[9px] font-bold px-1.5 py-0.2 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30 hover:bg-amber-500/25"
+                          title="Solicitar pesaje mensual para actualizar Fuerza Relativa"
+                        >
+                          ⚖️ Pesar mes
+                        </button>
+                      )}
                     </td>
                     <td className="py-3.5 px-3 text-center font-mono text-xs font-semibold text-white">
                       <div>{perf.bestBackSquat > 0 ? `${perf.bestBackSquat} kg` : '-'}</div>

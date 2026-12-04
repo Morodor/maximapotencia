@@ -999,7 +999,47 @@ export const AppProvider = ({ children }) => {
     };
   }, [activeGymId]);
 
-  // Operaciones de Atletas
+  // Operaciones de Atletas (con Historial Automático de Peso Corporal Mensual e IWF)
+  const buildUpdatedWeightFields = (existingAthlete, incomingData) => {
+    const todayStr = new Date().toISOString().split('T')[0];
+    const newW = incomingData.weight !== undefined && incomingData.weight !== null
+      ? parseFloat(incomingData.weight)
+      : null;
+
+    if (!newW || newW <= 0) {
+      const { weighInDate, forceWeighIn, ...rest } = incomingData;
+      return rest;
+    }
+
+    const prevW = parseFloat(existingAthlete?.weight) || 0;
+    const prevHistory = Array.isArray(existingAthlete?.weightHistory) ? [...existingAthlete.weightHistory] : [];
+    const targetDate = incomingData.weighInDate || todayStr;
+
+    if (prevHistory.length === 0 && prevW > 0 && Math.abs(prevW - newW) >= 0.1) {
+      const prevDate = existingAthlete?.lastWeighInDate || '2026-01-01';
+      prevHistory.push({ date: prevDate, weight: prevW });
+    }
+
+    const existingIdx = prevHistory.findIndex(h => h.date === targetDate);
+    if (existingIdx >= 0) {
+      prevHistory[existingIdx] = { ...prevHistory[existingIdx], date: targetDate, weight: newW };
+    } else if (prevHistory.length === 0 || Math.abs(prevW - newW) >= 0.05 || incomingData.forceWeighIn) {
+      prevHistory.push({ date: targetDate, weight: newW });
+    }
+
+    prevHistory.sort((a, b) => String(a.date).localeCompare(String(b.date)));
+
+    const { weighInDate, forceWeighIn, ...cleanIncoming } = incomingData;
+    const shouldStampDate = !existingAthlete || Math.abs(prevW - newW) >= 0.05 || Boolean(forceWeighIn);
+
+    return {
+      ...cleanIncoming,
+      weight: newW,
+      weightHistory: prevHistory,
+      ...(shouldStampDate ? { lastWeighInDate: targetDate } : {})
+    };
+  };
+
   const addAthlete = async (data) => {
     if (!currentUser && !isGuestMode) {
       showNotification('🔒 Debes iniciar sesión para registrar datos, o activar el Modo Invitado para guardar solo en este dispositivo.', true);
@@ -1007,11 +1047,13 @@ export const AppProvider = ({ children }) => {
       return false;
     }
 
+    const enrichedData = buildUpdatedWeightFields(null, { ...data, forceWeighIn: Boolean(data.weight) });
+
     if (!currentUser && isGuestMode) {
       try {
         const newAthlete = {
           id: `guest_ath_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
-          ...data,
+          ...enrichedData,
           isGuestRecord: true,
           createdAt: new Date().toISOString(),
           updatedAt: new Date().toISOString()
@@ -1031,7 +1073,7 @@ export const AppProvider = ({ children }) => {
 
     try {
       await addDoc(athletesRef, {
-        ...data,
+        ...enrichedData,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp()
       });
@@ -1051,10 +1093,13 @@ export const AppProvider = ({ children }) => {
       return false;
     }
 
+    const existingAth = athletes.find(a => a.id === id) || null;
+    const enrichedData = buildUpdatedWeightFields(existingAth, data);
+
     if (!currentUser && isGuestMode) {
       try {
         const currentList = getGuestStorage(GUEST_STORAGE_KEYS.ATHLETES, athletes);
-        const updated = currentList.map(a => a.id === id ? { ...a, ...data, updatedAt: new Date().toISOString() } : a);
+        const updated = currentList.map(a => a.id === id ? { ...a, ...enrichedData, updatedAt: new Date().toISOString() } : a);
         setGuestStorage(GUEST_STORAGE_KEYS.ATHLETES, updated);
         setAthletes(updated);
         showNotification('Atleta actualizado en este dispositivo.');
@@ -1069,7 +1114,7 @@ export const AppProvider = ({ children }) => {
     try {
       const ref = doc(athletesRef, id);
       await updateDoc(ref, {
-        ...data,
+        ...enrichedData,
         updatedAt: serverTimestamp()
       });
       showNotification('Atleta actualizado.');
@@ -1079,6 +1124,25 @@ export const AppProvider = ({ children }) => {
       showNotification('Error al actualizar: ' + e.message, true);
       return false;
     }
+  };
+
+  const recordAthleteWeighIn = async (athleteId, newWeightKg, weighDateStr, sexOverride) => {
+    const parsedW = parseFloat(newWeightKg);
+    if (!athleteId || !parsedW || parsedW <= 0) {
+      showNotification('Ingresa un peso corporal válido en kg.', true);
+      return false;
+    }
+    const payload = {
+      weight: parsedW,
+      weighInDate: weighDateStr || new Date().toISOString().split('T')[0],
+      forceWeighIn: true,
+      ...(sexOverride ? { sex: sexOverride } : {})
+    };
+    const ok = await updateAthlete(athleteId, payload);
+    if (ok) {
+      showNotification(`Pesaje registrado (${parsedW} kg). Fuerza relativa y categoría IWF actualizadas.`);
+    }
+    return ok;
   };
 
   const deleteAthlete = async (id) => {
@@ -2510,7 +2574,8 @@ export const AppProvider = ({ children }) => {
       setGuestMode,
       toggleGuestMode,
       canRegister,
-      migrateGuestDataToCloud
+      migrateGuestDataToCloud,
+      recordAthleteWeighIn
     }}>
       {children}
     </AppContext.Provider>

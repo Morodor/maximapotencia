@@ -128,7 +128,7 @@ const ensureSpace = (doc, currentY, neededMm, pal, marginTop = 15) => {
 /**
  * Dibuja el Radar 8D Octagonal Vectorial Nativo en jsPDF
  */
-const drawVectorRadar8D = (doc, cx, cy, radius, radarData = {}, pal) => {
+const drawVectorRadar8D = (doc, cx, cy, radius, radarData = {}, pal, comparisonData = null) => {
   const defaultAxes = [
     { label: 'Sent. Post.', raw: 'N/R', score: 20 },
     { label: 'Sent. Ant.', raw: 'N/R', score: 20 },
@@ -143,6 +143,7 @@ const drawVectorRadar8D = (doc, cx, cy, radius, radarData = {}, pal) => {
   const axes = Array.isArray(radarData?.axes) && radarData.axes.length > 0 ? radarData.axes : defaultAxes;
   const totalAxes = axes.length;
   const levels = [0.2, 0.4, 0.6, 0.8, 1.0];
+  const hasComp = Boolean(comparisonData && Array.isArray(comparisonData.axes) && comparisonData.axes.length === totalAxes);
 
   const getPt = (idx, ratio) => {
     const angle = ((Math.PI * 2) / totalAxes) * idx - Math.PI / 2;
@@ -169,6 +170,22 @@ const drawVectorRadar8D = (doc, cx, cy, radius, radarData = {}, pal) => {
     const outer = getPt(i, 1.0);
     doc.line(cx, cy, outer.x, outer.y);
   });
+
+  // Polígono Comparativo ("Antes" - punteado)
+  if (hasComp) {
+    const compPts = comparisonData.axes.map((a, i) => {
+      const ratio = Math.max(0.12, Math.min(1.0, (a.score || 18) / 100));
+      return getPt(i, ratio);
+    });
+    doc.setDrawColor(...pal.muted);
+    doc.setLineWidth(0.45);
+    if (doc.setLineDashPattern) doc.setLineDashPattern([1.3, 1.0], 0);
+    for (let i = 0; i < compPts.length; i++) {
+      const next = compPts[(i + 1) % compPts.length];
+      doc.line(compPts[i].x, compPts[i].y, next.x, next.y);
+    }
+    if (doc.setLineDashPattern) doc.setLineDashPattern([], 0);
+  }
 
   const dataPts = axes.map((a, i) => {
     const ratio = Math.max(0.12, Math.min(1.0, (a.score || 20) / 100));
@@ -223,6 +240,21 @@ const drawVectorRadar8D = (doc, cx, cy, radius, radarData = {}, pal) => {
     doc.setTextColor(...pal.muted);
     doc.text(pdfText(`${axis.raw} (${axis.score}p)`), labelPt.x, labelPt.y + yOffset + 2.9, { align });
   });
+
+  if (hasComp) {
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(5.8);
+    doc.setTextColor(...pal.muted);
+    const deltaTxt = typeof comparisonData.scoreDelta === 'number' && comparisonData.scoreDelta !== 0
+      ? ` (${comparisonData.scoreDelta > 0 ? `+${comparisonData.scoreDelta}` : comparisonData.scoreDelta} pts)`
+      : '';
+    doc.text(
+      pdfText(`Solido: Actual  |  Punteado: ${comparisonData.label}${deltaTxt}`),
+      cx,
+      cy + radius + 18,
+      { align: 'center' }
+    );
+  }
 };
 
 /**
@@ -234,6 +266,7 @@ export const generateAthletePdfReport = async ({
   currentCoach = null,
   gymName = 'Máxima Potencia Club',
   perf = {},
+  comparisonData = null,
   coachNotes = '',
   theme = 'light'
 }) => {
@@ -324,12 +357,18 @@ export const generateAthletePdfReport = async ({
   doc.text(pdfText(nameWithScore), infoX, y + 5.5);
 
   let subY = y + 9.8;
-  if (perf.ageInfo?.age !== null && perf.ageInfo?.age !== undefined) {
+  const iwfTxt = perf.iwfCategory?.code && perf.iwfCategory.code !== 'Sin peso'
+    ? ` | ${perf.iwfCategory.fullLabel}`
+    : '';
+  if ((perf.ageInfo?.age !== null && perf.ageInfo?.age !== undefined) || iwfTxt) {
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(7.5);
+    doc.setFontSize(7.3);
     doc.setTextColor(...pal.amber);
-    const bonusTxt = perf.ageInfo.bonusPct > 0 ? ` | Bono Edad +${perf.ageInfo.bonusPct}%` : '';
-    doc.text(pdfText(`${perf.ageInfo.category}${bonusTxt}`), infoX, subY);
+    const catBase = perf.ageInfo?.age !== null && perf.ageInfo?.age !== undefined
+      ? perf.ageInfo.category
+      : 'Categoria Oficial';
+    const bonusTxt = perf.ageInfo?.bonusPct > 0 ? ` | Bono Edad +${perf.ageInfo.bonusPct}%` : '';
+    doc.text(pdfText(`${catBase}${bonusTxt}${iwfTxt}`), infoX, subY);
     subY += 3.8;
   }
 
@@ -395,7 +434,7 @@ export const generateAthletePdfReport = async ({
   doc.setDrawColor(...pal.border);
   doc.setLineWidth(0.25);
   doc.roundedRect(margin, y + 6, leftColW, 86, 2.5, 2.5, 'FD');
-  drawVectorRadar8D(doc, margin + leftColW / 2, y + 49.5, 21.5, perf.radarData, pal);
+  drawVectorRadar8D(doc, margin + leftColW / 2, y + 47.5, 21, perf.radarData, pal, comparisonData);
 
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(8.2);

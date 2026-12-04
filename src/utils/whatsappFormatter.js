@@ -46,7 +46,10 @@ export const generateAthleteWhatsAppReport = ({
   message += `👤 *Atleta:* ${athlete?.name || 'Atleta'}${athlete?.nickname ? ` ("${athlete.nickname}")` : ''}\n`;
   message += `🎂 *Edad:* ${ageStr}\n`;
   message += `👥 *Cuadrilla:* ${groupNames}\n`;
-  message += `⚖️ *Peso:* ${weight ? `${weight} kg` : 'N/A'}${athlete?.height ? ` | *Talla:* ${athlete.height} cm` : ''}\n`;
+  const iwfTxt = perf?.iwfCategory?.code && perf.iwfCategory.code !== 'Sin peso'
+    ? ` (${perf.iwfCategory.fullLabel})`
+    : '';
+  message += `⚖️ *Peso:* ${weight ? `${weight} kg${iwfTxt}` : 'N/A'}${athlete?.height ? ` | *Talla:* ${athlete.height} cm` : ''}\n`;
   if (perf?.overallScore > 0) {
     message += `🏅 *Índice Global 8D:* ${perf.overallScore}/100 pts\n`;
   }
