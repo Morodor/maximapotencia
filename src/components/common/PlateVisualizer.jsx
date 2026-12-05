@@ -60,11 +60,11 @@ export const PlateVisualizer = ({
     <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-5 shadow-xl space-y-4">
       {/* Cabecera */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <div className="flex items-center gap-2">
-            <span className="text-xs uppercase tracking-wider text-slate-400 font-bold">Carga de Barra</span>
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs uppercase tracking-wider text-slate-400 font-bold whitespace-nowrap">Carga de Barra</span>
             {userInventory && (
-              <span className="text-[10px] bg-slate-800 border border-slate-700 text-amber-400 font-mono px-2 py-0.5 rounded-full">
+              <span className="inline-flex items-center justify-center text-center whitespace-nowrap text-[10px] bg-slate-800 border border-slate-700 text-amber-400 font-mono px-2.5 py-0.5 rounded-full shrink-0">
                 {userInventory.name}
               </span>
             )}

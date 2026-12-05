@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { useApp } from '../../context/AppContext';
 import { PlateVisualizer } from '../common/PlateVisualizer';
+import { toLocalISODate } from '../../utils/dateUtils';
 import { 
   ArrowLeft, 
   Save, 
@@ -53,14 +54,9 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
 
   const [date, setDate] = useState(() => {
     if (isEditing && sessionToEdit?.date) {
-      if (sessionToEdit.date.toDate) {
-        return sessionToEdit.date.toDate().toISOString().split('T')[0];
-      }
-      if (typeof sessionToEdit.date === 'string') {
-        return sessionToEdit.date.slice(0, 10);
-      }
+      return toLocalISODate(sessionToEdit.date);
     }
-    return new Date().toISOString().split('T')[0];
+    return toLocalISODate(new Date());
   });
 
   const [selectedAttendees, setSelectedAttendees] = useState(() => {

@@ -78,7 +78,7 @@ const MainContent = () => {
 
       {/* Área Principal de Contenido */}
       <main 
-        className="flex-1 min-w-0 w-full max-w-full flex flex-col px-3 sm:px-4 lg:px-10 overflow-y-auto overflow-x-hidden custom-scrollbar pb-28 lg:pb-10 pt-7 sm:pt-6 lg:pt-8"
+        className="flex-1 min-w-0 w-full max-w-full flex flex-col px-3 sm:px-4 lg:px-10 overflow-y-auto overflow-x-hidden custom-scrollbar pb-32 lg:pb-10 pt-7 sm:pt-6 lg:pt-8"
         style={{ paddingTop: 'max(1.75rem, calc(env(safe-area-inset-top, 0px) + 0.75rem))' }}
       >
         {/* Banner de Actualización Disponible */}
@@ -99,7 +99,7 @@ const MainContent = () => {
 
         {/* Footer */}
         <footer className="no-print mt-12 pt-6 border-t border-slate-900 text-center text-xs text-slate-600">
-          <p>Máxima Potencia v{currentAppVersion || '2.5.9'} • Plataforma de Rendimiento Deportivo y Fuerza</p>
+          <p>Máxima Potencia v{currentAppVersion || '2.5.10'} • Plataforma de Rendimiento Deportivo y Fuerza</p>
         </footer>
       </main>
 

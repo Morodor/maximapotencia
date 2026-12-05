@@ -17,7 +17,8 @@ import {
   ChevronRight,
   Crown,
   Smartphone,
-  Download
+  Download,
+  Share2
 } from 'lucide-react';
 
 export const MobileNav = () => {
@@ -25,6 +26,23 @@ export const MobileNav = () => {
   const [isOpen, setIsOpen] = useState(false);
   const isNative = Capacitor.isNativePlatform();
   const apkDownloadUrl = appUpdateInfo?.downloadUrl || appUpdateInfo?.apkUrl || DEFAULT_APK_URL;
+  const webAppUrl = 'https://maximapotencia.web.app';
+  const shareMessage = `🔥 *Máxima Potencia Pro*\n📲 *Descargar App Android (.apk):* ${apkDownloadUrl}\n🌐 *Acceso Web:* ${webAppUrl}`;
+
+  const handleShareApp = async () => {
+    hapticTap();
+    if (navigator.share) {
+      try {
+        await navigator.share({
+          title: 'Máxima Potencia Pro',
+          text: `Descarga Máxima Potencia v${appUpdateInfo?.latestVersion || currentAppVersion} (Android APK) o ingresa desde la Web:`,
+          url: apkDownloadUrl
+        });
+        return;
+      } catch {}
+    }
+    window.open(`https://wa.me/?text=${encodeURIComponent(shareMessage)}`, '_blank');
+  };
 
   const mainButtons = [
     { id: 'dashboard', name: 'Inicio', icon: LayoutDashboard },
@@ -34,18 +52,18 @@ export const MobileNav = () => {
   ];
 
   return (
-    <div className="no-print lg:hidden fixed bottom-0 left-0 right-0 z-50">
+    <div className="no-print lg:hidden fixed bottom-0 left-0 right-0 z-40">
       {/* Backdrop oscuro con blur */}
       {isOpen && (
         <div 
           onClick={() => setIsOpen(false)}
-          className="fixed inset-0 bg-black/80 backdrop-blur-xs z-40 transition-opacity animate-in fade-in duration-200"
+          className="fixed inset-0 bg-black/80 backdrop-blur-xs z-30 transition-opacity animate-in fade-in duration-200"
         />
       )}
 
       {/* Expanded Menu Drawer (Bottom Sheet Completo) */}
       {isOpen && (
-        <div className="fixed inset-x-0 bottom-0 z-50 bg-slate-900/98 backdrop-blur-md border-t border-slate-800 p-4 pb-20 sm:pb-16 rounded-t-3xl shadow-2xl animate-in slide-in-from-bottom duration-250 max-h-[88vh] flex flex-col">
+        <div className="fixed inset-x-0 bottom-0 z-40 bg-slate-900/98 backdrop-blur-md border-t border-slate-800 p-4 pb-24 sm:pb-20 rounded-t-3xl shadow-2xl animate-in slide-in-from-bottom duration-250 max-h-[88vh] flex flex-col">
           {/* Barra de arrastre táctil */}
           <div className="w-12 h-1.5 bg-slate-700/80 rounded-full mx-auto mb-2 shrink-0" />
 
@@ -193,7 +211,9 @@ export const MobileNav = () => {
                   <span className="text-xs font-bold tracking-tight truncate w-full block">
                     Super Admin
                   </span>
-                  <span className="text-[9px] text-amber-400/80 mt-0.5 truncate w-full block font-bold">
+                  <span className={`text-[9px] mt-0.5 truncate w-full block font-bold ${
+                    currentPanel === 'admin' ? 'text-slate-900/80' : 'text-amber-400/80'
+                  }`}>
                     Consola
                   </span>
                 </button>
@@ -223,44 +243,82 @@ export const MobileNav = () => {
                   </button>
                 );
               })}
+
+              {/* Mosaico 15: Compartir App (completa grilla simétrica 3x5 al lado de Ajustes) */}
+              <button
+                type="button"
+                onClick={handleShareApp}
+                className="flex flex-col items-center justify-center p-3.5 sm:p-4 rounded-2xl transition-all active:scale-95 text-center bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 border border-sky-500/40 shadow-xs"
+              >
+                <Share2 className="w-6 h-6 mb-1.5 shrink-0 text-sky-400" />
+                <span className="text-xs font-bold tracking-tight truncate w-full block">
+                  Compartir App
+                </span>
+              </button>
             </div>
 
-            {/* Acceso directo a App Android (.apk) solo en navegador móvil web */}
-            {!isNative && (
-              <a
-                href={apkDownloadUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                download="Maxima_Potencia.apk"
-                onClick={() => hapticTap()}
-                className="mt-3 p-3.5 rounded-2xl bg-gradient-to-r from-emerald-950/70 to-slate-900 border border-emerald-500/40 flex items-center justify-between gap-3 shadow-md active:scale-98 transition-all"
+            {/* Acceso directo a Compartir App (Móvil Nativo y Web) + Descargar APK (Web) */}
+            <div className="mt-3 grid grid-cols-1 gap-2">
+              <button
+                type="button"
+                onClick={handleShareApp}
+                className="w-full p-3.5 rounded-2xl bg-gradient-to-r from-sky-950/70 to-slate-900 border border-sky-500/40 flex items-center justify-between gap-3 shadow-md active:scale-98 transition-all"
               >
                 <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-9 h-9 rounded-xl bg-emerald-500/20 border border-emerald-500/40 text-emerald-400 flex items-center justify-center shrink-0">
-                    <Smartphone className="w-5 h-5" />
+                  <div className="w-9 h-9 rounded-xl bg-sky-500/20 border border-sky-500/40 text-sky-400 flex items-center justify-center shrink-0">
+                    <Share2 className="w-5 h-5" />
                   </div>
                   <div className="min-w-0 text-left">
                     <p className="text-xs font-extrabold text-white truncate">
-                      Descargar App Android (.apk)
+                      Compartir App con Atletas
                     </p>
-                    <p className="text-[10px] text-emerald-300/90 truncate">
-                      Instalar v{appUpdateInfo?.latestVersion || currentAppVersion} en tu teléfono
+                    <p className="text-[10px] text-sky-300/90 truncate">
+                      Enviar enlace oficial (APK Android + Web)
                     </p>
                   </div>
                 </div>
-                <span className="px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-[11px] font-black flex items-center gap-1 shrink-0">
-                  <Download className="w-3.5 h-3.5" />
-                  <span>Bajar</span>
+                <span className="px-3 py-1.5 rounded-xl bg-sky-600 text-white text-[11px] font-black flex items-center gap-1 shrink-0">
+                  <Share2 className="w-3.5 h-3.5" />
+                  <span>Enviar</span>
                 </span>
-              </a>
-            )}
+              </button>
+
+              {!isNative && (
+                <a
+                  href={apkDownloadUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  download="Maxima_Potencia.apk"
+                  onClick={() => hapticTap()}
+                  className="p-3.5 rounded-2xl bg-gradient-to-r from-emerald-950/70 to-slate-900 border border-emerald-500/40 flex items-center justify-between gap-3 shadow-md active:scale-98 transition-all"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-9 h-9 rounded-xl bg-emerald-500/20 border border-emerald-500/40 text-emerald-400 flex items-center justify-center shrink-0">
+                      <Smartphone className="w-5 h-5" />
+                    </div>
+                    <div className="min-w-0 text-left">
+                      <p className="text-xs font-extrabold text-white truncate">
+                        Descargar App Android (.apk)
+                      </p>
+                      <p className="text-[10px] text-emerald-300/90 truncate">
+                        Instalar v{appUpdateInfo?.latestVersion || currentAppVersion} en tu teléfono
+                      </p>
+                    </div>
+                  </div>
+                  <span className="px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-[11px] font-black flex items-center gap-1 shrink-0">
+                    <Download className="w-3.5 h-3.5" />
+                    <span>Bajar</span>
+                  </span>
+                </a>
+              )}
+            </div>
           </div>
         </div>
       )}
 
       {/* Main Bar Inferior Fija */}
       <nav 
-        className="relative z-50 grid grid-cols-5 gap-1 p-1 bg-slate-900 border-t border-slate-800 shadow-xl"
+        className="relative z-40 grid grid-cols-5 gap-1 p-1 bg-slate-900 border-t border-slate-800 shadow-xl"
         style={{ paddingBottom: 'max(0.35rem, env(safe-area-inset-bottom, 0px))' }}
       >
         {mainButtons.map((btn) => {

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { SessionEditor } from './SessionEditor';
+import { parseLocalDate } from '../../utils/dateUtils';
 import { 
   CalendarPlus, 
   Users, 
@@ -30,7 +31,7 @@ export const SessionsView = () => {
   const [duplicatingSession, setDuplicatingSession] = useState(null);
 
   const handleShareWhatsApp = (s) => {
-    const sessionDate = s.date?.toDate ? s.date.toDate() : new Date(s.date || 0);
+    const sessionDate = parseLocalDate(s.date);
     const dateStr = sessionDate.toLocaleDateString('es-ES', { 
       weekday: 'long', 
       year: 'numeric', 
@@ -87,8 +88,8 @@ export const SessionsView = () => {
   }
 
   const sortedSessions = [...sessions].sort((a, b) => {
-    const da = a.date?.toDate ? a.date.toDate() : new Date(a.date || 0);
-    const db = b.date?.toDate ? b.date.toDate() : new Date(b.date || 0);
+    const da = parseLocalDate(a.date);
+    const db = parseLocalDate(b.date);
     return db - da;
   });
 
@@ -118,7 +119,7 @@ export const SessionsView = () => {
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
           {sortedSessions.map((s) => {
-            const sessionDate = s.date?.toDate ? s.date.toDate() : new Date(s.date || 0);
+            const sessionDate = parseLocalDate(s.date);
             const dateStr = sessionDate.toLocaleDateString('es-ES', { 
               weekday: 'short', 
               year: 'numeric', 

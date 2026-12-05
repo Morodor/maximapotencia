@@ -179,8 +179,8 @@ export const AnalysisView = () => {
             </div>
           </div>
 
-          {/* Selector de Pestaña Principal */}
-          <div className="flex flex-wrap p-1 bg-slate-950 rounded-2xl border border-slate-800">
+          {/* Selector de Pestaña Principal (Cuadrícula Simétrica 2x2) */}
+          <div className="grid grid-cols-2 gap-1.5 p-1.5 bg-slate-950 rounded-2xl border border-slate-800 w-full xl:w-auto xl:min-w-[440px]">
             {[
               { id: 'carga-velocidad', name: 'Perfil VBT (F-V)', icon: Activity },
               { id: 'salto-potencia', name: 'Potencia & Salto (Bosco)', icon: Zap },
@@ -192,15 +192,16 @@ export const AnalysisView = () => {
               return (
                 <button
                   key={tab.id}
+                  type="button"
                   onClick={() => setSelectedProfile(tab.id)}
-                  className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold transition-all ${
+                  className={`w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl text-xs font-bold transition-all ${
                     isActive
                       ? 'bg-red-600 text-white shadow-md'
                       : 'text-slate-400 hover:text-white hover:bg-slate-800/60'
                   }`}
                 >
-                  <Icon className="w-4 h-4" />
-                  <span className="hidden sm:inline">{tab.name}</span>
+                  <Icon className="w-4 h-4 shrink-0" />
+                  <span className="truncate">{tab.name}</span>
                 </button>
               );
             })}

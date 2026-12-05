@@ -32,6 +32,7 @@ import { AthleteReportModal } from '../reports/AthleteReportModal';
 import { GroupReportModal } from '../reports/GroupReportModal';
 import { PRShareCardModal } from '../common/PRShareCardModal';
 import { computeTeamPerformance } from '../../utils/athleteMetrics';
+import { parseLocalDate } from '../../utils/dateUtils';
 
 const LEADERBOARD_TABS = [
   { id: 'score', label: 'Índice 8D (Edad)' },
@@ -205,8 +206,8 @@ export const DashboardView = () => {
   const latestSession = useMemo(() => {
     if (filteredSessions.length === 0) return null;
     return [...filteredSessions].sort((a, b) => {
-      const da = a.date?.toDate ? a.date.toDate() : new Date(a.date || 0);
-      const db = b.date?.toDate ? b.date.toDate() : new Date(b.date || 0);
+      const da = parseLocalDate(a.date);
+      const db = parseLocalDate(b.date);
       return db - da;
     })[0];
   }, [filteredSessions]);
@@ -222,7 +223,7 @@ export const DashboardView = () => {
         valueStr: `${r.weight} kg`,
         unit: 'kg',
         athlete: athletes.find(a => a.id === r.userId) || null,
-        date: r.date?.toDate ? r.date.toDate() : new Date(r.date || 0)
+        date: parseLocalDate(r.date)
       })),
       ...filteredPowerRecords.map(p => ({
         id: `pwr_${p.id}`,
@@ -232,7 +233,7 @@ export const DashboardView = () => {
         valueStr: p.distance ? `${p.distance} cm` : p.velocity ? `${p.velocity} m/s` : `${p.load} kg`,
         unit: p.distance ? 'cm' : p.velocity ? 'm/s' : 'kg',
         athlete: athletes.find(a => a.id === p.userId) || null,
-        date: p.date?.toDate ? p.date.toDate() : new Date(p.date || 0)
+        date: parseLocalDate(p.date)
       }))
     ]
       .sort((a, b) => b.date - a.date)
@@ -998,7 +999,7 @@ export const DashboardView = () => {
                     {latestSession.title || 'Sesión de Equipo'}
                   </p>
                   <span className="text-[11px] font-mono text-red-400 bg-red-500/10 border border-red-500/20 px-2 py-0.5 rounded-lg shrink-0">
-                    {(latestSession.date?.toDate ? latestSession.date.toDate() : new Date(latestSession.date || Date.now()))
+                    {parseLocalDate(latestSession.date, new Date())
                       .toLocaleDateString('es-ES', { day: '2-digit', month: 'short' })}
                   </span>
                 </div>

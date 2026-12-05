@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useMemo } from 'react';
+import { parseLocalDate } from '../../utils/dateUtils';
 import {
   Chart,
   BarController,
@@ -67,7 +68,7 @@ export const VolumeBarChart = ({ sessions = [], rmRecords = [], powerRecords = [
       let testsCount = 0;
 
       sessions.forEach(s => {
-        const sDate = s.date?.toDate ? s.date.toDate() : new Date(s.date || 0);
+        const sDate = parseLocalDate(s.date);
         if (sDate >= startOfWeek && sDate <= endOfWeek) {
           sessionCount++;
           const attendees = Array.isArray(s.attendees) && s.attendees.length > 0 ? s.attendees : ['default'];
@@ -95,7 +96,7 @@ export const VolumeBarChart = ({ sessions = [], rmRecords = [], powerRecords = [
       });
 
       rmRecords.forEach(r => {
-        const rDate = r.date?.toDate ? r.date.toDate() : new Date(r.date || 0);
+        const rDate = parseLocalDate(r.date);
         if (rDate >= startOfWeek && rDate <= endOfWeek) {
           testsCount++;
           volumeKg += (parseFloat(r.weight) || 0) * 3;
@@ -103,7 +104,7 @@ export const VolumeBarChart = ({ sessions = [], rmRecords = [], powerRecords = [
       });
 
       powerRecords.forEach(p => {
-        const pDate = p.date?.toDate ? p.date.toDate() : new Date(p.date || 0);
+        const pDate = parseLocalDate(p.date);
         if (pDate >= startOfWeek && pDate <= endOfWeek) {
           testsCount++;
           const load = parseFloat(p.load || p.weight) || 0;

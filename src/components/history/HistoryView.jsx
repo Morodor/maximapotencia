@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { History, Filter, Download, Trash2, ArrowLeft, ArrowRight } from 'lucide-react';
+import { parseLocalDate, toLocalISODate } from '../../utils/dateUtils';
 
 export const HistoryView = () => {
   const { athletes, rmRecords, powerRecords, deleteRMRecord, deletePowerRecord } = useApp();
@@ -18,7 +19,7 @@ export const HistoryView = () => {
       exercise: r.exercise,
       value: `${r.weight} kg`,
       userId: r.userId,
-      date: r.date?.toDate ? r.date.toDate() : new Date(r.date || 0)
+      date: parseLocalDate(r.date)
     })),
     ...powerRecords.map(p => {
       const parts = [];
@@ -31,7 +32,7 @@ export const HistoryView = () => {
         exercise: p.exercise,
         value: parts.join(' • ') || '-',
         userId: p.userId,
-        date: p.date?.toDate ? p.date.toDate() : new Date(p.date || 0)
+        date: parseLocalDate(p.date)
       };
     })
   ].sort((a, b) => b.date - a.date);
@@ -59,7 +60,7 @@ export const HistoryView = () => {
     const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(filteredRecords, null, 2));
     const downloadAnchor = document.createElement('a');
     downloadAnchor.setAttribute("href", dataStr);
-    downloadAnchor.setAttribute("download", `maxima_potencia_historial_${new Date().toISOString().split('T')[0]}.json`);
+    downloadAnchor.setAttribute("download", `maxima_potencia_historial_${toLocalISODate(new Date())}.json`);
     document.body.appendChild(downloadAnchor);
     downloadAnchor.click();
     downloadAnchor.remove();

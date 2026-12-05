@@ -2,6 +2,7 @@ import React, { useRef, useState } from 'react';
 import html2canvas from 'html2canvas';
 import { useApp } from '../../context/AppContext';
 import { UserAvatar } from './UserAvatar';
+import { parseLocalDate } from '../../utils/dateUtils';
 import { X, Download, Share2, MessageCircle, Trophy, Loader2, Check } from 'lucide-react';
 
 export const PRShareCardModal = ({ isOpen, onClose, prData }) => {
@@ -27,8 +28,8 @@ export const PRShareCardModal = ({ isOpen, onClose, prData }) => {
   const formattedDate = (() => {
     try {
       if (!date) return new Date().toLocaleDateString('es-ES', { day: '2-digit', month: 'short', year: 'numeric' });
-      const d = date?.toDate ? date.toDate() : new Date(date);
-      if (Number.isNaN(d.getTime())) return String(date);
+      const d = parseLocalDate(date);
+      if (Number.isNaN(d.getTime()) || d.getTime() === 0) return String(date);
       return d.toLocaleDateString('es-ES', { day: '2-digit', month: 'short', year: 'numeric' });
     } catch {
       return new Date().toLocaleDateString('es-ES');

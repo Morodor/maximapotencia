@@ -274,19 +274,19 @@ export const SettingsView = () => {
         {currentUser ? (
           <div className="space-y-3">
             <div className="bg-emerald-950/20 border border-emerald-500/30 rounded-xl p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-              <div className="flex items-center gap-3">
+              <div className="flex items-center gap-3 min-w-0">
                 <div className="w-10 h-10 rounded-xl bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-emerald-400 font-bold text-base shrink-0">
                   {currentUser.email ? currentUser.email[0].toUpperCase() : 'U'}
                 </div>
-                <div>
-                  <div className="flex items-center gap-2">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
                     <span className="text-sm font-bold text-white">{currentUser.displayName || 'Usuario de Máxima Potencia'}</span>
-                    <span className="text-[10px] bg-emerald-500/20 text-emerald-300 font-bold px-2 py-0.5 rounded-full border border-emerald-500/30">
+                    <span className="inline-flex items-center justify-center text-center whitespace-nowrap shrink-0 text-[10px] bg-emerald-500/20 text-emerald-300 font-bold px-2.5 py-0.5 rounded-full border border-emerald-500/30">
                       Sincronizado en la Nube
                     </span>
                   </div>
-                  <p className="text-xs text-slate-400 font-mono mt-0.5">{currentUser.email}</p>
-                  <p className="text-[10px] text-slate-500 font-mono mt-0.5">UID: {currentUser.uid}</p>
+                  <p className="text-xs text-slate-400 font-mono mt-0.5 break-all">{currentUser.email}</p>
+                  <p className="text-[10px] text-slate-500 font-mono mt-0.5 break-all">UID: {currentUser.uid}</p>
                 </div>
               </div>
               <div className="text-left sm:text-right text-[11px] text-slate-400">
@@ -378,16 +378,16 @@ export const SettingsView = () => {
       {/* Tarjeta Exclusiva de Acceso a Consola Super Admin */}
       {isSuperAdmin && (
         <div className="bg-gradient-to-r from-amber-950/40 via-slate-900 to-slate-900 border border-amber-500/40 rounded-2xl p-6 shadow-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 animate-in fade-in">
-          <div className="flex items-center gap-3.5">
+          <div className="flex items-center gap-3.5 min-w-0">
             <div className="w-12 h-12 rounded-2xl bg-amber-500/20 border border-amber-500/40 text-amber-400 flex items-center justify-center font-black shadow-md shrink-0">
               <Crown className="w-6 h-6 fill-amber-400" />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="text-[10px] uppercase font-black tracking-wider bg-amber-500/20 text-amber-300 border border-amber-500/40 px-2 py-0.5 rounded-full">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center justify-center text-center whitespace-nowrap shrink-0 text-[10px] uppercase font-black tracking-wider bg-amber-500/20 text-amber-300 border border-amber-500/40 px-2.5 py-0.5 rounded-full">
                   Exclusivo Super Admin
                 </span>
-                <span className="text-xs font-mono text-slate-400 font-bold">{currentUser?.email}</span>
+                <span className="text-xs font-mono text-slate-400 font-bold truncate">{currentUser?.email}</span>
               </div>
               <h4 className="text-base font-bold text-white mt-0.5">Consola Central de Super Administrador</h4>
               <p className="text-xs text-slate-400 mt-0.5">
@@ -1250,11 +1250,13 @@ export const SettingsView = () => {
           </div>
         )}
 
-        {/* Tarjeta Oficial de Descarga APK (solo en Web) */}
-        {!Capacitor.isNativePlatform() && (() => {
+        {/* Tarjeta Oficial para Compartir y Descargar la App (Visible en Web y Móvil) */}
+        {(() => {
+          const isNative = Capacitor.isNativePlatform();
           const apkUrl = appUpdateInfo?.downloadUrl || appUpdateInfo?.apkUrl || DEFAULT_APK_URL;
+          const webUrl = 'https://maximapotencia.web.app';
           const latestVer = appUpdateInfo?.latestVersion || currentAppVersion;
-          const waShareText = `📲 *Descarga Máxima Potencia v${latestVer} para Android (.apk):*\n${apkUrl}`;
+          const waShareText = `🔥 *Máxima Potencia Pro v${latestVer}*\n📲 *Descargar App Android (.apk):* ${apkUrl}\n🌐 *Versión Web:* ${webUrl}`;
 
           return (
             <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-emerald-950/35 via-slate-950/80 to-slate-900 border border-emerald-500/35 space-y-3">
@@ -1265,28 +1267,32 @@ export const SettingsView = () => {
                   </div>
                   <div>
                     <div className="flex items-center gap-2 flex-wrap">
-                      <h4 className="text-sm font-extrabold text-white">App Oficial para Android (.apk)</h4>
+                      <h4 className="text-sm font-extrabold text-white">
+                        {isNative ? 'Compartir App Oficial (APK & Web)' : 'App Oficial para Android (.apk)'}
+                      </h4>
                       <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
                         v{latestVer} • ~5 MB
                       </span>
                     </div>
                     <p className="text-xs text-slate-400 mt-1 leading-relaxed">
-                      Descarga el instalador para llevar el registro de 1RM, VBT y fichas directamente en tu teléfono Android (acepta orígenes desconocidos al abrir el archivo).
+                      Comparte el enlace directo de descarga del instalador Android (.apk) o el acceso Web con tus atletas y entrenadores.
                     </p>
                   </div>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2 shrink-0">
-                  <a
-                    href={apkUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    download="Maxima_Potencia.apk"
-                    className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold shadow-lg shadow-emerald-950/40 transition-all active:scale-95"
-                  >
-                    <Download className="w-4 h-4" />
-                    <span>Descargar APK</span>
-                  </a>
+                  {!isNative && (
+                    <a
+                      href={apkUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      download="Maxima_Potencia.apk"
+                      className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold shadow-lg shadow-emerald-950/40 transition-all active:scale-95"
+                    >
+                      <Download className="w-4 h-4" />
+                      <span>Descargar APK</span>
+                    </a>
+                  )}
 
                   <button
                     type="button"
@@ -1295,21 +1301,21 @@ export const SettingsView = () => {
                       showNotification('Enlace de descarga APK copiado al portapapeles.');
                     }}
                     className="flex items-center gap-1.5 px-3 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-bold transition-colors"
-                    title="Copiar enlace de descarga"
+                    title="Copiar enlace de descarga APK"
                   >
                     <Copy className="w-3.5 h-3.5" />
-                    <span>Copiar Link</span>
+                    <span>Copiar Link APK</span>
                   </button>
 
                   <a
                     href={`https://wa.me/?text=${encodeURIComponent(waShareText)}`}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="flex items-center gap-1.5 px-3 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-emerald-400 border border-slate-700 text-xs font-bold transition-colors"
-                    title="Compartir descarga por WhatsApp"
+                    className="flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/40 text-xs font-extrabold transition-colors"
+                    title="Compartir enlace por WhatsApp"
                   >
                     <ExternalLink className="w-3.5 h-3.5" />
-                    <span>WhatsApp</span>
+                    <span>Compartir WhatsApp</span>
                   </a>
                 </div>
               </div>

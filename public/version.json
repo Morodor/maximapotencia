@@ -1,8 +1,8 @@
 {
-  "latestVersion": "2.5.9",
+  "latestVersion": "2.5.10",
   "releaseDate": "2026-12-04",
-  "downloadUrl": "https://github.com/Morodor/maximapotencia/releases/download/v2.5.9/Maxima_Potencia.apk",
-  "apkUrl": "https://github.com/Morodor/maximapotencia/releases/download/v2.5.9/Maxima_Potencia.apk",
+  "downloadUrl": "https://github.com/Morodor/maximapotencia/releases/download/v2.5.10/Maxima_Potencia.apk",
+  "apkUrl": "https://github.com/Morodor/maximapotencia/releases/download/v2.5.10/Maxima_Potencia.apk",
   "mandatory": false,
-  "releaseNotes": "• Descarga directa de la App Android (.apk) integrada en la versión Web (Menú Lateral, Menú Más, Ajustes con Copiar/WhatsApp y Login).\n• Ecosistema actualizado a VBT Lab: redirección enfocada exclusivamente en medir la velocidad de desplazamiento del disco (próximamente app dedicada para saltos).\n• Incluye Radar 8D Comparativo, Historial de Peso IWF y Control de Asistencia/Plateau."
+  "releaseNotes": "• Corregido desfase de -1 día en fechas de sesiones, historial y gráficos (zona horaria local).\n• Corregido solapamiento del menú inferior móvil sobre modales y botones de acción.\n• Pestañas de Análisis alineadas en cuadrícula simétrica 2x2 y píldoras/badges centrados sin saltos de línea en móvil.\n• Nuevo mosaico 'Compartir App' en el menú móvil (3x5 completo) y en Ajustes."
 }
