@@ -2,7 +2,7 @@
 import React, { useState, useRef, useMemo, useEffect } from 'react';
 import { useApp } from '../../context/AppContext';
 import { RadarChart } from './RadarChart';
-import { generateAthletePdfReport, shareReportNative } from '../../utils/pdfGenerator';
+import { generateAthletePdfReport, shareReportNative, sharePdfReport } from '../../utils/pdfGenerator';
 import { generateAthleteWhatsAppReport, openWhatsApp } from '../../utils/whatsappFormatter';
 import { UserAvatar } from '../common/UserAvatar';
 import { computeAthletePerformance } from '../../utils/athleteMetrics';
@@ -25,6 +25,7 @@ import {
 export const AthleteReportModal = ({ athlete, isOpen, onClose }) => {
   const { athletes, rmRecords, powerRecords, getAthleteGroups, currentCoach, showNotification, activeGymId, registeredGyms, profile } = useApp();
   const reportRef = useRef(null);
+  const notesRef = useRef(null);
 
   const liveAthlete = useMemo(
     () => (athlete ? athletes.find(a => a.id === athlete.id) || athlete : null),
@@ -33,6 +34,7 @@ export const AthleteReportModal = ({ athlete, isOpen, onClose }) => {
 
   const [pdfTheme, setPdfTheme] = useState('light');
   const [isExporting, setIsExporting] = useState(false);
+  const [isSendingWa, setIsSendingWa] = useState(false);
   const [coachNotes, setCoachNotes] = useState('');
   const [athletePhone, setAthletePhone] = useState(athlete?.phone || '');
   const [compareMode, setCompareMode] = useState('auto');
@@ -53,6 +55,14 @@ export const AthleteReportModal = ({ athlete, isOpen, onClose }) => {
       setCoachNotes(perf.autoCoachSuggestion);
     }
   }, [liveAthlete?.id, perf?.autoCoachSuggestion]);
+
+  useEffect(() => {
+    const el = notesRef.current;
+    if (el) {
+      el.style.height = 'auto';
+      el.style.height = `${el.scrollHeight}px`;
+    }
+  }, [coachNotes, isOpen]);
 
   if (!isOpen || !liveAthlete || !perf) return null;
 
@@ -95,16 +105,54 @@ export const AthleteReportModal = ({ athlete, isOpen, onClose }) => {
     }
   };
 
-  const handleSendWhatsApp = () => {
-    const text = generateAthleteWhatsAppReport({
-      athlete,
-      coachName: currentCoach?.name || 'Head Coach',
-      coachTitle: currentCoach?.title || 'Máxima Potencia',
-      perf,
-      coachNotes,
-      groups: athleteGroups
-    });
-    openWhatsApp({ phone: athletePhone, text });
+  const handleSendWhatsApp = async () => {
+    setIsSendingWa(true);
+    try {
+      const text = generateAthleteWhatsAppReport({
+        athlete: liveAthlete,
+        coachName: currentCoach?.name || 'Head Coach',
+        coachTitle: currentCoach?.title || 'Máxima Potencia',
+        perf,
+        coachNotes,
+        groups: athleteGroups
+      });
+      const { doc, filename } = await generateAthletePdfReport({
+        athlete: liveAthlete,
+        athleteGroups,
+        currentCoach,
+        gymName,
+        perf,
+        comparisonData: activeComparison,
+        coachNotes,
+        theme: pdfTheme,
+        returnDoc: true
+      });
+      const result = await sharePdfReport({
+        doc,
+        filename,
+        title: `Informe Técnico: ${liveAthlete.name}`,
+        text,
+        phone: athletePhone,
+        preferWhatsApp: true
+      });
+      if (result.method === 'fallback-download') {
+        showNotification?.('PDF descargado. Adjúntalo en la ventana de WhatsApp abierta.');
+      }
+    } catch (err) {
+      console.error('Error al compartir PDF por WhatsApp:', err);
+      showNotification?.('No se pudo adjuntar el PDF. Abriendo WhatsApp con resumen...', true);
+      const text = generateAthleteWhatsAppReport({
+        athlete: liveAthlete,
+        coachName: currentCoach?.name || 'Head Coach',
+        coachTitle: currentCoach?.title || 'Máxima Potencia',
+        perf,
+        coachNotes,
+        groups: athleteGroups
+      });
+      openWhatsApp({ phone: athletePhone, text });
+    } finally {
+      setIsSendingWa(false);
+    }
   };
 
   const handleNativeShare = async () => {
@@ -274,10 +322,11 @@ export const AthleteReportModal = ({ athlete, isOpen, onClose }) => {
             <button
               type="button"
               onClick={handleSendWhatsApp}
-              className="flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs px-3.5 py-2 rounded-xl shadow-md shadow-emerald-950/40 transition-all shrink-0"
+              disabled={isSendingWa}
+              className="flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white font-bold text-xs px-3.5 py-2 rounded-xl shadow-md shadow-emerald-950/40 transition-all shrink-0"
             >
               <Send className="w-3.5 h-3.5" />
-              <span>WhatsApp</span>
+              <span>{isSendingWa ? 'Generando PDF...' : 'WhatsApp PDF'}</span>
             </button>
           </div>
 
@@ -518,14 +567,14 @@ export const AthleteReportModal = ({ athlete, isOpen, onClose }) => {
                   <span>Historial de Ganancia de Fuerza & Progresión</span>
                 </h3>
 
-                <div className="overflow-x-auto">
-                  <table className="w-full text-xs text-left border-collapse">
+                <div className="w-full">
+                  <table className="w-full text-[11px] sm:text-xs text-left border-collapse">
                     <thead>
                       <tr style={{ backgroundColor: paperColors.altBg, color: paperColors.muted }}>
-                        <th className="py-2 px-3 rounded-l-lg">Ejercicio</th>
-                        <th className="py-2 px-3 text-center">Marca Inicial</th>
-                        <th className="py-2 px-3 text-center">Récord Actual</th>
-                        <th className="py-2 px-3 text-right rounded-r-lg">Ganancia (%)</th>
+                        <th className="py-2 px-2 sm:px-3 rounded-l-lg">Ejercicio</th>
+                        <th className="py-2 px-1.5 sm:px-3 text-center whitespace-nowrap">Inicial</th>
+                        <th className="py-2 px-1.5 sm:px-3 text-center whitespace-nowrap">Actual</th>
+                        <th className="py-2 px-2 sm:px-3 text-right rounded-r-lg whitespace-nowrap">Mejora</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -538,10 +587,10 @@ export const AthleteReportModal = ({ athlete, isOpen, onClose }) => {
                             backgroundColor: idx % 2 === 1 ? paperColors.cardBg : 'transparent'
                           }}
                         >
-                          <td className="py-2 px-3 font-bold" style={{ color: paperColors.text }}>{p.exercise}</td>
-                          <td className="py-2 px-3 text-center font-mono" style={{ color: paperColors.muted }}>{p.initial} kg</td>
-                          <td className="py-2 px-3 text-center font-mono font-bold" style={{ color: paperColors.text }}>{p.current} kg</td>
-                          <td className="py-2 px-3 text-right font-mono font-black" style={{ color: p.increasePct > 0 ? paperColors.emerald : paperColors.muted }}>
+                          <td className="py-2 px-2 sm:px-3 font-bold leading-snug" style={{ color: paperColors.text }}>{p.exercise}</td>
+                          <td className="py-2 px-1.5 sm:px-3 text-center font-mono whitespace-nowrap" style={{ color: paperColors.muted }}>{p.initial} kg</td>
+                          <td className="py-2 px-1.5 sm:px-3 text-center font-mono font-bold whitespace-nowrap" style={{ color: paperColors.text }}>{p.current} kg</td>
+                          <td className="py-2 px-2 sm:px-3 text-right font-mono font-black whitespace-nowrap" style={{ color: p.increasePct > 0 ? paperColors.emerald : paperColors.muted }}>
                             {p.increasePct > 0 ? `+${p.increasePct}%` : 'Base'}
                           </td>
                         </tr>
@@ -580,10 +629,11 @@ export const AthleteReportModal = ({ athlete, isOpen, onClose }) => {
                 }}
               >
                 <textarea
+                  ref={notesRef}
                   value={coachNotes}
                   onChange={e => setCoachNotes(e.target.value)}
-                  rows="4"
-                  className="w-full bg-transparent focus:outline-none resize-none font-sans"
+                  rows={1}
+                  className="w-full bg-transparent focus:outline-none resize-none overflow-hidden font-sans leading-relaxed"
                   style={{ color: paperColors.text }}
                   placeholder="Escribe tus observaciones y recomendaciones para el atleta..."
                 />

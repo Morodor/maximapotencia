@@ -1,8 +1,8 @@
 {
-  "latestVersion": "2.5.10",
+  "latestVersion": "2.5.11",
   "releaseDate": "2026-12-04",
-  "downloadUrl": "https://github.com/Morodor/maximapotencia/releases/download/v2.5.10/Maxima_Potencia.apk",
-  "apkUrl": "https://github.com/Morodor/maximapotencia/releases/download/v2.5.10/Maxima_Potencia.apk",
+  "downloadUrl": "https://github.com/Morodor/maximapotencia/releases/download/v2.5.11/Maxima_Potencia.apk",
+  "apkUrl": "https://github.com/Morodor/maximapotencia/releases/download/v2.5.11/Maxima_Potencia.apk",
   "mandatory": false,
-  "releaseNotes": "• Corregido desfase de -1 día en fechas de sesiones, historial y gráficos (zona horaria local).\n• Corregido solapamiento del menú inferior móvil sobre modales y botones de acción.\n• Pestañas de Análisis alineadas en cuadrícula simétrica 2x2 y píldoras/badges centrados sin saltos de línea en móvil.\n• Nuevo mosaico 'Compartir App' en el menú móvil (3x5 completo) y en Ajustes."
+  "releaseNotes": "• Nueva sección 'Guía & Ciencia' con respaldo científico (VBT, Brzycki 1993, Test de Bosco 1983, Detector +45d y Categorías IWF).\n• Factor de edad respaldado por la tabla oficial IWF Masters Meltzer-Faber año a año.\n• WhatsApp ahora envía el documento PDF real del informe individual o de cuadrilla.\n• Reportes móviles sin recortes de diagnóstico ni scroll horizontal en tablas."
 }

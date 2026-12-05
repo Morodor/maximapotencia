@@ -81,7 +81,39 @@ export const calculateAge = (dob) => {
 };
 
 /**
- * Factor de ajuste por edad inspirado en coeficientes IWF / IPF Master & Juvenil.
+ * Puntos de anclaje oficiales del Coeficiente Meltzer-Faber (IWF Masters) por edad.
+ * Edad 30 = 1.000 (base); a partir de los 31 años crece progresivamente año por año.
+ */
+const MELTZER_FABER_ANCHORS = [
+  [30, 1.000],
+  [35, 1.072],
+  [40, 1.135],
+  [45, 1.203],
+  [50, 1.279],
+  [55, 1.385],
+  [60, 1.514],
+  [65, 1.663],
+  [70, 1.867],
+  [75, 2.100],
+  [80, 2.380]
+];
+
+export const getMeltzerFaberMultiplier = (age) => {
+  if (age === null || age === undefined || age < 31) return 1.0;
+  for (let i = 0; i < MELTZER_FABER_ANCHORS.length - 1; i++) {
+    const [a0, m0] = MELTZER_FABER_ANCHORS[i];
+    const [a1, m1] = MELTZER_FABER_ANCHORS[i + 1];
+    if (age >= a0 && age <= a1) {
+      const t = (age - a0) / (a1 - a0);
+      return Math.round((m0 + t * (m1 - m0)) * 1000) / 1000;
+    }
+  }
+  const [lastA, lastM] = MELTZER_FABER_ANCHORS[MELTZER_FABER_ANCHORS.length - 1];
+  return Math.round((lastM + (age - lastA) * 0.056) * 1000) / 1000;
+};
+
+/**
+ * Factor de ajuste por edad basado en la tabla oficial IWF Masters (Meltzer-Faber).
  */
 export const getAgeAdjustment = (dob) => {
   const age = calculateAge(dob);
@@ -95,27 +127,27 @@ export const getAgeAdjustment = (dob) => {
   }
 
   if (age < 18) {
-    return { age, category: 'Juvenil (<18)', multiplier: 1.06, bonusPct: 6 };
+    return { age, category: 'Juvenil (<18)', multiplier: 1.0, bonusPct: 0 };
   }
-  if (age < 30) {
-    return { age, category: 'Senior Élite (18-29)', multiplier: 1.0, bonusPct: 0 };
+  if (age <= 30) {
+    return { age, category: 'Senior Élite (18-30)', multiplier: 1.0, bonusPct: 0 };
   }
-  if (age < 35) {
-    return { age, category: 'Sub-Master (30-34)', multiplier: 1.05, bonusPct: 5 };
-  }
-  if (age < 40) {
-    return { age, category: 'Master M35 (35-39)', multiplier: 1.10, bonusPct: 10 };
-  }
-  if (age < 45) {
-    return { age, category: 'Master M40 (40-44)', multiplier: 1.16, bonusPct: 16 };
-  }
-  if (age < 50) {
-    return { age, category: 'Master M45 (45-49)', multiplier: 1.23, bonusPct: 23 };
-  }
-  if (age < 60) {
-    return { age, category: 'Master M50 (50-59)', multiplier: 1.32, bonusPct: 32 };
-  }
-  return { age, category: 'Master M60+ (60+)', multiplier: 1.42, bonusPct: 42 };
+
+  const multiplier = getMeltzerFaberMultiplier(age);
+  const bonusPct = Math.round((multiplier - 1.0) * 1000) / 10;
+
+  let category = 'Master M35 (35-39)';
+  if (age < 35) category = 'Pre-Master (31-34)';
+  else if (age < 40) category = 'Master M35 (35-39)';
+  else if (age < 45) category = 'Master M40 (40-44)';
+  else if (age < 50) category = 'Master M45 (45-49)';
+  else if (age < 55) category = 'Master M50 (50-54)';
+  else if (age < 60) category = 'Master M55 (55-59)';
+  else if (age < 65) category = 'Master M60 (60-64)';
+  else if (age < 70) category = 'Master M65 (65-69)';
+  else category = 'Master M70+ (70+)';
+
+  return { age, category, multiplier, bonusPct };
 };
 
 /**

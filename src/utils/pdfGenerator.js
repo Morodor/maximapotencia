@@ -1,6 +1,9 @@
 // src/utils/pdfGenerator.js
 import { jsPDF } from 'jspdf';
 import html2canvas from 'html2canvas';
+import { Capacitor } from '@capacitor/core';
+import { ApkInstaller } from './updateManager';
+import { openWhatsApp } from './whatsappFormatter';
 
 const getPalette = (theme = 'light') => {
   const isDark = theme === 'dark';
@@ -268,7 +271,8 @@ export const generateAthletePdfReport = async ({
   perf = {},
   comparisonData = null,
   coachNotes = '',
-  theme = 'light'
+  theme = 'light',
+  returnDoc = false
 }) => {
   if (!athlete) {
     throw new Error('No se proporcionó un atleta válido para generar el PDF.');
@@ -640,7 +644,11 @@ export const generateAthletePdfReport = async ({
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '_')
     .replace(/^_+|_+$/g, '') || 'atleta';
-  doc.save(`ficha_${sanitizedName}_maxima_potencia.pdf`);
+  const filename = `ficha_${sanitizedName}_maxima_potencia.pdf`;
+  if (returnDoc) {
+    return { doc, filename };
+  }
+  doc.save(filename);
   return true;
 };
 
@@ -653,7 +661,8 @@ export const generateGroupPdfReport = async ({
   assignedCoach = null,
   gymName = 'Máxima Potencia Club',
   stats = {},
-  theme = 'light'
+  theme = 'light',
+  returnDoc = false
 }) => {
   if (!group) {
     throw new Error('No se proporcionó una cuadrilla válida para generar el PDF.');
@@ -842,7 +851,11 @@ export const generateGroupPdfReport = async ({
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '_')
     .replace(/^_+|_+$/g, '') || 'cuadrilla';
-  doc.save(`informe_cuadrilla_${sanitizedName}_maxima_potencia.pdf`);
+  const filename = `informe_cuadrilla_${sanitizedName}_maxima_potencia.pdf`;
+  if (returnDoc) {
+    return { doc, filename };
+  }
+  doc.save(filename);
   return true;
 };
 
@@ -910,4 +923,56 @@ export const shareReportNative = async ({ title, text, url }) => {
     }
   }
   return false;
+};
+
+/**
+ * Comparte un documento jsPDF real (archivo .pdf) vía WhatsApp/Share nativo en Android
+ * o mediante Web Share API (files) en navegadores móviles compatibles, con fallback
+ * automático a descarga local + apertura de WhatsApp en escritorio.
+ */
+export const sharePdfReport = async ({
+  doc,
+  filename = 'informe_maxima_potencia.pdf',
+  title = 'Informe Técnico Máxima Potencia',
+  text = '',
+  phone = '',
+  preferWhatsApp = true
+}) => {
+  if (!doc) throw new Error('Documento PDF no disponible.');
+
+  if (Capacitor.isNativePlatform()) {
+    const dataUri = doc.output('datauristring');
+    const base64Data = dataUri.includes(',') ? dataUri.split(',')[1] : dataUri;
+    await ApkInstaller.sharePdfFile({
+      base64Data,
+      fileName: filename,
+      title,
+      text,
+      preferWhatsApp
+    });
+    return { method: 'native', ok: true };
+  }
+
+  const blob = doc.output('blob');
+  const file = new File([blob], filename, { type: 'application/pdf' });
+
+  if (typeof navigator !== 'undefined' && navigator.canShare && navigator.canShare({ files: [file] })) {
+    try {
+      await navigator.share({
+        files: [file],
+        title,
+        text
+      });
+      return { method: 'web-share', ok: true };
+    } catch (err) {
+      if (err.name === 'AbortError') {
+        return { method: 'aborted', ok: false };
+      }
+      console.warn('navigator.share con archivo falló, usando fallback:', err);
+    }
+  }
+
+  doc.save(filename);
+  openWhatsApp({ phone, text });
+  return { method: 'fallback-download', ok: true };
 };

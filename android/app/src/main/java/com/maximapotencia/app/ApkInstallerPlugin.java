@@ -7,6 +7,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Environment;
 import android.provider.Settings;
+import android.util.Base64;
 import android.util.Log;
 
 import androidx.core.content.FileProvider;
@@ -272,6 +273,77 @@ public class ApkInstallerPlugin extends Plugin {
             ret.put("launched", false);
             ret.put("error", e.getMessage());
             call.resolve(ret);
+        }
+    }
+
+    @PluginMethod
+    public void sharePdfFile(PluginCall call) {
+        String base64Data = call.getString("base64Data");
+        String fileName = call.getString("fileName", "informe_maxima_potencia.pdf");
+        String title = call.getString("title", "Informe Máxima Potencia");
+        String text = call.getString("text", "");
+        boolean preferWhatsApp = call.getBoolean("preferWhatsApp", true);
+
+        if (base64Data == null || base64Data.trim().isEmpty()) {
+            call.reject("Contenido PDF vacío");
+            return;
+        }
+
+        Context context = getContext();
+        Activity activity = getActivity();
+
+        try {
+            byte[] pdfBytes = Base64.decode(base64Data, Base64.DEFAULT);
+            File cacheDir = new File(context.getCacheDir(), "shared_pdfs");
+            if (!cacheDir.exists()) {
+                cacheDir.mkdirs();
+            }
+            String safeName = fileName.replaceAll("[^a-zA-Z0-9._-]", "_");
+            if (!safeName.toLowerCase().endsWith(".pdf")) {
+                safeName = safeName + ".pdf";
+            }
+            File pdfFile = new File(cacheDir, safeName);
+            try (FileOutputStream fos = new FileOutputStream(pdfFile)) {
+                fos.write(pdfBytes);
+                fos.flush();
+            }
+
+            Uri contentUri = FileProvider.getUriForFile(
+                context,
+                context.getPackageName() + ".fileprovider",
+                pdfFile
+            );
+
+            Intent shareIntent = new Intent(Intent.ACTION_SEND);
+            shareIntent.setType("application/pdf");
+            shareIntent.putExtra(Intent.EXTRA_STREAM, contentUri);
+            shareIntent.putExtra(Intent.EXTRA_SUBJECT, title);
+            if (text != null && !text.isEmpty()) {
+                shareIntent.putExtra(Intent.EXTRA_TEXT, text);
+            }
+            shareIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+
+            if (preferWhatsApp) {
+                String[] waPackages = new String[]{"com.whatsapp", "com.whatsapp.w4b"};
+                for (String pkg : waPackages) {
+                    try {
+                        context.getPackageManager().getPackageInfo(pkg, 0);
+                        shareIntent.setPackage(pkg);
+                        break;
+                    } catch (Exception ignored) {}
+                }
+            }
+
+            Intent launchIntent = shareIntent.getPackage() != null
+                ? shareIntent
+                : Intent.createChooser(shareIntent, title);
+            launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+
+            activity.runOnUiThread(() -> activity.startActivity(launchIntent));
+            call.resolve(new JSObject().put("shared", true));
+        } catch (Exception e) {
+            Log.e(TAG, "Error compartiendo PDF nativo", e);
+            call.reject("No se pudo compartir el PDF: " + e.getMessage());
         }
     }
 }

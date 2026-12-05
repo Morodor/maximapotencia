@@ -2,7 +2,7 @@
 import React, { useState, useRef, useMemo } from 'react';
 import { useApp } from '../../context/AppContext';
 import { RadarChart } from './RadarChart';
-import { generateGroupPdfReport } from '../../utils/pdfGenerator';
+import { generateGroupPdfReport, sharePdfReport } from '../../utils/pdfGenerator';
 import { generateGroupWhatsAppReport, openWhatsApp } from '../../utils/whatsappFormatter';
 import { computeTeamPerformance } from '../../utils/athleteMetrics';
 import { 
@@ -25,6 +25,7 @@ export const GroupReportModal = ({ group, isOpen, onClose }) => {
 
   const [pdfTheme, setPdfTheme] = useState('light');
   const [isExporting, setIsExporting] = useState(false);
+  const [isSendingWa, setIsSendingWa] = useState(false);
 
   const groupAthletes = useMemo(() => {
     if (!group) return [];
@@ -110,14 +111,47 @@ export const GroupReportModal = ({ group, isOpen, onClose }) => {
     }
   };
 
-  const handleSendWhatsApp = () => {
-    const text = generateGroupWhatsAppReport({
-      group,
-      coachName: assignedCoach?.name || 'Head Coach',
-      athletes: groupAthletes,
-      groupStats: stats
-    });
-    openWhatsApp({ text });
+  const handleSendWhatsApp = async () => {
+    setIsSendingWa(true);
+    try {
+      const text = generateGroupWhatsAppReport({
+        group,
+        coachName: assignedCoach?.name || 'Head Coach',
+        athletes: groupAthletes,
+        groupStats: stats
+      });
+      const { doc, filename } = await generateGroupPdfReport({
+        group,
+        groupAthletes,
+        assignedCoach,
+        gymName,
+        stats,
+        theme: pdfTheme,
+        returnDoc: true
+      });
+      const result = await sharePdfReport({
+        doc,
+        filename,
+        title: `Informe Cuadrilla: ${group.name}`,
+        text,
+        preferWhatsApp: true
+      });
+      if (result.method === 'fallback-download') {
+        showNotification?.('PDF de cuadrilla descargado. Adjúntalo en WhatsApp.');
+      }
+    } catch (err) {
+      console.error('Error al compartir PDF de cuadrilla:', err);
+      showNotification?.('No se pudo adjuntar el PDF. Abriendo WhatsApp con resumen...', true);
+      const text = generateGroupWhatsAppReport({
+        group,
+        coachName: assignedCoach?.name || 'Head Coach',
+        athletes: groupAthletes,
+        groupStats: stats
+      });
+      openWhatsApp({ text });
+    } finally {
+      setIsSendingWa(false);
+    }
   };
 
   const isDark = pdfTheme === 'dark';
@@ -201,10 +235,11 @@ export const GroupReportModal = ({ group, isOpen, onClose }) => {
           <button
             type="button"
             onClick={handleSendWhatsApp}
-            className="flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs px-4 py-2 rounded-xl shadow-md shadow-emerald-950/40 transition-all"
+            disabled={isSendingWa}
+            className="flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white font-bold text-xs px-4 py-2 rounded-xl shadow-md shadow-emerald-950/40 transition-all"
           >
             <Send className="w-3.5 h-3.5" />
-            <span>Compartir en Grupo de WhatsApp</span>
+            <span>{isSendingWa ? 'Generando PDF...' : 'Compartir PDF en WhatsApp'}</span>
           </button>
 
           <div className="flex items-center gap-2">
@@ -363,7 +398,88 @@ export const GroupReportModal = ({ group, isOpen, onClose }) => {
                 <span>Nómina Individual (Sentadillas, Empuje Sup., DLP, CMJ, F. Relativa, VBT y Edad)</span>
               </h4>
 
-              <div className="overflow-x-auto">
+              {/* Vista móvil en tarjetas (sin scroll horizontal) */}
+              <div className="sm:hidden space-y-2.5">
+                {stats.athleteSummaries.map((ath, idx) => (
+                  <div
+                    key={ath.id || idx}
+                    className="p-3 rounded-xl border space-y-2"
+                    style={{ backgroundColor: paperColors.cardBg, borderColor: paperColors.border }}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="text-xs font-black truncate" style={{ color: paperColors.text }}>
+                          {ath.name}
+                        </p>
+                        <p className="text-[10px]" style={{ color: paperColors.muted }}>
+                          {ath.age !== null ? `${ath.age} años` : 'Edad s/d'}
+                          {ath.weight ? ` • ${ath.weight} kg` : ''}
+                        </p>
+                      </div>
+                      <span
+                        className="text-[11px] font-mono font-black px-2 py-0.5 rounded-full shrink-0"
+                        style={{ backgroundColor: paperColors.altBg, color: paperColors.sky }}
+                      >
+                        8D: {ath.overallScore || 0} pts
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-4 gap-1.5 text-center">
+                      <div className="p-1.5 rounded-lg" style={{ backgroundColor: paperColors.altBg }}>
+                        <p className="text-[9px] uppercase font-bold" style={{ color: paperColors.muted }}>S.Post</p>
+                        <p className="text-[11px] font-mono font-bold" style={{ color: paperColors.accent }}>
+                          {ath.backSquat > 0 ? `${ath.backSquat}k` : '-'}
+                        </p>
+                      </div>
+                      <div className="p-1.5 rounded-lg" style={{ backgroundColor: paperColors.altBg }}>
+                        <p className="text-[9px] uppercase font-bold" style={{ color: paperColors.muted }}>S.Ant</p>
+                        <p className="text-[11px] font-mono font-bold" style={{ color: paperColors.text }}>
+                          {ath.frontSquat > 0 ? `${ath.frontSquat}k` : '-'}
+                        </p>
+                      </div>
+                      <div className="p-1.5 rounded-lg" style={{ backgroundColor: paperColors.altBg }}>
+                        <p className="text-[9px] uppercase font-bold" style={{ color: paperColors.muted }}>Empuje</p>
+                        <p className="text-[11px] font-mono font-bold" style={{ color: paperColors.amber }}>
+                          {ath.upperPush > 0 ? `${ath.upperPush}k` : '-'}
+                        </p>
+                      </div>
+                      <div className="p-1.5 rounded-lg" style={{ backgroundColor: paperColors.altBg }}>
+                        <p className="text-[9px] uppercase font-bold" style={{ color: paperColors.muted }}>Clean</p>
+                        <p className="text-[11px] font-mono font-bold" style={{ color: paperColors.emerald }}>
+                          {ath.clean > 0 ? `${ath.clean}k` : '-'}
+                        </p>
+                      </div>
+                      <div className="p-1.5 rounded-lg" style={{ backgroundColor: paperColors.altBg }}>
+                        <p className="text-[9px] uppercase font-bold" style={{ color: paperColors.muted }}>Snatch</p>
+                        <p className="text-[11px] font-mono font-bold" style={{ color: paperColors.accent }}>
+                          {ath.snatch > 0 ? `${ath.snatch}k` : '-'}
+                        </p>
+                      </div>
+                      <div className="p-1.5 rounded-lg" style={{ backgroundColor: paperColors.altBg }}>
+                        <p className="text-[9px] uppercase font-bold" style={{ color: paperColors.muted }}>CMJ</p>
+                        <p className="text-[11px] font-mono font-bold" style={{ color: paperColors.amber }}>
+                          {ath.avgCMJ > 0 ? `${ath.avgCMJ}c` : '-'}
+                        </p>
+                      </div>
+                      <div className="p-1.5 rounded-lg" style={{ backgroundColor: paperColors.altBg }}>
+                        <p className="text-[9px] uppercase font-bold" style={{ color: paperColors.muted }}>F.Rel</p>
+                        <p className="text-[11px] font-mono font-black" style={{ color: paperColors.sky }}>
+                          {ath.avgRelStrength > 0 ? `${ath.avgRelStrength.toFixed(2)}x` : '-'}
+                        </p>
+                      </div>
+                      <div className="p-1.5 rounded-lg" style={{ backgroundColor: paperColors.altBg }}>
+                        <p className="text-[9px] uppercase font-bold" style={{ color: paperColors.muted }}>VBT</p>
+                        <p className="text-[10px] font-mono font-bold" style={{ color: paperColors.text }}>
+                          {ath.peakVelocity > 0 ? `${ath.peakVelocity}/${ath.avgVelocity}` : '-'}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Tabla desktop */}
+              <div className="hidden sm:block overflow-x-auto">
                 <table className="w-full text-[11px] text-left border-collapse">
                   <thead>
                     <tr style={{ backgroundColor: paperColors.altBg, color: paperColors.muted }}>

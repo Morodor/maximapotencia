@@ -34,7 +34,7 @@ export const navItems = [
   { id: 'history', name: 'Historial', icon: History, subtitle: 'Explora el historial completo de datos.' },
   { id: 'utilities', name: 'Utilidades', icon: Wrench, subtitle: 'Herramientas y calculadoras de gimnasio.' },
   { id: 'achievements', name: 'Logros', icon: Trophy, subtitle: 'Visualiza hitos y récords alcanzados.' },
-  { id: 'guide', name: 'Guía', icon: HelpCircle, subtitle: 'Cómo usar esta aplicación.' },
+  { id: 'guide', name: 'Guía & Ciencia', icon: HelpCircle, subtitle: 'Manual de uso, fórmulas y respaldo científico.' },
   { id: 'settings', name: 'Ajustes', icon: Settings, subtitle: 'Configuración y copias de seguridad.' }
 ];
 
@@ -54,7 +54,7 @@ export const Sidebar = () => {
             </div>
             <div className="min-w-0">
               <h1 className="text-sm font-extrabold text-white tracking-tight leading-tight truncate">Máxima Potencia</h1>
-              <span className="text-[10px] font-mono text-red-400 font-semibold block leading-tight">v{currentAppVersion || '2.5.10'} Pro</span>
+              <span className="text-[10px] font-mono text-red-400 font-semibold block leading-tight">v{currentAppVersion || '2.5.11'} Pro</span>
             </div>
           </div>
         </div>
