@@ -33,6 +33,7 @@ export const ProfileSuite = ({ onClose }) => {
     currentUser,
     currentUserProfile,
     currentCoach,
+    linkedAthlete,
     isSuperAdmin,
     activeGymId,
     registeredGyms = [],
@@ -114,7 +115,9 @@ export const ProfileSuite = ({ onClose }) => {
         ? 'Entrenador de Cuadrilla'
         : currentCoach?.role === 'assistant'
           ? 'Asistente Técnico'
-          : 'Sin rol asignado (Pendiente)';
+          : currentCoach?.role === 'athlete'
+            ? 'Atleta del Club'
+            : 'Sin rol asignado (Pendiente)';
 
   const handlePhotoUpload = async (e) => {
     const file = e.target.files?.[0];
@@ -555,6 +558,12 @@ export const ProfileSuite = ({ onClose }) => {
               <span className="text-slate-400">Rol Actual:</span>
               <span className="font-bold text-amber-300">{roleLabel}</span>
             </div>
+            {linkedAthlete && (
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-slate-400">Ficha Deportiva Unificada:</span>
+                <span className="font-bold text-emerald-400 truncate">{linkedAthlete.name}</span>
+              </div>
+            )}
             <div className="flex items-center justify-between gap-2">
               <span className="text-slate-400 flex items-center gap-1">
                 <Building2 className="w-3.5 h-3.5 text-blue-400" />

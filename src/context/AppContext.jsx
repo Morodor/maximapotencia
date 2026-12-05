@@ -821,7 +821,11 @@ export const AppProvider = ({ children }) => {
     const clean = newGymId.trim();
     setActiveGymId(clean);
     setActiveGymIdState(clean);
-    showNotification(`Conectado al gimnasio: ${clean}`);
+    const gymLabel =
+      clean === DEFAULT_GYM_ID
+        ? 'Gimnasio Principal (Máxima Potencia)'
+        : (registeredGyms.find(g => g.id === clean)?.name || clean);
+    showNotification(`Conectado al gimnasio: ${gymLabel}`);
   };
 
   const resetDefaultGym = () => {
@@ -1077,6 +1081,36 @@ export const AppProvider = ({ children }) => {
     };
   };
 
+  const resolveAthleteLinkPayload = (rawData, existingAth = null) => {
+    const cleanEmail = (rawData.email !== undefined ? rawData.email : (existingAth?.email || '')).toLowerCase().trim();
+    const explicitUid = rawData.uid !== undefined ? rawData.uid : (existingAth?.uid || '');
+    const matchedReg = (explicitUid || cleanEmail)
+      ? registeredUsers.find(u =>
+          (explicitUid && u.uid === explicitUid) ||
+          (cleanEmail && u.email?.toLowerCase().trim() === cleanEmail)
+        )
+      : null;
+
+    const finalUid = explicitUid || matchedReg?.uid || '';
+    const regPhoto = matchedReg?.avatarUrl || matchedReg?.photoURL || matchedReg?.googlePhotoURL || '';
+    const incomingPhoto = rawData.photoUrl !== undefined ? rawData.photoUrl : (existingAth?.photoUrl || '');
+
+    return {
+      ...rawData,
+      email: cleanEmail,
+      uid: finalUid,
+      ...(matchedReg && !incomingPhoto && regPhoto
+        ? {
+            photoUrl: regPhoto,
+            avatarType: matchedReg.avatarType || 'photo'
+          }
+        : {}),
+      ...(matchedReg && !rawData.nickname && !existingAth?.nickname && matchedReg.nickname
+        ? { nickname: matchedReg.nickname }
+        : {})
+    };
+  };
+
   const addAthlete = async (data) => {
     if (!currentUser && !isGuestMode) {
       showNotification('🔒 Debes iniciar sesión para registrar datos, o activar el Modo Invitado para guardar solo en este dispositivo.', true);
@@ -1084,7 +1118,8 @@ export const AppProvider = ({ children }) => {
       return false;
     }
 
-    const enrichedData = buildUpdatedWeightFields(null, { ...data, forceWeighIn: Boolean(data.weight) });
+    const withLink = resolveAthleteLinkPayload(data, null);
+    const enrichedData = buildUpdatedWeightFields(null, { ...withLink, forceWeighIn: Boolean(withLink.weight) });
 
     if (!currentUser && isGuestMode) {
       try {
@@ -1109,11 +1144,19 @@ export const AppProvider = ({ children }) => {
     }
 
     try {
-      await addDoc(athletesRef, {
+      const createdRef = await addDoc(athletesRef, {
         ...enrichedData,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp()
       });
+      if (enrichedData.uid) {
+        setDoc(doc(registeredUsersRef, enrichedData.uid), {
+          linkedAthleteId: createdRef.id,
+          linkedAthleteName: enrichedData.name || '',
+          linkedGymId: activeGymId,
+          updatedAt: serverTimestamp()
+        }, { merge: true }).catch(() => {});
+      }
       showNotification('Atleta añadido con éxito en la nube.');
       return true;
     } catch (e) {
@@ -1131,7 +1174,8 @@ export const AppProvider = ({ children }) => {
     }
 
     const existingAth = athletes.find(a => a.id === id) || null;
-    const enrichedData = buildUpdatedWeightFields(existingAth, data);
+    const withLink = resolveAthleteLinkPayload(data, existingAth);
+    const enrichedData = buildUpdatedWeightFields(existingAth, withLink);
 
     if (!currentUser && isGuestMode) {
       try {
@@ -1154,6 +1198,14 @@ export const AppProvider = ({ children }) => {
         ...enrichedData,
         updatedAt: serverTimestamp()
       });
+      if (enrichedData.uid) {
+        setDoc(doc(registeredUsersRef, enrichedData.uid), {
+          linkedAthleteId: id,
+          linkedAthleteName: enrichedData.name || existingAth?.name || '',
+          linkedGymId: activeGymId,
+          updatedAt: serverTimestamp()
+        }, { merge: true }).catch(() => {});
+      }
       showNotification('Atleta actualizado.');
       return true;
     } catch (e) {
@@ -2063,7 +2115,9 @@ export const AppProvider = ({ children }) => {
                 ? 'Entrenador de Cuadrilla'
                 : currentUserProfile?.role === 'assistant'
                   ? 'Asistente Técnico'
-                  : 'Usuario Registrado (Sin rol asignado)',
+                  : currentUserProfile?.role === 'athlete'
+                    ? 'Atleta del Club'
+                    : 'Usuario Registrado (Sin rol asignado)',
             color: '#3b82f6',
             assignedGroupIds: [],
             canViewAllAthletes: currentUserProfile?.role === 'head_coach',
@@ -2109,6 +2163,53 @@ export const AppProvider = ({ children }) => {
       }
     : rawResolvedCoach;
 
+  // Atleta unificado correspondiente al usuario autenticado (por uid, linkedAthleteId o correo opcional)
+  const linkedAthlete = currentUser
+    ? athletes.find(a =>
+        (a.uid && a.uid === currentUser.uid) ||
+        (currentUserProfile?.linkedAthleteId && a.id === currentUserProfile.linkedAthleteId) ||
+        (a.email && currentUser.email && a.email.toLowerCase().trim() === currentUser.email.toLowerCase().trim())
+      ) || null
+    : null;
+
+  // Auto-unificación en segundo plano: cuando un atleta ya registrado inicia sesión como usuario,
+  // vincula uid/email/avatar faltantes entre `athletes` y `registered_users` sin pisar datos del entrenador
+  useEffect(() => {
+    if (!currentUser || !linkedAthlete || !activeGymId) return;
+    const userEmail = (currentUser.email || '').toLowerCase().trim();
+    const userPhoto = currentUserProfile?.avatarUrl || currentUserProfile?.photoURL || currentUser.photoURL || '';
+    const userNick = currentUserProfile?.nickname || '';
+
+    const athPatch = {};
+    if (!linkedAthlete.uid) athPatch.uid = currentUser.uid;
+    if (!linkedAthlete.email && userEmail) athPatch.email = userEmail;
+    if (!linkedAthlete.photoUrl && userPhoto) {
+      athPatch.photoUrl = userPhoto;
+      athPatch.avatarType = currentUserProfile?.avatarType || 'photo';
+    }
+    if (!linkedAthlete.nickname && userNick) athPatch.nickname = userNick;
+
+    if (Object.keys(athPatch).length > 0) {
+      updateDoc(doc(getGymRefs(activeGymId).athletesRef, linkedAthlete.id), {
+        ...athPatch,
+        updatedAt: serverTimestamp()
+      }).catch(() => {});
+    }
+
+    if (
+      currentUserProfile &&
+      (currentUserProfile.linkedAthleteId !== linkedAthlete.id ||
+        currentUserProfile.linkedGymId !== activeGymId)
+    ) {
+      setDoc(doc(registeredUsersRef, currentUser.uid), {
+        linkedAthleteId: linkedAthlete.id,
+        linkedAthleteName: linkedAthlete.name || '',
+        linkedGymId: activeGymId,
+        updatedAt: serverTimestamp()
+      }, { merge: true }).catch(() => {});
+    }
+  }, [currentUser, currentUserProfile, linkedAthlete, activeGymId]);
+
   const isHeadCoach = isSuperAdmin || (currentCoach?.role === 'head_coach' && currentCoach?.status !== 'suspended');
   const canEditExercises = Boolean(
     isSuperAdmin || (
@@ -2125,10 +2226,21 @@ export const AppProvider = ({ children }) => {
     return currentCoach?.assignedGroupIds?.includes(groupId) || false;
   };
 
-  // Verifica si el entrenador activo tiene acceso al atleta
+  // Verifica si el entrenador activo (o atleta unificado) tiene acceso al atleta
   const hasAccessToAthlete = (athlete) => {
     if (!athlete) return false;
-    if (isHeadCoach || currentCoach?.canViewAllAthletes) return true;
+    if (isHeadCoach || currentCoach?.canViewAllAthletes || (!currentUser && isGuestMode)) return true;
+
+    // Si es un atleta autenticado, siempre tiene acceso a su propia ficha unificada
+    if (currentUser) {
+      const userEmail = (currentUser.email || '').toLowerCase().trim();
+      const isSelf =
+        (linkedAthlete && athlete.id === linkedAthlete.id) ||
+        (athlete.uid && athlete.uid === currentUser.uid) ||
+        (athlete.email && userEmail && athlete.email.toLowerCase().trim() === userEmail);
+      if (isSelf) return true;
+    }
+
     const assigned = currentCoach?.assignedGroupIds || [];
     if (assigned.length === 0) return false;
 
@@ -2277,12 +2389,15 @@ export const AppProvider = ({ children }) => {
     color,
     assignedGroupIds = [],
     canViewAllAthletes = false,
-    status = 'active'
+    status = 'active',
+    linkedAthleteId = '',
+    autoCreateAthlete = false
   }) => {
     try {
       const targetGymId = (gymId || DEFAULT_GYM_ID).trim();
       const targetEmail = (email || '').toLowerCase().trim();
       const targetName = (displayName || targetEmail.split('@')[0] || 'Usuario').trim();
+      const targetGymRefs = getGymRefs(targetGymId);
 
       // 1. Asegurar que el gimnasio destino exista en registered_gyms
       if (targetGymId) {
@@ -2293,7 +2408,45 @@ export const AppProvider = ({ children }) => {
         }, { merge: true });
       }
 
-      // 2. Actualizar registro global del usuario si tiene uid
+      // 2. Si es rol 'athlete' o tiene linkedAthleteId, resolver/unificar ficha en `athletes`
+      let resolvedAthleteId = linkedAthleteId || '';
+      let resolvedAthleteName = '';
+      if (role === 'athlete' || resolvedAthleteId) {
+        const athSnap = await getDocs(targetGymRefs.athletesRef);
+        const existingAthDoc =
+          (resolvedAthleteId ? athSnap.docs.find(d => d.id === resolvedAthleteId) : null) ||
+          athSnap.docs.find(d => {
+            const data = d.data();
+            return (uid && data.uid === uid) || (targetEmail && data.email?.toLowerCase().trim() === targetEmail);
+          });
+
+        if (existingAthDoc) {
+          resolvedAthleteId = existingAthDoc.id;
+          const prevData = existingAthDoc.data() || {};
+          resolvedAthleteName = prevData.name || targetName;
+          await updateDoc(doc(targetGymRefs.athletesRef, existingAthDoc.id), {
+            uid: uid || prevData.uid || '',
+            email: targetEmail || prevData.email || '',
+            updatedAt: serverTimestamp()
+          });
+        } else if (role === 'athlete' && autoCreateAthlete) {
+          const newAthRef = await addDoc(targetGymRefs.athletesRef, {
+            uid: uid || '',
+            email: targetEmail,
+            name: targetName,
+            sex: 'M',
+            color: color || '#ef4444',
+            avatarType: 'initials',
+            groupIds: assignedGroupIds || [],
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp()
+          });
+          resolvedAthleteId = newAthRef.id;
+          resolvedAthleteName = targetName;
+        }
+      }
+
+      // 3. Actualizar registro global del usuario si tiene uid
       if (uid) {
         await setDoc(doc(registeredUsersRef, uid), {
           uid,
@@ -2302,49 +2455,60 @@ export const AppProvider = ({ children }) => {
           role,
           assignedGymId: targetGymId,
           assignedGymName: gymName?.trim() || (targetGymId === DEFAULT_GYM_ID ? 'Gimnasio Principal (Máxima Potencia)' : targetGymId),
-          title: title || '',
+          title: title || (role === 'athlete' ? 'Atleta del Club' : ''),
           status,
+          ...(resolvedAthleteId ? {
+            linkedAthleteId: resolvedAthleteId,
+            linkedAthleteName: resolvedAthleteName || targetName,
+            linkedGymId: targetGymId
+          } : {}),
           updatedAt: serverTimestamp()
         }, { merge: true });
       }
 
-      // 3. Sincronizar en la colección coaches del gimnasio destino
-      const targetCoachesRef = getGymRefs(targetGymId).coachesRef;
+      // 4. Sincronizar en la colección coaches del gimnasio destino (solo si es rol de staff)
+      const targetCoachesRef = targetGymRefs.coachesRef;
       const snap = await getDocs(targetCoachesRef);
       const existingDoc = snap.docs.find(d => {
         const data = d.data();
         return (uid && data.uid === uid) || (targetEmail && data.email?.toLowerCase().trim() === targetEmail);
       });
 
-      const coachPayload = {
-        uid: uid || existingDoc?.data()?.uid || '',
-        name: targetName,
-        email: targetEmail,
-        role: role || 'coach',
-        title: title?.trim() || (
-          role === 'super_admin' ? 'Super Admin' :
-          role === 'head_coach' ? 'Head Coach' :
-          role === 'assistant' ? 'Asistente Técnico' :
-          role === 'pending' ? 'Pendiente de Asignación' : 'Entrenador de Cuadrilla'
-        ),
-        pin: pin || '',
-        color: color || '#3b82f6',
-        assignedGroupIds: (role === 'head_coach' || role === 'super_admin') ? [] : assignedGroupIds,
-        canViewAllAthletes: (role === 'head_coach' || role === 'super_admin') ? true : Boolean(canViewAllAthletes),
-        status: status || 'active',
-        updatedAt: serverTimestamp()
-      };
+      if (role === 'athlete') {
+        if (existingDoc) {
+          await deleteDoc(doc(targetCoachesRef, existingDoc.id));
+        }
+      } else {
+        const coachPayload = {
+          uid: uid || existingDoc?.data()?.uid || '',
+          name: targetName,
+          email: targetEmail,
+          role: role || 'coach',
+          title: title?.trim() || (
+            role === 'super_admin' ? 'Super Admin' :
+            role === 'head_coach' ? 'Head Coach' :
+            role === 'assistant' ? 'Asistente Técnico' :
+            role === 'pending' ? 'Pendiente de Asignación' : 'Entrenador de Cuadrilla'
+          ),
+          pin: pin || '',
+          color: color || '#3b82f6',
+          assignedGroupIds: (role === 'head_coach' || role === 'super_admin') ? [] : assignedGroupIds,
+          canViewAllAthletes: (role === 'head_coach' || role === 'super_admin') ? true : Boolean(canViewAllAthletes),
+          status: status || 'active',
+          updatedAt: serverTimestamp()
+        };
 
-      if (existingDoc) {
-        await updateDoc(doc(targetCoachesRef, existingDoc.id), coachPayload);
-      } else if (role !== 'pending') {
-        await addDoc(targetCoachesRef, {
-          ...coachPayload,
-          createdAt: serverTimestamp()
-        });
+        if (existingDoc) {
+          await updateDoc(doc(targetCoachesRef, existingDoc.id), coachPayload);
+        } else if (role !== 'pending') {
+          await addDoc(targetCoachesRef, {
+            ...coachPayload,
+            createdAt: serverTimestamp()
+          });
+        }
       }
 
-      // 4. Si se movió desde otro gimnasio, limpiar el perfil en el gimnasio anterior
+      // 5. Si se movió desde otro gimnasio, limpiar el perfil en el gimnasio anterior
       if (oldGymId && oldGymId !== targetGymId) {
         const oldCoachesRef = getGymRefs(oldGymId).coachesRef;
         const oldSnap = await getDocs(oldCoachesRef);
@@ -2508,6 +2672,29 @@ export const AppProvider = ({ children }) => {
         });
       }
 
+      // Si el usuario autenticado está unificado con una ficha de atleta en el gimnasio activo, sincronizar identidad visual
+      const activeAthletesRef = getGymRefs(activeGymId).athletesRef;
+      const athleteMatch = athletes.find(a =>
+        (a.uid && a.uid === currentUser.uid) ||
+        (currentUserProfile?.linkedAthleteId && a.id === currentUserProfile.linkedAthleteId) ||
+        (a.email && userEmail && a.email.toLowerCase().trim() === userEmail)
+      );
+
+      if (athleteMatch) {
+        await updateDoc(doc(activeAthletesRef, athleteMatch.id), {
+          uid: currentUser.uid,
+          email: userEmail,
+          name: sanitized.displayName || athleteMatch.name,
+          nickname: sanitized.nickname,
+          color: sanitized.color,
+          avatarType: sanitized.avatarType,
+          avatarUrl: sanitized.avatarUrl,
+          avatarPreset: sanitized.avatarPreset,
+          photoUrl: sanitized.avatarUrl || sanitized.photoURL || athleteMatch.photoUrl || '',
+          updatedAt: serverTimestamp()
+        });
+      }
+
       showNotification('¡Perfil actualizado con éxito!');
       return true;
     } catch (e) {
@@ -2636,6 +2823,7 @@ export const AppProvider = ({ children }) => {
       resetDefaultGym,
       currentUser,
       currentUserProfile,
+      linkedAthlete,
       registeredUsers,
       registeredGyms,
       assignUserRoleAndGym,

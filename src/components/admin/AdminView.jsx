@@ -90,6 +90,8 @@ export const AdminView = () => {
   const [assignedGroupIds, setAssignedGroupIds] = useState([]);
   const [canViewAllAthletes, setCanViewAllAthletes] = useState(false);
   const [status, setStatus] = useState('active'); // 'active' | 'suspended'
+  const [linkedAthleteId, setLinkedAthleteId] = useState('');
+  const [autoCreateAthlete, setAutoCreateAthlete] = useState(true);
   const [userToDelete, setUserToDelete] = useState(null);
 
   // Estado Tab Gimnasios
@@ -155,6 +157,8 @@ export const AdminView = () => {
     setAssignedGroupIds([]);
     setCanViewAllAthletes(false);
     setStatus('active');
+    setLinkedAthleteId('');
+    setAutoCreateAthlete(true);
     setIsEditingUser(true);
   };
 
@@ -174,6 +178,13 @@ export const AdminView = () => {
     setAssignedGroupIds(userObj.assignedGroupIds || []);
     setCanViewAllAthletes(userObj.canViewAllAthletes || false);
     setStatus(userObj.status || 'active');
+    const matchedAth = athletes.find(a =>
+      a.id === userObj.linkedAthleteId ||
+      (userObj.uid && a.uid === userObj.uid) ||
+      (userObj.email && a.email?.toLowerCase().trim() === userObj.email.toLowerCase().trim())
+    );
+    setLinkedAthleteId(userObj.linkedAthleteId || matchedAth?.id || '');
+    setAutoCreateAthlete(true);
     setIsEditingUser(true);
   };
 
@@ -209,9 +220,11 @@ export const AdminView = () => {
         title: title.trim(),
         pin: pin.trim(),
         color,
-        assignedGroupIds: (role === 'head_coach' || role === 'super_admin') ? [] : assignedGroupIds,
-        canViewAllAthletes: (role === 'head_coach' || role === 'super_admin') ? true : canViewAllAthletes,
-        status
+        assignedGroupIds: (role === 'head_coach' || role === 'super_admin' || role === 'athlete') ? [] : assignedGroupIds,
+        canViewAllAthletes: (role === 'head_coach' || role === 'super_admin') ? true : (role === 'athlete' ? false : canViewAllAthletes),
+        status,
+        linkedAthleteId,
+        autoCreateAthlete
       });
     } else if (editingCoachId) {
       ok = await updateCoach(editingCoachId, {
@@ -221,9 +234,11 @@ export const AdminView = () => {
         title: title.trim() || (role === 'head_coach' ? 'Head Coach' : role === 'super_admin' ? 'Super Admin' : 'Entrenador de Cuadrilla'),
         pin: pin.trim(),
         color,
-        assignedGroupIds: (role === 'head_coach' || role === 'super_admin') ? [] : assignedGroupIds,
-        canViewAllAthletes: (role === 'head_coach' || role === 'super_admin') ? true : canViewAllAthletes,
-        status
+        assignedGroupIds: (role === 'head_coach' || role === 'super_admin' || role === 'athlete') ? [] : assignedGroupIds,
+        canViewAllAthletes: (role === 'head_coach' || role === 'super_admin') ? true : (role === 'athlete' ? false : canViewAllAthletes),
+        status,
+        linkedAthleteId,
+        autoCreateAthlete
       });
     } else {
       ok = await addCoach({
@@ -233,9 +248,11 @@ export const AdminView = () => {
         title: title.trim() || (role === 'head_coach' ? 'Head Coach' : 'Entrenador de Cuadrilla'),
         pin: pin.trim(),
         color,
-        assignedGroupIds: (role === 'head_coach' || role === 'super_admin') ? [] : assignedGroupIds,
-        canViewAllAthletes: (role === 'head_coach' || role === 'super_admin') ? true : canViewAllAthletes,
-        status
+        assignedGroupIds: (role === 'head_coach' || role === 'super_admin' || role === 'athlete') ? [] : assignedGroupIds,
+        canViewAllAthletes: (role === 'head_coach' || role === 'super_admin') ? true : (role === 'athlete' ? false : canViewAllAthletes),
+        status,
+        linkedAthleteId,
+        autoCreateAthlete
       });
     }
 
@@ -363,6 +380,8 @@ export const AdminView = () => {
         status: matchedCoach?.status || u.status || 'active',
         assignedGymId: u.assignedGymId || DEFAULT_GYM_ID,
         assignedGymName: u.assignedGymName || registeredGyms.find(g => g.id === (u.assignedGymId || DEFAULT_GYM_ID))?.name || (u.assignedGymId === DEFAULT_GYM_ID || !u.assignedGymId ? 'Gimnasio Principal' : u.assignedGymId),
+        linkedAthleteId: u.linkedAthleteId || '',
+        linkedAthleteName: u.linkedAthleteName || '',
         provider: u.provider || 'google',
         isRegisteredUser: true
       });
@@ -433,7 +452,7 @@ export const AdminView = () => {
                   Super Admin Console
                 </span>
                 <span className="text-[10px] font-mono text-slate-400 bg-slate-800/80 px-2 py-0.5 rounded-full border border-slate-700/60">
-                  v{currentAppVersion || '2.5.11'} Pro
+                  v{currentAppVersion || '2.5.12'} Pro
                 </span>
               </div>
               <h1 className="text-xl sm:text-2xl font-black text-white tracking-tight">
@@ -605,6 +624,7 @@ export const AdminView = () => {
                 <option value="head_coach">Head Coach</option>
                 <option value="coach">Entrenador</option>
                 <option value="assistant">Asistente</option>
+                <option value="athlete">Atleta</option>
                 <option value="suspended">Suspendidos</option>
               </select>
 
@@ -688,9 +708,11 @@ export const AdminView = () => {
                           ? 'bg-red-500/20 text-red-300 border-red-500/40'
                           : coach.role === 'assistant'
                           ? 'bg-blue-500/20 text-blue-300 border-blue-500/40'
+                          : coach.role === 'athlete'
+                          ? 'bg-cyan-500/20 text-cyan-300 border-cyan-500/40'
                           : 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
                       }`}>
-                        {isSuper ? 'Super Admin' : isPending ? 'Sin Rol' : coach.role === 'head_coach' ? 'Head Coach' : coach.role === 'assistant' ? 'Asistente' : 'Entrenador'}
+                        {isSuper ? 'Super Admin' : isPending ? 'Sin Rol' : coach.role === 'head_coach' ? 'Head Coach' : coach.role === 'assistant' ? 'Asistente' : coach.role === 'athlete' ? 'Atleta' : 'Entrenador'}
                       </span>
                     </div>
 
@@ -713,7 +735,9 @@ export const AdminView = () => {
                       <div className="flex items-center gap-2">
                         <Layers className="w-3.5 h-3.5 text-slate-500 shrink-0" />
                         <span>
-                          {coach.canViewAllAthletes 
+                          {coach.role === 'athlete'
+                            ? (coach.linkedAthleteName ? `Ficha unificada: ${coach.linkedAthleteName}` : 'Perfil de Atleta')
+                            : coach.canViewAllAthletes 
                             ? 'Acceso a todos los atletas' 
                             : `${coach.assignedGroupIds?.length || 0} cuadrillas asignadas`}
                         </span>
@@ -935,7 +959,7 @@ export const AdminView = () => {
                     required
                     value={releaseVersion}
                     onChange={(e) => setReleaseVersion(e.target.value)}
-                    placeholder="2.5.11"
+                    placeholder="2.5.12"
                     className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3.5 py-2.5 text-white text-xs font-mono focus:outline-none focus:ring-2 focus:ring-amber-500"
                   />
                   <span className="text-[10px] text-slate-500 mt-1 block">
@@ -1294,6 +1318,7 @@ export const AdminView = () => {
                     <option value="head_coach">Head Coach (Control Total del Gym)</option>
                     <option value="coach">Entrenador de Cuadrilla</option>
                     <option value="assistant">Asistente / Preparador</option>
+                    <option value="athlete">Atleta (Ve y unifica su Ficha)</option>
                     <option value="pending">Sin Rol (Pendiente / Solo Lectura)</option>
                   </select>
                 </div>
@@ -1304,11 +1329,42 @@ export const AdminView = () => {
                     type="text"
                     value={title}
                     onChange={(e) => setTitle(e.target.value)}
-                    placeholder="Preparador Físico VBT"
+                    placeholder={role === 'athlete' ? 'Atleta del Club' : 'Preparador Físico VBT'}
                     className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3.5 py-2.5 text-white text-xs focus:outline-none focus:ring-2 focus:ring-amber-500"
                   />
                 </div>
               </div>
+
+              {role === 'athlete' && (
+                <div className="p-3.5 rounded-2xl bg-cyan-950/20 border border-cyan-500/30 space-y-2.5">
+                  <label className="block text-[11px] font-bold text-cyan-300 uppercase">
+                    Unificar con Ficha de Atleta ({targetGymId === activeGymId ? 'Sede en vista' : 'Elegir en sede activa'})
+                  </label>
+                  <select
+                    value={linkedAthleteId}
+                    onChange={(e) => setLinkedAthleteId(e.target.value)}
+                    className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3.5 py-2.5 text-white text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500"
+                  >
+                    <option value="">-- Sin ficha seleccionada (o auto-detectar por correo) --</option>
+                    {athletes.map(a => (
+                      <option key={a.id} value={a.id}>
+                        {a.name}{a.email ? ` (${a.email})` : ''}
+                      </option>
+                    ))}
+                  </select>
+                  {!linkedAthleteId && (
+                    <label className="flex items-center gap-2 text-[11px] text-slate-300 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={autoCreateAthlete}
+                        onChange={(e) => setAutoCreateAthlete(e.target.checked)}
+                        className="w-4 h-4 accent-cyan-500 rounded"
+                      />
+                      <span>Si aún no tiene ficha en este gimnasio, crearla automáticamente al guardar.</span>
+                    </label>
+                  )}
+                </div>
+              )}
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
@@ -1336,23 +1392,25 @@ export const AdminView = () => {
                 </div>
               </div>
 
-              {/* Permiso global */}
-              <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-between">
-                <div>
-                  <h4 className="text-xs font-bold text-white">Ver y Gestionar Todos los Atletas</h4>
-                  <p className="text-[11px] text-slate-400">Si se desactiva, solo verá sus cuadrillas asignadas abajo.</p>
+              {/* Permiso global (solo staff) */}
+              {role !== 'athlete' && (
+                <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-between">
+                  <div>
+                    <h4 className="text-xs font-bold text-white">Ver y Gestionar Todos los Atletas</h4>
+                    <p className="text-[11px] text-slate-400">Si se desactiva, solo verá sus cuadrillas asignadas abajo.</p>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={canViewAllAthletes || role === 'head_coach'}
+                    disabled={role === 'head_coach'}
+                    onChange={(e) => setCanViewAllAthletes(e.target.checked)}
+                    className="w-4 h-4 accent-amber-500 rounded cursor-pointer"
+                  />
                 </div>
-                <input
-                  type="checkbox"
-                  checked={canViewAllAthletes || role === 'head_coach'}
-                  disabled={role === 'head_coach'}
-                  onChange={(e) => setCanViewAllAthletes(e.target.checked)}
-                  className="w-4 h-4 accent-amber-500 rounded cursor-pointer"
-                />
-              </div>
+              )}
 
-              {/* Asignación de Cuadrillas */}
-              {role !== 'head_coach' && !canViewAllAthletes && (
+              {/* Asignación de Cuadrillas (solo staff sin permiso global) */}
+              {role !== 'head_coach' && role !== 'athlete' && !canViewAllAthletes && (
                 <div>
                   <label className="block text-[11px] font-bold text-slate-300 uppercase mb-1.5">
                     Cuadrillas / Grupos Asignados

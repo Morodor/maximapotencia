@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useApp } from '../../context/AppContext';
-import { X, Save, User, Layers, Camera, Upload, Trash2, Image } from 'lucide-react';
+import { X, Save, User, Layers, Camera, Upload, Trash2, Image, Link2 } from 'lucide-react';
 import { UserAvatar, AVATAR_PRESETS, PROFILE_COLORS } from '../common/UserAvatar';
 
 const compressImageFile = (file, maxWidth = 360, quality = 0.75) => {
@@ -38,7 +38,7 @@ const compressImageFile = (file, maxWidth = 360, quality = 0.75) => {
 };
 
 export const AthleteModal = ({ isOpen, onClose, athleteToEdit = null }) => {
-  const { groups, addAthlete, updateAthlete } = useApp();
+  const { groups, addAthlete, updateAthlete, registeredUsers = [], isSuperAdmin } = useApp();
   const fileInputRef = useRef(null);
   const [showUrlInput, setShowUrlInput] = useState(false);
   const [isProcessingPhoto, setIsProcessingPhoto] = useState(false);
@@ -51,6 +51,8 @@ export const AthleteModal = ({ isOpen, onClose, athleteToEdit = null }) => {
     weight: '',
     height: '',
     phone: '',
+    email: '',
+    uid: '',
     description: '',
     photoUrl: '',
     avatarType: 'initials',
@@ -70,6 +72,8 @@ export const AthleteModal = ({ isOpen, onClose, athleteToEdit = null }) => {
         weight: athleteToEdit.weight || '',
         height: athleteToEdit.height || '',
         phone: athleteToEdit.phone || '',
+        email: athleteToEdit.email || '',
+        uid: athleteToEdit.uid || '',
         description: athleteToEdit.description || '',
         photoUrl: athleteToEdit.photoUrl || '',
         avatarType: athleteToEdit.avatarType || (athleteToEdit.photoUrl ? 'photo' : 'initials'),
@@ -89,6 +93,8 @@ export const AthleteModal = ({ isOpen, onClose, athleteToEdit = null }) => {
         weight: '',
         height: '',
         phone: '',
+        email: '',
+        uid: '',
         description: '',
         photoUrl: '',
         avatarType: 'initials',
@@ -111,6 +117,8 @@ export const AthleteModal = ({ isOpen, onClose, athleteToEdit = null }) => {
       weight: formData.weight ? parseFloat(formData.weight) : null,
       height: formData.height ? parseFloat(formData.height) : null,
       phone: formData.phone,
+      email: (formData.email || '').toLowerCase().trim(),
+      uid: formData.uid || '',
       description: formData.description,
       photoUrl: formData.photoUrl,
       avatarType: formData.avatarType,
@@ -145,7 +153,7 @@ export const AthleteModal = ({ isOpen, onClose, athleteToEdit = null }) => {
           {athleteToEdit ? 'Editar Atleta' : 'Añadir Nuevo Atleta'}
         </h3>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} className="space-y-4 max-h-[80vh] overflow-y-auto custom-scrollbar pr-1">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-semibold text-slate-300 mb-1.5 uppercase">
@@ -457,6 +465,72 @@ export const AthleteModal = ({ isOpen, onClose, athleteToEdit = null }) => {
                 })}
               </div>
             )}
+          </div>
+
+          {/* Vínculo Opcional con Cuenta de Usuario */}
+          <div className="p-3.5 rounded-2xl bg-slate-800/40 border border-slate-700/60 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <label className="text-xs font-semibold text-slate-200 uppercase flex items-center gap-1.5">
+                <Link2 className="w-3.5 h-3.5 text-emerald-400" />
+                <span>Cuenta App del Atleta (Opcional)</span>
+              </label>
+              {(formData.uid || formData.email) && (
+                <button
+                  type="button"
+                  onClick={() => setFormData(prev => ({ ...prev, email: '', uid: '' }))}
+                  className="text-[10px] font-bold text-slate-400 hover:text-red-400 underline"
+                >
+                  Desvincular
+                </button>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+              <input
+                type="email"
+                value={formData.email}
+                onChange={e => setFormData({ ...formData, email: e.target.value, uid: '' })}
+                placeholder="correo@atleta.com (opcional)"
+                className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white focus:outline-none focus:ring-2 focus:ring-emerald-500 text-xs"
+              />
+
+              {isSuperAdmin && registeredUsers.length > 0 && (
+                <select
+                  value={formData.uid || ''}
+                  onChange={(e) => {
+                    const chosenUid = e.target.value;
+                    if (!chosenUid) {
+                      setFormData(prev => ({ ...prev, uid: '' }));
+                      return;
+                    }
+                    const u = registeredUsers.find(x => (x.uid || x.id) === chosenUid);
+                    if (u) {
+                      setFormData(prev => ({
+                        ...prev,
+                        uid: u.uid || u.id,
+                        email: u.email || prev.email,
+                        name: prev.name || u.displayName || '',
+                        nickname: prev.nickname || u.nickname || '',
+                        photoUrl: prev.photoUrl || u.avatarUrl || u.photoURL || '',
+                        avatarType: (!prev.photoUrl && (u.avatarUrl || u.photoURL)) ? 'photo' : prev.avatarType
+                      }));
+                    }
+                  }}
+                  className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                >
+                  <option value="">O elegir usuario registrado...</option>
+                  {registeredUsers.map(u => (
+                    <option key={u.uid || u.id} value={u.uid || u.id}>
+                      {u.displayName || u.email} ({u.email})
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
+
+            <p className="text-[10px] text-slate-400 leading-relaxed">
+              Opcional: si el atleta inicia sesión con este correo, su cuenta y ficha se unifican automáticamente. Si solo tú gestionas sus marcas como entrenador, déjalo vacío.
+            </p>
           </div>
 
           <div className="flex justify-end gap-3 pt-4 border-t border-slate-800">

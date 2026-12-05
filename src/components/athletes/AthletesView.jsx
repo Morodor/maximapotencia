@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useApp } from '../../context/AppContext';
+import { DEFAULT_GYM_ID } from '../../config/firebase';
 import { AthleteModal } from './AthleteModal';
 import { AthleteProfileModal } from './AthleteProfileModal';
 import { GroupManagementModal } from './GroupManagementModal';
@@ -17,11 +18,27 @@ import {
   Layers,
   Filter,
   FileText,
-  Trophy
+  Trophy,
+  Building2,
+  Crown,
+  Link2
 } from 'lucide-react';
 
 export const AthletesView = () => {
-  const { athletes, groups, getAthleteGroups, rmRecords, powerRecords, deleteAthlete, setCurrentPanel } = useApp();
+  const {
+    athletes,
+    groups,
+    getAthleteGroups,
+    rmRecords,
+    powerRecords,
+    deleteAthlete,
+    setCurrentPanel,
+    isSuperAdmin,
+    registeredGyms = [],
+    activeGymId,
+    switchGym,
+    hasAccessToAthlete
+  } = useApp();
   
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedGroupFilter, setSelectedGroupFilter] = useState('all');
@@ -33,10 +50,31 @@ export const AthletesView = () => {
   const [reportAthlete, setReportAthlete] = useState(null);
   const [reportGroup, setReportGroup] = useState(null);
 
+  useEffect(() => {
+    setSelectedGroupFilter('all');
+  }, [activeGymId]);
+
+  const gymOptions = (() => {
+    const base = [{
+      id: DEFAULT_GYM_ID,
+      name: registeredGyms.find(g => g.id === DEFAULT_GYM_ID)?.name || 'Gimnasio Principal (Máxima Potencia)'
+    }];
+    registeredGyms
+      .filter(g => g.id && g.id !== DEFAULT_GYM_ID)
+      .forEach(g => base.push({ id: g.id, name: g.name || g.id }));
+    if (activeGymId && !base.some(g => g.id === activeGymId)) {
+      base.push({ id: activeGymId, name: activeGymId });
+    }
+    return base;
+  })();
+
+  const accessibleAthletes = athletes.filter(a => hasAccessToAthlete(a));
+
   // Filtrado de atletas por nombre y grupo de trabajo
-  const filteredAthletes = athletes.filter(a => {
+  const filteredAthletes = accessibleAthletes.filter(a => {
     const matchesSearch = (a.name || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
-      (a.nickname || '').toLowerCase().includes(searchTerm.toLowerCase());
+      (a.nickname || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+      (a.email || '').toLowerCase().includes(searchTerm.toLowerCase());
     
     if (!matchesSearch) return false;
     if (selectedGroupFilter === 'all') return true;
@@ -69,6 +107,54 @@ export const AthletesView = () => {
 
   return (
     <div className="space-y-6 animate-in fade-in duration-150">
+      {/* Selector Rápido de Gimnasio (Exclusivo Super Admin) */}
+      {isSuperAdmin && (
+        <div className="bg-gradient-to-r from-amber-500/10 via-slate-900 to-slate-900 border border-amber-500/30 rounded-2xl p-3 sm:p-4 shadow-lg">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 mb-2.5">
+            <div className="flex items-center gap-2">
+              <div className="w-7 h-7 rounded-xl bg-amber-500/20 border border-amber-500/40 flex items-center justify-center shrink-0">
+                <Crown className="w-4 h-4 text-amber-400" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-[10px] font-black uppercase tracking-wider text-amber-400">
+                  Cambio Rápido de Sede • Super Admin
+                </p>
+                <p className="text-xs font-bold text-white truncate">
+                  {gymOptions.find(g => g.id === activeGymId)?.name || activeGymId}
+                </p>
+              </div>
+            </div>
+            <span className="text-[11px] font-mono text-slate-400 self-start sm:self-center">
+              {gymOptions.length} {gymOptions.length === 1 ? 'sede' : 'sedes'} disponibles
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2 overflow-x-auto custom-scrollbar pb-1">
+            {gymOptions.map((gym) => {
+              const isActive = activeGymId === gym.id;
+              return (
+                <button
+                  key={gym.id}
+                  type="button"
+                  onClick={() => !isActive && switchGym(gym.id)}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap shrink-0 border ${
+                    isActive
+                      ? 'bg-amber-500 text-slate-950 border-amber-400 shadow-md shadow-amber-950/40'
+                      : 'bg-slate-900/90 text-slate-300 border-slate-700/80 hover:border-amber-500/50 hover:text-white'
+                  }`}
+                >
+                  <Building2 className={`w-3.5 h-3.5 shrink-0 ${isActive ? 'text-slate-950' : 'text-amber-400'}`} />
+                  <span>{gym.name}</span>
+                  {isActive && (
+                    <span className="w-2 h-2 rounded-full bg-emerald-600 shrink-0" />
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {/* Barra superior de búsqueda y botones */}
       <div className="flex flex-col sm:flex-row justify-between items-center gap-4">
         <div className="relative w-full sm:w-80">
@@ -128,12 +214,12 @@ export const AthletesView = () => {
         >
           <span>Todos los Atletas</span>
           <span className="text-[10px] bg-black/25 px-1.5 py-0.2 rounded-full font-mono">
-            {athletes.length}
+            {accessibleAthletes.length}
           </span>
         </button>
 
         {groups.map(grp => {
-          const count = athletes.filter(a => 
+          const count = accessibleAthletes.filter(a => 
             (a.groupIds && a.groupIds.includes(grp.id)) || 
             (grp.athleteIds && grp.athleteIds.includes(a.id))
           ).length;
@@ -212,7 +298,18 @@ export const AthletesView = () => {
                       <div className="flex items-center gap-3">
                         <UserAvatar profile={athlete} size="md" className="rounded-full" />
                         <div>
-                          <p className="font-bold text-white leading-tight">{athlete.name}</p>
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <p className="font-bold text-white leading-tight">{athlete.name}</p>
+                            {(athlete.uid || athlete.email) && (
+                              <span
+                                className="inline-flex items-center gap-1 text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 whitespace-nowrap"
+                                title={`Cuenta unificada: ${athlete.email || 'Usuario vinculado'}`}
+                              >
+                                <Link2 className="w-2.5 h-2.5" />
+                                <span>Cuenta vinculada</span>
+                              </span>
+                            )}
+                          </div>
                           {athlete.nickname && (
                             <p className="text-xs text-slate-400 font-medium">"{athlete.nickname}"</p>
                           )}
