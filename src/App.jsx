@@ -4,6 +4,7 @@ import { Sidebar } from './components/layout/Sidebar';
 import { Header } from './components/layout/Header';
 import { MobileNav } from './components/layout/MobileNav';
 import { Notification } from './components/layout/Notification';
+import { CelebrationOverlay } from './components/common/CelebrationOverlay';
 import { FloatingTimer } from './components/common/FloatingTimer';
 import { UpdateBanner } from './components/system/UpdateBanner';
 import { UpdateModal } from './components/system/UpdateModal';
@@ -99,7 +100,7 @@ const MainContent = () => {
 
         {/* Footer */}
         <footer className="no-print mt-12 pt-6 border-t border-slate-900 text-center text-xs text-slate-600">
-          <p>Máxima Potencia v{currentAppVersion || '2.5.12'} • Plataforma de Rendimiento Deportivo y Fuerza</p>
+          <p>Máxima Potencia v{currentAppVersion || '2.5.13'} • Plataforma de Rendimiento Deportivo y Fuerza</p>
         </footer>
       </main>
 
@@ -111,6 +112,9 @@ const MainContent = () => {
 
       {/* Notificación Toast */}
       <Notification />
+
+      {/* Celebración Confeti + Sonido (PR / Logro / Ascenso de Rango) */}
+      <CelebrationOverlay />
 
       {/* Modal de Actualización Disponible */}
       <UpdateModal 

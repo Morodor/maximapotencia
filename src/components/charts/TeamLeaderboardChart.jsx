@@ -1,4 +1,5 @@
 import React, { useEffect, useRef } from 'react';
+import { isSameExercise } from '../../utils/vbtAnalysis';
 import {
   Chart,
   BarController,
@@ -25,7 +26,7 @@ export const TeamLeaderboardChart = ({ athletes = [], rmRecords = [], exerciseNa
   // Calcular mejor PR de cada atleta en el ejercicio y ordenar descendente
   const leaderboardData = athletes
     .map(a => {
-      const records = rmRecords.filter(r => r.userId === a.id && r.exercise === exerciseName);
+      const records = rmRecords.filter(r => r.userId === a.id && isSameExercise(r.exercise, exerciseName));
       const best = records.reduce((max, r) => Math.max(max, r.weight || 0), 0);
       return {
         id: a.id,

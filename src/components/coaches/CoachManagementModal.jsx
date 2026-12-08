@@ -117,14 +117,14 @@ export const CoachManagementModal = ({ isOpen, onClose }) => {
         {/* ---------------- VISTA 1: LISTADO DE COACHES ---------------- */}
         {modalMode === 'list' && (
           <div className="flex flex-col h-full overflow-hidden">
-            <div className="flex items-center justify-between pb-5 border-b border-slate-800 pr-10">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-400 flex items-center justify-center">
+            <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-800 pr-10">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-400 flex items-center justify-center shrink-0">
                   <Crown className="w-5 h-5" />
                 </div>
-                <div>
-                  <h3 className="text-xl font-bold text-white">Equipo de Entrenadores & Roles</h3>
-                  <p className="text-xs text-slate-400">
+                <div className="min-w-0">
+                  <h3 className="text-lg sm:text-xl font-bold text-white leading-tight">Equipo de Entrenadores & Roles</h3>
+                  <p className="text-xs text-slate-400 mt-0.5">
                     {coaches.length} {coaches.length === 1 ? 'coach registrado' : 'coaches registrados'} en el gimnasio
                   </p>
                 </div>
@@ -133,9 +133,9 @@ export const CoachManagementModal = ({ isOpen, onClose }) => {
               {isHeadCoach && (
                 <button
                   onClick={handleOpenCreate}
-                  className="flex items-center gap-2 bg-red-600 hover:bg-red-700 text-white font-semibold text-xs px-4 py-2 rounded-xl shadow-lg shadow-red-950/40 transition-all active:scale-95"
+                  className="inline-flex items-center justify-center gap-1.5 bg-red-600 hover:bg-red-700 text-white font-semibold text-xs px-3.5 py-2 rounded-xl shadow-lg shadow-red-950/40 transition-all active:scale-95 whitespace-nowrap shrink-0"
                 >
-                  <Plus className="w-4 h-4" />
+                  <Plus className="w-4 h-4 shrink-0" />
                   <span>Nuevo Coach</span>
                 </button>
               )}
@@ -144,15 +144,16 @@ export const CoachManagementModal = ({ isOpen, onClose }) => {
             {/* Lista de Coaches con scroll */}
             <div className="flex-1 overflow-y-auto custom-scrollbar py-4 space-y-3">
               {coaches.map(c => {
-                const isHead = c.role === 'head_coach';
+                const isSuper = c.role === 'super_admin' || c.name?.toLowerCase().includes('bayron');
+                const isHead = c.role === 'head_coach' || isSuper;
                 const assignedGroups = groups.filter(g => c.assignedGroupIds?.includes(g.id));
 
                 return (
                   <div
                     key={c.id}
-                    className="bg-slate-800/60 border border-slate-700/60 hover:border-slate-600 rounded-2xl p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 transition-all"
+                    className="bg-slate-800/60 border border-slate-700/60 hover:border-slate-600 rounded-2xl p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3.5 transition-all"
                   >
-                    <div className="flex items-start gap-3.5">
+                    <div className="flex items-start gap-3 min-w-0 w-full">
                       <div 
                         className="w-11 h-11 rounded-2xl flex items-center justify-center font-black text-white text-base shadow-md shrink-0 relative mt-0.5"
                         style={{ backgroundColor: c.color || '#ef4444' }}
@@ -165,30 +166,36 @@ export const CoachManagementModal = ({ isOpen, onClose }) => {
                         )}
                       </div>
 
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <h4 className="text-base font-bold text-white">{c.name}</h4>
-                          {c.name?.toLowerCase().includes('bayron') && (
-                            <span className="text-[10px] font-black bg-amber-500/20 text-amber-300 border border-amber-500/40 px-2 py-0.5 rounded-full">
-                              ⚡ Super Admin
+                      <div className="min-w-0 flex-1">
+                        <h4 className="text-sm sm:text-base font-bold text-white leading-snug break-words">
+                          {c.name}
+                        </h4>
+
+                        <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
+                          {isSuper ? (
+                            <span className="inline-flex items-center justify-center gap-1 text-[10px] font-black bg-amber-500/20 text-amber-300 border border-amber-500/40 px-2.5 py-0.5 rounded-full whitespace-nowrap shrink-0">
+                              <Crown className="w-3 h-3 shrink-0" />
+                              <span>Super Admin</span>
+                            </span>
+                          ) : (
+                            <span className={`inline-flex items-center justify-center gap-1 text-[10px] font-bold px-2.5 py-0.5 rounded-full border whitespace-nowrap shrink-0 ${
+                              isHead
+                                ? 'bg-amber-500/10 text-amber-300 border-amber-500/30'
+                                : 'bg-blue-500/10 text-blue-300 border-blue-500/30'
+                            }`}>
+                              {isHead ? <Crown className="w-3 h-3 shrink-0" /> : <Users className="w-3 h-3 shrink-0" />}
+                              <span>{isHead ? 'Head Coach' : 'Coach de Grupo'}</span>
                             </span>
                           )}
-                          <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
-                            isHead
-                              ? 'bg-amber-500/10 text-amber-300 border-amber-500/30'
-                              : 'bg-blue-500/10 text-blue-300 border-blue-500/30'
-                          }`}>
-                            {isHead ? '👑 Head Coach' : '🏋️ Coach de Grupo'}
-                          </span>
                           {c.pin && c.pin !== '' && (
-                            <span className="text-[10px] text-slate-400 bg-slate-800 px-1.5 py-0.5 rounded border border-slate-700 flex items-center gap-1">
-                              <KeyRound className="w-3 h-3 text-slate-400" />
+                            <span className="inline-flex items-center justify-center gap-1 text-[10px] text-slate-400 bg-slate-800 px-2 py-0.5 rounded-full border border-slate-700 whitespace-nowrap shrink-0">
+                              <KeyRound className="w-3 h-3 text-slate-400 shrink-0" />
                               <span>PIN</span>
                             </span>
                           )}
                         </div>
 
-                        <p className="text-xs text-slate-400 mt-0.5 font-medium">
+                        <p className="text-xs text-slate-400 mt-1.5 font-medium">
                           {c.title}
                         </p>
 

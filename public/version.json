@@ -1,8 +1,8 @@
 {
-  "latestVersion": "2.5.12",
-  "releaseDate": "2026-12-04",
-  "downloadUrl": "https://github.com/Morodor/maximapotencia/releases/download/v2.5.12/Maxima_Potencia.apk",
-  "apkUrl": "https://github.com/Morodor/maximapotencia/releases/download/v2.5.12/Maxima_Potencia.apk",
+  "latestVersion": "2.5.13",
+  "releaseDate": "2026-12-07",
+  "downloadUrl": "https://github.com/Morodor/maximapotencia/releases/download/v2.5.13/Maxima_Potencia.apk",
+  "apkUrl": "https://github.com/Morodor/maximapotencia/releases/download/v2.5.13/Maxima_Potencia.apk",
   "mandatory": false,
-  "releaseNotes": "• Selector rápido de gimnasio en 1 toque exclusivo para Super Admin dentro de la pestaña Atletas.\n• Unificación bidireccional Atleta ↔ Usuario: vincula opcionalmente un atleta con su cuenta App sin exigir inicio de sesión cuando el entrenador gestiona los datos.\n• Nuevo rol Atleta en Super Admin y estado de Ficha Deportiva Unificada en Mi Perfil."
+  "releaseNotes": "• Análisis 1RM corregido (Sentadilla Posterior y Anterior estrictamente separadas, 0 colisiones en 74 ejercicios) + comparación de 2+ ejercicios y 2+ atletas.\n• Nueva pestaña Logros con 10 Rangos (Hierro a Retador), 26 logros ajustados por rama M/F y celebración con confeti + sonido al romper PR.\n• Membresías multi-gimnasio por usuario y aislamiento estricto por sede en Dashboard y Ajustes.\n• Corrección visual de badges en Equipo de Entrenadores (sin emojis ni recortes) y detección OTA al reanudar la app."
 }

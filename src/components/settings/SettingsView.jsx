@@ -71,6 +71,7 @@ export const SettingsView = () => {
     resetDefaultGym,
     createMyGym,
     registeredGyms = [],
+    allowedGyms = [],
     currentUser,
     currentUserProfile,
     isSuperAdmin,
@@ -1615,79 +1616,88 @@ export const SettingsView = () => {
           </div>
         )}
 
-        {/* Selector rápido de gimnasios propios / disponibles */}
-        {registeredGyms.filter(g => isSuperAdmin || g.isDefault || g.id === activeGymId || g.ownerUid === currentUser?.uid).length > 0 && (
+        {/* Selector rápido de gimnasios permitidos (Super Admin: todos; Entrenadores/Atletas: solo los suyos) */}
+        {allowedGyms.length > 0 && (
           <div className="flex flex-wrap gap-2">
-            {registeredGyms
-              .filter(g => isSuperAdmin || g.isDefault || g.id === activeGymId || g.ownerUid === currentUser?.uid)
-              .map(g => {
-                const isAct = activeGymId === g.id;
-                return (
-                  <button
-                    key={g.id}
-                    type="button"
-                    onClick={() => switchGym(g.id)}
-                    className={`px-3 py-2 rounded-xl text-xs font-bold border transition-all flex items-center gap-2 ${
-                      isAct
-                        ? 'bg-blue-600/20 border-blue-500 text-blue-300 ring-1 ring-blue-500/40'
-                        : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-white hover:border-slate-700'
-                    }`}
-                  >
-                    <Building2 className="w-3.5 h-3.5" />
-                    <span>{g.name}</span>
-                  </button>
-                );
-              })}
+            {allowedGyms.map(g => {
+              const isAct = activeGymId === g.id;
+              return (
+                <button
+                  key={g.id}
+                  type="button"
+                  onClick={() => switchGym(g.id)}
+                  className={`px-3 py-2 rounded-xl text-xs font-bold border transition-all flex items-center gap-2 ${
+                    isAct
+                      ? 'bg-blue-600/20 border-blue-500 text-blue-300 ring-1 ring-blue-500/40'
+                      : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-white hover:border-slate-700'
+                  }`}
+                >
+                  <Building2 className="w-3.5 h-3.5" />
+                  <span>{g.name}</span>
+                </button>
+              );
+            })}
           </div>
         )}
 
         <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-3">
-          <div>
-            <label className="block text-xs font-semibold text-slate-300 mb-1 uppercase">
-              ID del Gimnasio Activo
-            </label>
-            <div className="flex items-center gap-2">
-              <input
-                type="text"
-                value={inputGymId}
-                onChange={e => setInputGymId(e.target.value)}
-                placeholder="ID de gimnasio..."
-                className="flex-1 bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-white font-mono text-xs focus:outline-none focus:ring-2 focus:ring-red-500"
-              />
-              <button
-                type="button"
-                onClick={() => {
-                  navigator.clipboard.writeText(inputGymId);
-                  showNotification('ID de gimnasio copiado al portapapeles.');
-                }}
-                className="p-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition-colors"
-                title="Copiar ID"
-              >
-                <Copy className="w-4 h-4" />
-              </button>
+          {isSuperAdmin ? (
+            <>
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 mb-1 uppercase">
+                  ID del Gimnasio Activo (Super Admin)
+                </label>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    value={inputGymId}
+                    onChange={e => setInputGymId(e.target.value)}
+                    placeholder="ID de gimnasio..."
+                    className="flex-1 bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-white font-mono text-xs focus:outline-none focus:ring-2 focus:ring-red-500"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard.writeText(inputGymId);
+                      showNotification('ID de gimnasio copiado al portapapeles.');
+                    }}
+                    className="p-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition-colors"
+                    title="Copiar ID"
+                  >
+                    <Copy className="w-4 h-4" />
+                  </button>
+                </div>
+                <span className="text-[11px] text-slate-500 mt-1 block">
+                  Gimnasio actual: {registeredGyms.find(g => g.id === activeGymId)?.name || (activeGymId === 'oXaFQadDDaLQbTO0k9dL' ? 'Gimnasio Principal (Máxima Potencia)' : activeGymId)}
+                </span>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={resetDefaultGym}
+                  className="text-xs text-slate-400 hover:text-white underline font-medium"
+                >
+                  Restablecer al Gimnasio Principal
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => switchGym(inputGymId)}
+                  className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-xl shadow-lg shadow-blue-950/40 transition-all active:scale-95"
+                >
+                  Conectar a este Gimnasio
+                </button>
+              </div>
+            </>
+          ) : (
+            <div className="flex items-center justify-between gap-2 text-xs">
+              <span className="text-slate-400 font-medium">Gimnasio activo:</span>
+              <span className="font-bold text-white truncate">
+                {allowedGyms.find(g => g.id === activeGymId)?.name || 'Mi Gimnasio'}
+              </span>
             </div>
-            <span className="text-[11px] text-slate-500 mt-1 block">
-              Gimnasio actual: {registeredGyms.find(g => g.id === activeGymId)?.name || (activeGymId === 'oXaFQadDDaLQbTO0k9dL' ? 'Gimnasio Principal (Máxima Potencia)' : activeGymId)}
-            </span>
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
-            <button
-              type="button"
-              onClick={resetDefaultGym}
-              className="text-xs text-slate-400 hover:text-white underline font-medium"
-            >
-              Restablecer al Gimnasio Principal
-            </button>
-
-            <button
-              type="button"
-              onClick={() => switchGym(inputGymId)}
-              className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-xl shadow-lg shadow-blue-950/40 transition-all active:scale-95"
-            >
-              Conectar a este Gimnasio
-            </button>
-          </div>
+          )}
         </div>
       </div>
 

@@ -1,227 +1,561 @@
-import React, { useState } from 'react';
+// src/components/achievements/AchievementsView.jsx
+import React, { useState, useMemo } from 'react';
 import { useApp } from '../../context/AppContext';
-import { Trophy, Award, Flame, Star, Shield, Users } from 'lucide-react';
+import { isSameExercise } from '../../utils/vbtAnalysis';
+import {
+  RANK_TIERS,
+  ACHIEVEMENT_CATEGORIES,
+  computeAthleteAchievements
+} from '../../utils/achievementsEngine';
+import {
+  Trophy,
+  Award,
+  Flame,
+  Star,
+  Shield,
+  Zap,
+  Volume2,
+  VolumeX,
+  Sparkles,
+  CheckCircle2,
+  Lock,
+  Layers
+} from 'lucide-react';
+
+const TIER_STYLES = {
+  Bronce: 'bg-amber-900/30 text-amber-400 border-amber-700/40',
+  Plata: 'bg-slate-700/40 text-slate-200 border-slate-500/40',
+  Oro: 'bg-amber-500/20 text-amber-300 border-amber-500/40',
+  Élite: 'bg-sky-500/20 text-sky-300 border-sky-400/40'
+};
 
 export const AchievementsView = () => {
-  const { athletes, rmRecords, powerRecords } = useApp();
+  const {
+    athletes,
+    groups,
+    getAthleteGroups,
+    rmRecords,
+    powerRecords,
+    sessions,
+    setCelebrationEvent,
+    celebrationSoundEnabled,
+    toggleCelebrationSound
+  } = useApp();
+
   const [selectedAthleteId, setSelectedAthleteId] = useState(athletes[0]?.id || '');
+  const [selectedCategory, setSelectedCategory] = useState('all');
+  const [showOnlyUnlocked, setShowOnlyUnlocked] = useState(false);
+  const [showRankLadder, setShowRankLadder] = useState(false);
+
+  // Leaderboard states
+  const [leaderboardMode, setLeaderboardMode] = useState('rank'); // 'rank' | 'absolute' | 'relative'
   const [leaderboardExercise, setLeaderboardExercise] = useState('Sentadilla (Squat)');
+  const [leaderboardGroupFilter, setLeaderboardGroupFilter] = useState('all');
 
-  const currentAthlete = athletes.find(a => a.id === selectedAthleteId) || athletes[0];
+  const currentAthlete = athletes.find(a => a.id === selectedAthleteId) || athletes[0] || null;
 
-  // Helper de cálculo de logros para un atleta
-  const getAthleteMax1RM = (athleteId, exerciseKeywords) => {
+  // Calcular logros y rango para todos los atletas del gimnasio
+  const allAthletesAchievements = useMemo(() => {
+    const map = new Map();
+    athletes.forEach(a => {
+      map.set(a.id, computeAthleteAchievements(a, rmRecords, powerRecords, sessions));
+    });
+    return map;
+  }, [athletes, rmRecords, powerRecords, sessions]);
+
+  const currentSummary = currentAthlete
+    ? allAthletesAchievements.get(currentAthlete.id)
+    : computeAthleteAchievements(null, [], [], []);
+
+  const filteredBadges = useMemo(() => {
+    return (currentSummary?.badges || []).filter(b => {
+      if (selectedCategory !== 'all' && b.category !== selectedCategory) return false;
+      if (showOnlyUnlocked && !b.unlocked) return false;
+      return true;
+    });
+  }, [currentSummary, selectedCategory, showOnlyUnlocked]);
+
+  const getStrict1RM = (athleteId, targetExercise) => {
     return rmRecords
-      .filter(r => r.userId === athleteId && exerciseKeywords.some(k => (r.exercise || '').toLowerCase().includes(k)))
-      .reduce((max, r) => Math.max(max, r.weight || 0), 0);
+      .filter(r => r.userId === athleteId && isSameExercise(r.exercise, targetExercise))
+      .reduce((max, r) => Math.max(max, Number(r.weight) || 0), 0);
   };
 
-  const getAthleteBestJump = (athleteId) => {
+  const getStrictCMJ = (athleteId) => {
     return powerRecords
-      .filter(r => r.userId === athleteId && (r.exercise || '').toLowerCase().includes('salto') || (r.exercise || '').toLowerCase().includes('cmj'))
-      .reduce((max, r) => Math.max(max, r.distance || 0), 0);
+      .filter(r => {
+        if (r.userId !== athleteId) return false;
+        const ex = (r.exercise || '').toLowerCase();
+        if (ex.includes('horizontal') || ex.includes('cajón') || ex.includes('cajon') || ex.includes('box') || ex.includes('drop') || ex.includes('abalakov') || /\bsj\b/.test(ex)) {
+          return false;
+        }
+        return ex.includes('cmj') || ex.includes('contramovimiento');
+      })
+      .reduce((max, r) => Math.max(max, Number(r.distance) || 0), 0);
   };
 
-  const bw = currentAthlete?.weight || 0;
-  const maxSquat = currentAthlete ? getAthleteMax1RM(currentAthlete.id, ['sentadilla']) : 0;
-  const maxBench = currentAthlete ? getAthleteMax1RM(currentAthlete.id, ['banca', 'bench']) : 0;
-  const maxDeadlift = currentAthlete ? getAthleteMax1RM(currentAthlete.id, ['peso muerto', 'deadlift']) : 0;
-  const maxJump = currentAthlete ? getAthleteBestJump(currentAthlete.id) : 0;
+  const leaderboardList = useMemo(() => {
+    const pool = leaderboardGroupFilter === 'all'
+      ? athletes
+      : athletes.filter(a => getAthleteGroups(a).some(g => g.id === leaderboardGroupFilter));
 
-  const badges = [
-    {
-      group: 'Fuerza Relativa',
-      title: 'Club 1.5x BW Sentadilla',
-      desc: 'Sentadilla >= 1.5 veces tu peso corporal',
-      icon: Flame,
-      unlocked: bw > 0 && maxSquat >= bw * 1.5
-    },
-    {
-      group: 'Fuerza Relativa',
-      title: 'Club 2.0x BW Sentadilla',
-      desc: 'Sentadilla >= 2.0 veces tu peso corporal',
-      icon: Trophy,
-      unlocked: bw > 0 && maxSquat >= bw * 2.0
-    },
-    {
-      group: 'Fuerza Relativa',
-      title: 'Club 1.0x BW Press Banca',
-      desc: 'Press Banca >= 1.0 veces tu peso corporal',
-      icon: Shield,
-      unlocked: bw > 0 && maxBench >= bw * 1.0
-    },
-    {
-      group: 'Fuerza Absoluta',
-      title: 'Club 100kg Banca',
-      desc: 'Levantar 100 kg o más en Press Banca',
-      icon: Award,
-      unlocked: maxBench >= 100
-    },
-    {
-      group: 'Fuerza Absoluta',
-      title: 'Club 150kg Sentadilla',
-      desc: 'Levantar 150 kg o más en Sentadilla',
-      icon: Star,
-      unlocked: maxSquat >= 150
-    },
-    {
-      group: 'Fuerza Absoluta',
-      title: 'Club 200kg Peso Muerto',
-      desc: 'Levantar 200 kg o más en Peso Muerto',
-      icon: Trophy,
-      unlocked: maxDeadlift >= 200
-    },
-    {
-      group: 'Potencia y Salto',
-      title: 'Salto Élite (50 cm)',
-      desc: 'Alcanzar 50 cm en salto vertical / CMJ',
-      icon: Flame,
-      unlocked: maxJump >= 50
-    },
-    {
-      group: 'Potencia y Salto',
-      title: 'Salto Pro (60 cm)',
-      desc: 'Alcanzar 60 cm en salto vertical / CMJ',
-      icon: Star,
-      unlocked: maxJump >= 60
-    }
-  ];
+    return pool
+      .map(a => {
+        const ach = allAthletesAchievements.get(a.id);
+        const rankObj = ach?.rank?.current || RANK_TIERS[0];
 
-  // Leaderboard dinámico por ejercicio
-  const leaderboardList = athletes.map(a => {
-    let best = 0;
-    if (leaderboardExercise.includes('CMJ')) {
-      best = getAthleteBestJump(a.id);
-    } else {
-      best = getAthleteMax1RM(a.id, [leaderboardExercise.toLowerCase().split(' ')[0]]);
-    }
-    return {
-      athlete: a,
-      value: best,
-      unit: leaderboardExercise.includes('CMJ') ? 'cm' : 'kg'
-    };
-  }).filter(x => x.value > 0).sort((a, b) => b.value - a.value);
+        if (leaderboardMode === 'rank') {
+          return {
+            athlete: a,
+            rank: rankObj,
+            value: ach?.xp || 0,
+            displayValue: `${ach?.xp || 0} XP`,
+            subText: `${rankObj.name} • ${ach?.unlockedCount || 0}/${ach?.totalCount || 0} logros`
+          };
+        }
+
+        const isJump = leaderboardExercise.includes('CMJ');
+        const raw = isJump ? getStrictCMJ(a.id) : getStrict1RM(a.id, leaderboardExercise);
+        const bw = parseFloat(a.weight) || 0;
+
+        if (leaderboardMode === 'relative' && !isJump) {
+          const rel = bw > 0 && raw > 0 ? raw / bw : 0;
+          return {
+            athlete: a,
+            rank: rankObj,
+            value: rel,
+            displayValue: rel > 0 ? `${rel.toFixed(2)}x BW` : '0',
+            subText: raw > 0 ? `${raw} kg (${bw} kg BW)` : ''
+          };
+        }
+
+        return {
+          athlete: a,
+          rank: rankObj,
+          value: raw,
+          displayValue: isJump ? `${raw} cm` : `${raw} kg`,
+          subText: !isJump && bw > 0 && raw > 0 ? `${(raw / bw).toFixed(2)}x BW` : ''
+        };
+      })
+      .filter(x => (leaderboardMode === 'rank' ? true : x.value > 0))
+      .sort((a, b) => b.value - a.value);
+  }, [athletes, leaderboardGroupFilter, leaderboardMode, leaderboardExercise, allAthletesAchievements, rmRecords, powerRecords, getAthleteGroups]);
+
+  const handleTestCelebration = () => {
+    if (!currentAthlete || !currentSummary) return;
+    setCelebrationEvent({
+      type: 'rankup',
+      badgeLabel: 'Vista Previa de Celebración',
+      title: `Rango Actual: ${currentSummary.rank.current.name}`,
+      athleteName: currentAthlete.name,
+      highlight: `${currentSummary.xp} XP`,
+      subtitle: `${currentSummary.unlockedCount} de ${currentSummary.totalCount} logros completados`,
+      rank: currentSummary.rank.current,
+      unlockedBadges: currentSummary.badges.filter(b => b.unlocked).slice(0, 2)
+    });
+  };
+
+  const activeRank = currentSummary?.rank?.current || RANK_TIERS[0];
+  const nextRank = currentSummary?.rank?.next || null;
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 animate-in fade-in duration-150">
-      {/* Logros Individuales */}
-      <div className="lg:col-span-7 bg-slate-900 border border-slate-800 rounded-2xl p-6 lg:p-8 space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-800">
-          <div>
-            <h3 className="text-xl font-bold text-white flex items-center gap-2">
-              <Trophy className="w-5 h-5 text-amber-400" />
-              <span>Insignias y Logros</span>
-            </h3>
-            <p className="text-xs text-slate-400 mt-0.5">Hitos desbloqueados según métricas de fuerza</p>
-          </div>
+    <div className="space-y-6 animate-in fade-in duration-150">
+      {/* Cabecera de Rango LoL & Controles del Atleta */}
+      <div className="bg-slate-900 border border-slate-800 rounded-3xl p-5 sm:p-6 shadow-xl relative overflow-hidden">
+        <div
+          className="absolute inset-x-0 top-0 h-1.5"
+          style={{ background: activeRank.gradient }}
+        />
 
-          <div className="flex items-center gap-2">
-            <span className="text-xs text-slate-400 font-semibold">Atleta:</span>
-            <select
-              value={selectedAthleteId}
-              onChange={e => setSelectedAthleteId(e.target.value)}
-              className="bg-slate-800 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:ring-2 focus:ring-red-500"
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+          {/* Identidad y Emblema de Rango */}
+          <div className="flex items-center gap-4 min-w-0">
+            <div
+              className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl flex flex-col items-center justify-center shrink-0 shadow-xl border border-white/20 text-white"
+              style={{ background: activeRank.gradient }}
             >
-              {athletes.map(a => (
-                <option key={a.id} value={a.id}>{a.name}</option>
-              ))}
-            </select>
-          </div>
-        </div>
+              <Shield className="w-6 h-6 sm:w-7 sm:h-7 mb-0.5 text-white" />
+              <span className="text-[11px] font-black font-mono tracking-widest">{activeRank.code}</span>
+            </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-          {badges.map((b, idx) => {
-            const Icon = b.icon;
-            return (
-              <div
-                key={idx}
-                className={`p-4 rounded-xl border flex items-center justify-between gap-3 transition-colors ${
-                  b.unlocked
-                    ? 'bg-emerald-950/20 border-emerald-500/40'
-                    : 'bg-slate-800/40 border-slate-800 opacity-60'
-                }`}
-              >
-                <div className="flex items-center gap-3">
-                  <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${
-                    b.unlocked ? 'bg-emerald-500/20 text-emerald-400' : 'bg-slate-800 text-slate-600'
-                  }`}>
-                    <Icon className="w-5 h-5" />
-                  </div>
-                  <div>
-                    <p className={`text-xs font-bold ${b.unlocked ? 'text-white' : 'text-slate-400'}`}>
-                      {b.title}
-                    </p>
-                    <p className="text-[11px] text-slate-500 leading-tight">{b.desc}</p>
-                  </div>
-                </div>
-
-                <span className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full ${
-                  b.unlocked
-                    ? 'bg-emerald-500 text-slate-950 uppercase tracking-wide'
-                    : 'bg-slate-800 text-slate-500 uppercase tracking-wide'
-                }`}>
-                  {b.unlocked ? 'Desbloqueado' : 'Bloqueado'}
+            <div className="min-w-0 flex-1 space-y-1.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <span
+                  className="text-xs font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full border"
+                  style={{
+                    color: activeRank.color,
+                    borderColor: `${activeRank.border}66`,
+                    backgroundColor: `${activeRank.border}18`
+                  }}
+                >
+                  Rango {activeRank.name}
+                </span>
+                <span className="text-[11px] font-mono font-bold text-slate-400">
+                  {currentSummary.xp} XP • {currentSummary.unlockedCount}/{currentSummary.totalCount} logros
+                </span>
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700">
+                  Rama {currentSummary.sex === 'F' ? 'Femenina' : 'Masculina'}
                 </span>
               </div>
-            );
-          })}
-        </div>
-      </div>
 
-      {/* Leaderboard del Equipo */}
-      <div className="lg:col-span-5 bg-slate-900 border border-slate-800 rounded-2xl p-6 lg:p-8 space-y-6 flex flex-col justify-between">
-        <div>
-          <div className="flex justify-between items-center pb-4 border-b border-slate-800 mb-4">
-            <h3 className="text-xl font-bold text-white flex items-center gap-2">
-              <Award className="w-5 h-5 text-red-500" />
-              <span>Leaderboard del Equipo</span>
-            </h3>
+              <h3 className="text-xl sm:text-2xl font-black text-white truncate">
+                {currentAthlete ? currentAthlete.name : 'Sin atleta seleccionado'}
+              </h3>
 
-            <select
-              value={leaderboardExercise}
-              onChange={e => setLeaderboardExercise(e.target.value)}
-              className="bg-slate-800 border border-slate-700 rounded-xl px-2.5 py-1.5 text-xs text-white focus:outline-none focus:ring-2 focus:ring-red-500"
-            >
-              <option value="Sentadilla (Squat)">Sentadilla</option>
-              <option value="Press Banca">Press Banca</option>
-              <option value="Peso Muerto">Peso Muerto</option>
-              <option value="Arranque">Arranque (Snatch)</option>
-              <option value="Salto CMJ">Salto CMJ</option>
-            </select>
+              {/* Barra de Progreso hacia el siguiente Rango */}
+              <div className="max-w-md space-y-1">
+                <div className="w-full h-2.5 bg-slate-800 rounded-full overflow-hidden border border-slate-700/70">
+                  <div
+                    className="h-full rounded-full transition-all duration-500"
+                    style={{
+                      width: `${currentSummary.rank.progressPct}%`,
+                      background: activeRank.gradient
+                    }}
+                  />
+                </div>
+                <div className="flex items-center justify-between text-[11px] font-mono">
+                  <span className="text-slate-400">{activeRank.tagline}</span>
+                  {nextRank ? (
+                    <span className="text-amber-300 font-bold">
+                      Faltan {currentSummary.rank.xpToNext} XP → {nextRank.name}
+                    </span>
+                  ) : (
+                    <span className="text-amber-300 font-black">¡Rango Máximo Alcanzado!</span>
+                  )}
+                </div>
+              </div>
+            </div>
           </div>
 
-          <div className="space-y-2.5">
-            {leaderboardList.length === 0 ? (
-              <p className="text-xs text-slate-500 text-center py-10">No hay registros para este ejercicio aún.</p>
-            ) : (
-              leaderboardList.map((item, index) => (
+          {/* Selector de Atleta + Controles de Sonido & Escalera */}
+          <div className="flex flex-col sm:flex-row lg:flex-col items-stretch sm:items-center lg:items-end gap-2.5 shrink-0">
+            <div className="flex items-center gap-2">
+              <span className="text-xs text-slate-400 font-bold shrink-0">Atleta:</span>
+              <select
+                value={currentAthlete?.id || ''}
+                onChange={e => setSelectedAthleteId(e.target.value)}
+                className="flex-1 sm:w-52 bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white font-semibold focus:outline-none focus:ring-2 focus:ring-amber-500"
+              >
+                {athletes.map(a => (
+                  <option key={a.id} value={a.id}>{a.name}</option>
+                ))}
+              </select>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={toggleCelebrationSound}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors ${
+                  celebrationSoundEnabled
+                    ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                    : 'bg-slate-800 text-slate-400 border-slate-700'
+                }`}
+                title="Activar o silenciar sonido al romper PR o subir de rango"
+              >
+                {celebrationSoundEnabled ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
+                <span>{celebrationSoundEnabled ? 'Sonido PR: ON' : 'Sonido PR: OFF'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleTestCelebration}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 transition-colors"
+                title="Probar efecto de confeti y sonido"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>Probar Confeti</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShowRankLadder(prev => !prev)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition-colors"
+              >
+                <Trophy className="w-3.5 h-3.5 text-amber-400" />
+                <span>{showRankLadder ? 'Ocultar Rangos' : 'Ver 10 Rangos'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Escalera desplegable de los 10 Rangos (Hierro → Retador) */}
+        {showRankLadder && (
+          <div className="mt-5 pt-4 border-t border-slate-800 grid grid-cols-2 sm:grid-cols-5 gap-2 animate-in fade-in">
+            {RANK_TIERS.map((tier, idx) => {
+              const reached = currentSummary.xp >= tier.minXp;
+              const isCurrent = activeRank.id === tier.id;
+              return (
                 <div
-                  key={item.athlete.id}
-                  className={`flex items-center justify-between p-3.5 rounded-xl border ${
-                    index === 0
-                      ? 'bg-amber-500/10 border-amber-500/30'
-                      : index === 1
-                      ? 'bg-slate-300/10 border-slate-400/20'
-                      : index === 2
-                      ? 'bg-amber-700/10 border-amber-700/20'
-                      : 'bg-slate-800/40 border-slate-800'
+                  key={tier.id}
+                  className={`p-2.5 rounded-xl border text-center transition-all ${
+                    isCurrent
+                      ? 'bg-slate-800/90 ring-2 ring-amber-400/70'
+                      : reached
+                      ? 'bg-slate-900/90 border-slate-700'
+                      : 'bg-slate-950/60 border-slate-800/80 opacity-55'
+                  }`}
+                  style={isCurrent ? { borderColor: tier.border } : undefined}
+                >
+                  <div
+                    className="w-7 h-7 mx-auto rounded-lg flex items-center justify-center text-[11px] font-black font-mono text-white border border-white/20"
+                    style={{ background: tier.gradient }}
+                  >
+                    {tier.code}
+                  </div>
+                  <p className="text-xs font-black mt-1.5" style={{ color: tier.color }}>
+                    {tier.name}
+                  </p>
+                  <p className="text-[10px] font-mono text-slate-400 mt-0.5">{tier.minXp}+ XP</p>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* Cuerpo Principal: Logros + Leaderboard */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        {/* Columna Izquierda: 26 Logros con Barras de Progreso */}
+        <div className="lg:col-span-7 bg-slate-900 border border-slate-800 rounded-2xl p-5 sm:p-6 space-y-5">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex flex-wrap gap-1.5">
+              {ACHIEVEMENT_CATEGORIES.map(cat => (
+                <button
+                  key={cat.id}
+                  type="button"
+                  onClick={() => setSelectedCategory(cat.id)}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap ${
+                    selectedCategory === cat.id
+                      ? 'bg-red-600 text-white shadow'
+                      : 'bg-slate-800/80 text-slate-400 hover:text-white border border-slate-700/70'
                   }`}
                 >
-                  <div className="flex items-center gap-3">
-                    <span className={`w-6 h-6 rounded-full flex items-center justify-center font-bold text-xs ${
+                  {cat.label}
+                </button>
+              ))}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setShowOnlyUnlocked(prev => !prev)}
+              className={`self-start sm:self-auto px-3 py-1.5 rounded-xl text-[11px] font-bold border whitespace-nowrap transition-colors ${
+                showOnlyUnlocked
+                  ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+                  : 'bg-slate-800 text-slate-400 border-slate-700 hover:text-white'
+              }`}
+            >
+              {showOnlyUnlocked ? 'Mostrando: Desbloqueados' : 'Ver solo desbloqueados'}
+            </button>
+          </div>
+
+          {filteredBadges.length === 0 ? (
+            <div className="p-8 rounded-2xl bg-slate-950/60 border border-dashed border-slate-800 text-center text-xs text-slate-500">
+              No hay logros que coincidan con este filtro todavía.
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              {filteredBadges.map(b => {
+                const Icon =
+                  b.category === 'fuerza' ? Shield :
+                  b.category === 'olimpicos' ? Trophy :
+                  b.category === 'potencia' ? Zap :
+                  b.category === 'progresion' ? Flame : Star;
+
+                return (
+                  <div
+                    key={b.id}
+                    className={`p-4 rounded-2xl border flex flex-col justify-between gap-3 transition-all ${
+                      b.unlocked
+                        ? 'bg-gradient-to-br from-slate-800/90 to-emerald-950/25 border-emerald-500/35 shadow-md'
+                        : 'bg-slate-950/60 border-slate-800/80 opacity-85'
+                    }`}
+                  >
+                    <div className="space-y-2">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                          b.unlocked ? 'bg-emerald-500/20 text-emerald-400' : 'bg-slate-800 text-slate-500'
+                        }`}>
+                          <Icon className="w-4 h-4" />
+                        </div>
+
+                        <div className="flex items-center gap-1.5 flex-wrap justify-end">
+                          <span className={`text-[9px] font-black uppercase px-2 py-0.5 rounded-full border ${TIER_STYLES[b.tier] || TIER_STYLES.Bronce}`}>
+                            {b.tier}
+                          </span>
+                          <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-slate-800 text-amber-300 border border-slate-700">
+                            +{b.xp} XP
+                          </span>
+                        </div>
+                      </div>
+
+                      <div>
+                        <h4 className={`text-sm font-bold leading-snug ${b.unlocked ? 'text-white' : 'text-slate-300'}`}>
+                          {b.title}
+                        </h4>
+                        <p className="text-[11px] text-slate-400 mt-0.5 leading-relaxed">
+                          {b.desc}
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Barra de progreso individual */}
+                    <div className="space-y-1.5">
+                      <div className="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                        <div
+                          className={`h-full rounded-full transition-all ${b.unlocked ? 'bg-emerald-400' : 'bg-amber-500/80'}`}
+                          style={{ width: `${b.progressPct}%` }}
+                        />
+                      </div>
+                      <div className="flex items-center justify-between text-[10px] font-mono">
+                        <span className={b.unlocked ? 'text-emerald-400 font-bold' : 'text-slate-400'}>
+                          {b.progressText}
+                        </span>
+                        <span className={`inline-flex items-center gap-1 font-bold ${b.unlocked ? 'text-emerald-400' : 'text-slate-500'}`}>
+                          {b.unlocked ? (
+                            <>
+                              <CheckCircle2 className="w-3 h-3" />
+                              <span>Desbloqueado</span>
+                            </>
+                          ) : (
+                            <>
+                              <Lock className="w-3 h-3" />
+                              <span>{b.remainingText}</span>
+                            </>
+                          )}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {/* Columna Derecha: Leaderboard del Equipo */}
+        <div className="lg:col-span-5 bg-slate-900 border border-slate-800 rounded-2xl p-5 sm:p-6 space-y-4">
+          <div className="space-y-3 pb-4 border-b border-slate-800">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-lg font-bold text-white flex items-center gap-2">
+                <Award className="w-5 h-5 text-red-500" />
+                <span>Leaderboard del Equipo</span>
+              </h3>
+            </div>
+
+            {/* Selector de modo: Rangos / 1RM kg / Relativo x BW */}
+            <div className="grid grid-cols-3 gap-1 bg-slate-950 p-1 rounded-xl border border-slate-800">
+              {[
+                { id: 'rank', label: 'Rangos XP' },
+                { id: 'absolute', label: 'Marca (kg)' },
+                { id: 'relative', label: 'Relativa (BW)' }
+              ].map(m => (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => setLeaderboardMode(m.id)}
+                  className={`py-1.5 px-2 rounded-lg text-[11px] font-bold transition-all whitespace-nowrap ${
+                    leaderboardMode === m.id
+                      ? 'bg-red-600 text-white shadow'
+                      : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  {m.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {groups.length > 0 && (
+                <select
+                  value={leaderboardGroupFilter}
+                  onChange={e => setLeaderboardGroupFilter(e.target.value)}
+                  className="bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white font-semibold focus:outline-none focus:ring-2 focus:ring-red-500"
+                >
+                  <option value="all">Todas las Cuadrillas</option>
+                  {groups.map(g => (
+                    <option key={g.id} value={g.id}>{g.name}</option>
+                  ))}
+                </select>
+              )}
+
+              {leaderboardMode !== 'rank' && (
+                <select
+                  value={leaderboardExercise}
+                  onChange={e => setLeaderboardExercise(e.target.value)}
+                  className="bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white font-semibold focus:outline-none focus:ring-2 focus:ring-red-500"
+                >
+                  <option value="Sentadilla (Squat)">Sentadilla Posterior</option>
+                  <option value="Sentadilla Anterior (Front Squat)">Sentadilla Anterior</option>
+                  <option value="Press Banca (Bench Press)">Press Banca</option>
+                  <option value="Peso Muerto (Deadlift)">Peso Muerto</option>
+                  <option value="Arranque (Snatch)">Arranque (Snatch)</option>
+                  <option value="Cargada (Clean)">Cargada (Clean)</option>
+                  <option value="Salto CMJ">Salto CMJ</option>
+                </select>
+              )}
+            </div>
+          </div>
+
+          <div className="space-y-2.5 max-h-[640px] overflow-y-auto custom-scrollbar pr-1">
+            {leaderboardList.length === 0 ? (
+              <p className="text-xs text-slate-500 text-center py-10">
+                No hay registros para este criterio aún.
+              </p>
+            ) : (
+              leaderboardList.map((item, index) => (
+                <button
+                  key={item.athlete.id}
+                  type="button"
+                  onClick={() => setSelectedAthleteId(item.athlete.id)}
+                  className={`w-full text-left flex items-center justify-between gap-2 p-3.5 rounded-xl border transition-all ${
+                    index === 0
+                      ? 'bg-amber-500/10 border-amber-500/35'
+                      : index === 1
+                      ? 'bg-slate-300/10 border-slate-400/25'
+                      : index === 2
+                      ? 'bg-amber-700/10 border-amber-700/25'
+                      : 'bg-slate-800/40 border-slate-800 hover:border-slate-700'
+                  }`}
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span className={`w-6 h-6 rounded-full flex items-center justify-center font-bold text-xs shrink-0 ${
                       index === 0 ? 'bg-amber-400 text-slate-950 font-black' :
                       index === 1 ? 'bg-slate-300 text-slate-950 font-bold' :
                       index === 2 ? 'bg-amber-700 text-white font-bold' :
-                      'text-slate-500'
+                      'text-slate-500 bg-slate-900'
                     }`}>
                       {index + 1}
                     </span>
-                    <span className="text-sm font-bold text-white">{item.athlete.name}</span>
+
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="text-sm font-bold text-white truncate">
+                          {item.athlete.name}
+                        </span>
+                        <span
+                          className="inline-flex items-center justify-center text-[9px] font-black uppercase px-2 py-0.5 rounded-full border shrink-0 whitespace-nowrap"
+                          style={{
+                            color: item.rank.color,
+                            borderColor: `${item.rank.border}55`,
+                            backgroundColor: `${item.rank.border}18`
+                          }}
+                        >
+                          {item.rank.name}
+                        </span>
+                      </div>
+                      {item.subText && (
+                        <p className="text-[10px] text-slate-400 font-mono truncate mt-0.5">
+                          {item.subText}
+                        </p>
+                      )}
+                    </div>
                   </div>
-                  <span className="text-base font-black font-mono text-emerald-400">
-                    {item.value} {item.unit}
+
+                  <span className="font-mono font-black text-sm text-white shrink-0">
+                    {item.displayValue}
                   </span>
-                </div>
+                </button>
               ))
             )}
           </div>

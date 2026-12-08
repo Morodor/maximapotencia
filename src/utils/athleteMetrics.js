@@ -220,7 +220,7 @@ export const isSnatchDLPExercise = (name = '') => {
 
 export const isCMJExercise = (name = '') => {
   const s = String(name).toLowerCase();
-  if (s.includes('horizontal')) return false;
+  if (s.includes('horizontal') || s.includes('cajón') || s.includes('cajon') || s.includes('box')) return false;
   return s.includes('cmj') || s.includes('salto') || s.includes('abalakov') || s.includes('drop jump');
 };
 

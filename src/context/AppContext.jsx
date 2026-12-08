@@ -52,6 +52,8 @@ import {
   clearCustomThemeFromDom,
   isCustomConfigLight
 } from '../utils/customThemeEngine';
+import { isSameExercise } from '../utils/vbtAnalysis';
+import { computeAthleteAchievements } from '../utils/achievementsEngine';
 
 const AppContext = createContext();
 
@@ -343,6 +345,23 @@ export const AppProvider = ({ children }) => {
   const [profile, setProfile] = useState({ displayName: 'Entrenador', description: 'Atleta / Entrenador' });
   const [loading, setLoading] = useState(true);
   const [notification, setNotification] = useState(null);
+  const [celebrationEvent, setCelebrationEvent] = useState(null);
+  const [celebrationSoundEnabled, setCelebrationSoundEnabled] = useState(() => {
+    try {
+      return localStorage.getItem('mp_celebration_sound') !== 'false';
+    } catch {
+      return true;
+    }
+  });
+  const toggleCelebrationSound = () => {
+    setCelebrationSoundEnabled(prev => {
+      const next = !prev;
+      try {
+        localStorage.setItem('mp_celebration_sound', next ? 'true' : 'false');
+      } catch {}
+      return next;
+    });
+  };
   const [appUpdateInfo, setAppUpdateInfo] = useState(null);
   const [isUpdateModalOpen, setIsUpdateModalOpen] = useState(false);
 
@@ -520,10 +539,20 @@ export const AppProvider = ({ children }) => {
             if (snap.exists()) {
               const data = { id: snap.id, ...snap.data() };
               setCurrentUserProfile(data);
-              // Si el Super Admin asignó un gimnasio específico a este usuario, cambiar automáticamente a ese gimnasio
-              if (!isSuper && data.assignedGymId && data.assignedGymId !== getActiveGymId()) {
-                setActiveGymId(data.assignedGymId);
-                setActiveGymIdState(data.assignedGymId);
+              // Si el usuario no es Super Admin, verificar que su gimnasio activo esté entre sus membresías permitidas
+              if (!isSuper) {
+                const memKeys = data.gymMemberships ? Object.keys(data.gymMemberships) : [];
+                const allowedIds = new Set([
+                  ...memKeys,
+                  ...(data.assignedGymId ? [data.assignedGymId] : []),
+                  ...(data.linkedGymId ? [data.linkedGymId] : [])
+                ]);
+                const curGym = getActiveGymId();
+                const fallbackGym = data.assignedGymId || memKeys[0] || DEFAULT_GYM_ID;
+                if (allowedIds.size > 0 && !allowedIds.has(curGym)) {
+                  setActiveGymId(fallbackGym);
+                  setActiveGymIdState(fallbackGym);
+                }
               }
             }
           }, (err) => console.warn('Aviso al escuchar perfil de usuario:', err));
@@ -816,9 +845,16 @@ export const AppProvider = ({ children }) => {
   // Las actualizaciones OTA y comunicados globales siempre leen del gimnasio principal para llegar a todas las sedes
   const appUpdateDocRef = getGymRefs(DEFAULT_GYM_ID).appUpdateDocRef;
 
-  const switchGym = (newGymId) => {
+  const switchGym = (newGymId, bypassAccessCheck = false) => {
     if (!newGymId || !newGymId.trim()) return;
     const clean = newGymId.trim();
+    if (!bypassAccessCheck && currentUser && !isSuperAdmin) {
+      const canAccess = allowedGyms.some(g => g.id === clean);
+      if (!canAccess) {
+        showNotification('No tienes permiso para acceder a ese gimnasio.', true);
+        return;
+      }
+    }
     setActiveGymId(clean);
     setActiveGymIdState(clean);
     const gymLabel =
@@ -1023,6 +1059,21 @@ export const AppProvider = ({ children }) => {
       }
     };
     document.addEventListener('visibilitychange', onVisibility);
+
+    let appStateHandle = null;
+    if (Capacitor.isNativePlatform()) {
+      CapApp.addListener('appStateChange', ({ isActive }) => {
+        if (isActive) {
+          fetchHostingVersionJson();
+          getDoc(appUpdateDocRef)
+            .then(snap => { if (snap.exists()) mergeNewerUpdateInfo(snap.data()); })
+            .catch(() => {});
+        }
+      }).then(h => {
+        appStateHandle = h;
+      }).catch(() => {});
+    }
+
     const pollInterval = setInterval(fetchHostingVersionJson, 180000);
 
     return () => {
@@ -1036,6 +1087,9 @@ export const AppProvider = ({ children }) => {
       unsubProfile();
       unsubUpdate();
       document.removeEventListener('visibilitychange', onVisibility);
+      if (appStateHandle && typeof appStateHandle.remove === 'function') {
+        appStateHandle.remove();
+      }
       clearInterval(pollInterval);
     };
   }, [activeGymId]);
@@ -1282,6 +1336,61 @@ export const AppProvider = ({ children }) => {
     }
   };
 
+  const evaluateRecordCelebration = ({ athleteId, kind, exercise, newValue, prevBest, unit, nextRMs, nextPowers }) => {
+    try {
+      const ath = athletes.find(a => a.id === athleteId);
+      if (!ath) return;
+      const before = computeAthleteAchievements(ath, rmRecords, powerRecords, sessions);
+      const after = computeAthleteAchievements(ath, nextRMs, nextPowers, sessions);
+
+      const newlyUnlocked = after.badges.filter(
+        b => b.unlocked && !before.badges.some(pb => pb.id === b.id && pb.unlocked)
+      );
+      const rankedUp = after.rank.rankIndex > before.rank.rankIndex;
+      const isNewPR = newValue > 0 && newValue > prevBest;
+
+      if (rankedUp) {
+        setCelebrationEvent({
+          type: 'rankup',
+          badgeLabel: `¡Ascenso a ${after.rank.current.name}!`,
+          title: `Nuevo Rango: ${after.rank.current.name}`,
+          athleteName: ath.name,
+          highlight: `${after.xp} XP`,
+          subtitle: isNewPR
+            ? `Nuevo PR en ${exercise}: ${newValue} ${unit} (+${(newValue - prevBest).toFixed(1)} ${unit})`
+            : after.rank.current.tagline,
+          rank: after.rank.current,
+          unlockedBadges: newlyUnlocked
+        });
+      } else if (isNewPR) {
+        const delta = prevBest > 0 ? `+${(newValue - prevBest).toFixed(1)} ${unit} sobre marca anterior (${prevBest} ${unit})` : '¡Primera marca oficial registrada!';
+        setCelebrationEvent({
+          type: 'pr',
+          badgeLabel: kind === 'rm' ? '¡Nuevo Récord Personal 1RM!' : '¡Nuevo Récord de Potencia!',
+          title: exercise || 'Nuevo PR',
+          athleteName: ath.name,
+          highlight: `${newValue} ${unit}`,
+          subtitle: delta,
+          rank: after.rank.current,
+          unlockedBadges: newlyUnlocked
+        });
+      } else if (newlyUnlocked.length > 0) {
+        setCelebrationEvent({
+          type: 'achievement',
+          badgeLabel: '¡Logro Desbloqueado!',
+          title: newlyUnlocked[0].title,
+          athleteName: ath.name,
+          highlight: `+${newlyUnlocked.reduce((s, b) => s + b.xp, 0)} XP`,
+          subtitle: newlyUnlocked[0].desc,
+          rank: after.rank.current,
+          unlockedBadges: newlyUnlocked
+        });
+      }
+    } catch (err) {
+      console.warn('Aviso al evaluar celebración:', err);
+    }
+  };
+
   // Operaciones de 1RM
   const addRMRecord = async (data) => {
     if (!currentUser && !isGuestMode) {
@@ -1289,6 +1398,11 @@ export const AppProvider = ({ children }) => {
       setIsAuthModalOpen(true);
       return false;
     }
+
+    const newWeight = parseFloat(data.weight) || 0;
+    const prevBest = rmRecords
+      .filter(r => r.userId === data.userId && isSameExercise(r.exercise, data.exercise))
+      .reduce((max, r) => Math.max(max, Number(r.weight) || 0), 0);
 
     if (!currentUser && isGuestMode) {
       try {
@@ -1303,6 +1417,16 @@ export const AppProvider = ({ children }) => {
         setGuestStorage(GUEST_STORAGE_KEYS.RM, updated);
         setRmRecords(updated);
         showNotification('Registro 1RM guardado localmente (Modo Invitado).');
+        evaluateRecordCelebration({
+          athleteId: data.userId,
+          kind: 'rm',
+          exercise: data.exercise,
+          newValue: newWeight,
+          prevBest,
+          unit: 'kg',
+          nextRMs: updated,
+          nextPowers: powerRecords
+        });
         return true;
       } catch (e) {
         console.error(e);
@@ -1312,11 +1436,21 @@ export const AppProvider = ({ children }) => {
     }
 
     try {
-      await addDoc(rmRecordsRef, {
+      const created = await addDoc(rmRecordsRef, {
         ...data,
         createdAt: serverTimestamp()
       });
       showNotification('Registro 1RM guardado en la nube.');
+      evaluateRecordCelebration({
+        athleteId: data.userId,
+        kind: 'rm',
+        exercise: data.exercise,
+        newValue: newWeight,
+        prevBest,
+        unit: 'kg',
+        nextRMs: [{ id: created.id, ...data }, ...rmRecords],
+        nextPowers: powerRecords
+      });
       return true;
     } catch (e) {
       console.error(e);
@@ -1365,6 +1499,17 @@ export const AppProvider = ({ children }) => {
       return false;
     }
 
+    const newDist = parseFloat(data.distance) || 0;
+    const newVel = parseFloat(data.velocity) || 0;
+    const checkMetric = newDist > 0 ? 'distance' : (newVel > 0 ? 'velocity' : null);
+    const newValue = checkMetric === 'distance' ? newDist : (checkMetric === 'velocity' ? newVel : 0);
+    const unit = checkMetric === 'distance' ? 'cm' : 'm/s';
+    const prevBest = checkMetric
+      ? powerRecords
+          .filter(p => p.userId === data.userId && isSameExercise(p.exercise, data.exercise))
+          .reduce((max, p) => Math.max(max, Number(p[checkMetric]) || 0), 0)
+      : 0;
+
     if (!currentUser && isGuestMode) {
       try {
         const newRecord = {
@@ -1378,6 +1523,18 @@ export const AppProvider = ({ children }) => {
         setGuestStorage(GUEST_STORAGE_KEYS.POWER, updated);
         setPowerRecords(updated);
         showNotification('Registro de potencia guardado localmente (Modo Invitado).');
+        if (checkMetric) {
+          evaluateRecordCelebration({
+            athleteId: data.userId,
+            kind: 'power',
+            exercise: data.exercise,
+            newValue,
+            prevBest,
+            unit,
+            nextRMs: rmRecords,
+            nextPowers: updated
+          });
+        }
         return true;
       } catch (e) {
         console.error(e);
@@ -1387,11 +1544,23 @@ export const AppProvider = ({ children }) => {
     }
 
     try {
-      await addDoc(powerRecordsRef, {
+      const created = await addDoc(powerRecordsRef, {
         ...data,
         createdAt: serverTimestamp()
       });
       showNotification('Registro de potencia guardado en la nube.');
+      if (checkMetric) {
+        evaluateRecordCelebration({
+          athleteId: data.userId,
+          kind: 'power',
+          exercise: data.exercise,
+          newValue,
+          prevBest,
+          unit,
+          nextRMs: rmRecords,
+          nextPowers: [{ id: created.id, ...data }, ...powerRecords]
+        });
+      }
       return true;
     } catch (e) {
       console.error(e);
@@ -2055,6 +2224,72 @@ export const AppProvider = ({ children }) => {
     };
   }, [currentUser, isSuperAdmin]);
 
+  // Gimnasios permitidos según rol:
+  // - Super Admin: TODOS los gimnasios registrados
+  // - Entrenadores / Atletas: solo gimnasios donde tengan membresía (gymMemberships, ownerUid, assignedGymId o linkedGymId)
+  const allowedGyms = (() => {
+    const map = new Map();
+    const defaultGymObj = registeredGyms.find(g => g.id === DEFAULT_GYM_ID) || {
+      id: DEFAULT_GYM_ID,
+      name: 'Gimnasio Principal (Máxima Potencia)',
+      isDefault: true
+    };
+
+    if (isSuperAdmin) {
+      map.set(DEFAULT_GYM_ID, defaultGymObj);
+      registeredGyms.forEach(g => {
+        if (g.id) map.set(g.id, { ...g, name: g.name || g.id });
+      });
+      return Array.from(map.values());
+    }
+
+    if (!currentUser) {
+      return [defaultGymObj];
+    }
+
+    const mems = currentUserProfile?.gymMemberships || {};
+    Object.entries(mems).forEach(([gId, mem]) => {
+      if (!gId) return;
+      const reg = registeredGyms.find(g => g.id === gId);
+      map.set(gId, {
+        ...(reg || {}),
+        id: gId,
+        name: reg?.name || mem?.gymName || (gId === DEFAULT_GYM_ID ? defaultGymObj.name : gId),
+        memberRole: mem?.role || currentUserProfile?.role || 'coach'
+      });
+    });
+
+    registeredGyms.forEach(g => {
+      if (g.ownerUid && g.ownerUid === currentUser.uid && !map.has(g.id)) {
+        map.set(g.id, { ...g, name: g.name || g.id, memberRole: 'head_coach' });
+      }
+    });
+
+    const legacyIds = [currentUserProfile?.assignedGymId, currentUserProfile?.linkedGymId].filter(Boolean);
+    legacyIds.forEach(gId => {
+      if (!map.has(gId)) {
+        const reg = registeredGyms.find(g => g.id === gId);
+        map.set(gId, {
+          ...(reg || {}),
+          id: gId,
+          name: reg?.name || currentUserProfile?.assignedGymName || (gId === DEFAULT_GYM_ID ? defaultGymObj.name : gId),
+          memberRole: currentUserProfile?.role || 'pending'
+        });
+      }
+    });
+
+    if (map.size === 0) {
+      map.set(DEFAULT_GYM_ID, defaultGymObj);
+    }
+
+    return Array.from(map.values());
+  })();
+
+  // Membresía y rol específicos para el gimnasio activo (permite ser entrenador en un gym y atleta en otro)
+  const activeGymMembership = currentUserProfile?.gymMemberships?.[activeGymId] || null;
+  const effectiveProfileRole = activeGymMembership?.role || currentUserProfile?.role || 'pending';
+  const effectiveLinkedAthleteId = activeGymMembership?.linkedAthleteId || currentUserProfile?.linkedAthleteId || '';
+
   // Auto-vincular ficha legacy de Bayron Quezada sin correo cuando inicia sesión el Super Admin
   useEffect(() => {
     if (!isSuperAdmin || !currentUser || coaches.length === 0) return;
@@ -2108,19 +2343,19 @@ export const AppProvider = ({ children }) => {
             uid: currentUser.uid,
             email: currentUser.email,
             name: currentUserProfile?.displayName || currentUser.displayName || currentUser.email?.split('@')[0] || 'Usuario',
-            role: currentUserProfile?.role || 'pending',
-            title: currentUserProfile?.role === 'head_coach'
+            role: effectiveProfileRole,
+            title: effectiveProfileRole === 'head_coach'
               ? 'Head Coach'
-              : currentUserProfile?.role === 'coach'
+              : effectiveProfileRole === 'coach'
                 ? 'Entrenador de Cuadrilla'
-                : currentUserProfile?.role === 'assistant'
+                : effectiveProfileRole === 'assistant'
                   ? 'Asistente Técnico'
-                  : currentUserProfile?.role === 'athlete'
+                  : effectiveProfileRole === 'athlete'
                     ? 'Atleta del Club'
                     : 'Usuario Registrado (Sin rol asignado)',
             color: '#3b82f6',
             assignedGroupIds: [],
-            canViewAllAthletes: currentUserProfile?.role === 'head_coach',
+            canViewAllAthletes: effectiveProfileRole === 'head_coach',
             status: currentUserProfile?.status || 'active'
           }
         )
@@ -2163,17 +2398,17 @@ export const AppProvider = ({ children }) => {
       }
     : rawResolvedCoach;
 
-  // Atleta unificado correspondiente al usuario autenticado (por uid, linkedAthleteId o correo opcional)
+  // Atleta unificado correspondiente al usuario autenticado (por uid, linkedAthleteId del gym activo o correo opcional)
   const linkedAthlete = currentUser
     ? athletes.find(a =>
         (a.uid && a.uid === currentUser.uid) ||
-        (currentUserProfile?.linkedAthleteId && a.id === currentUserProfile.linkedAthleteId) ||
+        (effectiveLinkedAthleteId && a.id === effectiveLinkedAthleteId) ||
         (a.email && currentUser.email && a.email.toLowerCase().trim() === currentUser.email.toLowerCase().trim())
       ) || null
     : null;
 
   // Auto-unificación en segundo plano: cuando un atleta ya registrado inicia sesión como usuario,
-  // vincula uid/email/avatar faltantes entre `athletes` y `registered_users` sin pisar datos del entrenador
+  // vincula uid/email/avatar faltantes entre `athletes` y `registered_users` (soportando múltiples gimnasios)
   useEffect(() => {
     if (!currentUser || !linkedAthlete || !activeGymId) return;
     const userEmail = (currentUser.email || '').toLowerCase().trim();
@@ -2196,19 +2431,31 @@ export const AppProvider = ({ children }) => {
       }).catch(() => {});
     }
 
+    const curGymMem = currentUserProfile?.gymMemberships?.[activeGymId];
     if (
       currentUserProfile &&
-      (currentUserProfile.linkedAthleteId !== linkedAthlete.id ||
-        currentUserProfile.linkedGymId !== activeGymId)
+      (curGymMem?.linkedAthleteId !== linkedAthlete.id ||
+        currentUserProfile.linkedAthleteId !== linkedAthlete.id)
     ) {
+      const activeGymLabel =
+        registeredGyms.find(g => g.id === activeGymId)?.name ||
+        (activeGymId === DEFAULT_GYM_ID ? 'Gimnasio Principal (Máxima Potencia)' : activeGymId);
       setDoc(doc(registeredUsersRef, currentUser.uid), {
         linkedAthleteId: linkedAthlete.id,
         linkedAthleteName: linkedAthlete.name || '',
         linkedGymId: activeGymId,
+        gymMemberships: {
+          [activeGymId]: {
+            role: curGymMem?.role || currentUserProfile?.role || 'athlete',
+            gymName: activeGymLabel,
+            linkedAthleteId: linkedAthlete.id,
+            linkedAthleteName: linkedAthlete.name || ''
+          }
+        },
         updatedAt: serverTimestamp()
       }, { merge: true }).catch(() => {});
     }
-  }, [currentUser, currentUserProfile, linkedAthlete, activeGymId]);
+  }, [currentUser, currentUserProfile, linkedAthlete, activeGymId, registeredGyms]);
 
   const isHeadCoach = isSuperAdmin || (currentCoach?.role === 'head_coach' && currentCoach?.status !== 'suspended');
   const canEditExercises = Boolean(
@@ -2446,7 +2693,8 @@ export const AppProvider = ({ children }) => {
         }
       }
 
-      // 3. Actualizar registro global del usuario si tiene uid
+      // 3. Actualizar registro global del usuario manteniendo sus demás membresías (multi-gimnasio)
+      const resolvedGymName = gymName?.trim() || (targetGymId === DEFAULT_GYM_ID ? 'Gimnasio Principal (Máxima Potencia)' : targetGymId);
       if (uid) {
         await setDoc(doc(registeredUsersRef, uid), {
           uid,
@@ -2454,7 +2702,7 @@ export const AppProvider = ({ children }) => {
           displayName: targetName,
           role,
           assignedGymId: targetGymId,
-          assignedGymName: gymName?.trim() || (targetGymId === DEFAULT_GYM_ID ? 'Gimnasio Principal (Máxima Potencia)' : targetGymId),
+          assignedGymName: resolvedGymName,
           title: title || (role === 'athlete' ? 'Atleta del Club' : ''),
           status,
           ...(resolvedAthleteId ? {
@@ -2462,6 +2710,14 @@ export const AppProvider = ({ children }) => {
             linkedAthleteName: resolvedAthleteName || targetName,
             linkedGymId: targetGymId
           } : {}),
+          gymMemberships: {
+            [targetGymId]: {
+              role,
+              gymName: resolvedGymName,
+              linkedAthleteId: resolvedAthleteId || '',
+              linkedAthleteName: resolvedAthleteName || (role === 'athlete' ? targetName : '')
+            }
+          },
           updatedAt: serverTimestamp()
         }, { merge: true });
       }
@@ -2508,24 +2764,55 @@ export const AppProvider = ({ children }) => {
         }
       }
 
-      // 5. Si se movió desde otro gimnasio, limpiar el perfil en el gimnasio anterior
-      if (oldGymId && oldGymId !== targetGymId) {
-        const oldCoachesRef = getGymRefs(oldGymId).coachesRef;
-        const oldSnap = await getDocs(oldCoachesRef);
-        const oldDoc = oldSnap.docs.find(d => {
-          const data = d.data();
-          return (uid && data.uid === uid) || (targetEmail && data.email?.toLowerCase().trim() === targetEmail);
-        });
-        if (oldDoc) {
-          await deleteDoc(doc(oldCoachesRef, oldDoc.id));
-        }
-      }
-
-      showNotification(`Rol "${role}" asignado a ${targetName} en ${gymName || targetGymId}.`);
+      showNotification(`Membresía "${role}" guardada para ${targetName} en ${resolvedGymName}.`);
       return true;
     } catch (e) {
       console.error('Error al asignar rol y gimnasio:', e);
       showNotification('Error al asignar rol: ' + e.message, true);
+      return false;
+    }
+  };
+
+  // Quitar una membresía específica de gimnasio a un usuario (Solo Super Admin)
+  const removeUserGymMembership = async ({ uid, email, gymId }) => {
+    try {
+      if (!gymId) return false;
+      const targetEmail = (email || '').toLowerCase().trim();
+
+      if (uid) {
+        const userRef = doc(registeredUsersRef, uid);
+        const snap = await getDoc(userRef);
+        if (snap.exists()) {
+          const data = snap.data() || {};
+          const nextMems = { ...(data.gymMemberships || {}) };
+          delete nextMems[gymId];
+          const remainingIds = Object.keys(nextMems);
+          const nextPrimaryId = data.assignedGymId === gymId ? (remainingIds[0] || DEFAULT_GYM_ID) : data.assignedGymId;
+          const nextPrimaryName = nextMems[nextPrimaryId]?.gymName || (nextPrimaryId === DEFAULT_GYM_ID ? 'Gimnasio Principal (Máxima Potencia)' : nextPrimaryId);
+          await updateDoc(userRef, {
+            gymMemberships: nextMems,
+            assignedGymId: nextPrimaryId,
+            assignedGymName: nextPrimaryName,
+            updatedAt: serverTimestamp()
+          });
+        }
+      }
+
+      const oldCoachesRef = getGymRefs(gymId).coachesRef;
+      const oldSnap = await getDocs(oldCoachesRef);
+      const oldDoc = oldSnap.docs.find(d => {
+        const data = d.data();
+        return (uid && data.uid === uid) || (targetEmail && data.email?.toLowerCase().trim() === targetEmail);
+      });
+      if (oldDoc) {
+        await deleteDoc(doc(oldCoachesRef, oldDoc.id));
+      }
+
+      showNotification('Membresía del gimnasio removida correctamente.');
+      return true;
+    } catch (e) {
+      console.error('Error removiendo membresía:', e);
+      showNotification('Error al quitar sede: ' + e.message, true);
       return false;
     }
   };
@@ -2591,7 +2878,22 @@ export const AppProvider = ({ children }) => {
         updatedAt: serverTimestamp()
       });
 
-      switchGym(gymId);
+      // Guardar membresía del creador en su perfil global sin perder otros gimnasios
+      await setDoc(doc(registeredUsersRef, currentUser.uid), {
+        assignedGymId: gymId,
+        assignedGymName: cleanName,
+        gymMemberships: {
+          [gymId]: {
+            role: isSuperAdmin ? 'super_admin' : 'head_coach',
+            gymName: cleanName,
+            linkedAthleteId: '',
+            linkedAthleteName: ''
+          }
+        },
+        updatedAt: serverTimestamp()
+      }, { merge: true }).catch(() => {});
+
+      switchGym(gymId, true);
       showNotification(`¡Gimnasio "${cleanName}" creado! Ahora estás operando dentro de él.`);
       return gymId;
     } catch (e) {
@@ -2779,6 +3081,10 @@ export const AppProvider = ({ children }) => {
       loading,
       notification,
       showNotification,
+      celebrationEvent,
+      setCelebrationEvent,
+      celebrationSoundEnabled,
+      toggleCelebrationSound,
       addAthlete,
       updateAthlete,
       deleteAthlete,
@@ -2826,7 +3132,9 @@ export const AppProvider = ({ children }) => {
       linkedAthlete,
       registeredUsers,
       registeredGyms,
+      allowedGyms,
       assignUserRoleAndGym,
+      removeUserGymMembership,
       createOrUpdateGym,
       createMyGym,
       deleteRegisteredUser,

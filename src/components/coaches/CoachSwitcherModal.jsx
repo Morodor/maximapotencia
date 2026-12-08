@@ -132,11 +132,11 @@ export const CoachSwitcherModal = ({ isOpen, onClose, onOpenManageCoaches }) => 
                         )}
                       </div>
 
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <p className="font-bold text-white text-sm">{c.name}</p>
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <p className="font-bold text-white text-sm truncate">{c.name}</p>
                           {isActive && (
-                            <span className="text-[10px] bg-red-600 text-white font-bold px-2 py-0.2 rounded-full">
+                            <span className="inline-flex items-center justify-center text-[10px] bg-red-600 text-white font-bold px-2 py-0.5 rounded-full whitespace-nowrap shrink-0">
                               Sesión Activa
                             </span>
                           )}

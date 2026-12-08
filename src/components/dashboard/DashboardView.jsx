@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { useApp } from '../../context/AppContext';
 import { 
   CalendarPlus, 
@@ -22,7 +22,9 @@ import {
   Clock,
   Flame,
   Scale,
-  CheckCircle2
+  CheckCircle2,
+  Building2,
+  Crown
 } from 'lucide-react';
 import { VolumeBarChart } from '../charts/VolumeBarChart';
 import { RadarChart } from '../reports/RadarChart';
@@ -54,7 +56,13 @@ export const DashboardView = () => {
     getAthleteGroups,
     rmRecords, 
     powerRecords, 
-    sessions 
+    sessions,
+    isSuperAdmin,
+    allowedGyms = [],
+    activeGymId,
+    switchGym,
+    hasAccessToAthlete,
+    hasAccessToGroup
   } = useApp();
 
   const [selectedGroupFilter, setSelectedGroupFilter] = useState('all');
@@ -62,39 +70,51 @@ export const DashboardView = () => {
   const [leaderboardMetric, setLeaderboardMetric] = useState('score');
   const [monitorTab, setMonitorTab] = useState('plateau'); // 'plateau' | 'weighin' | 'inactive'
 
+  useEffect(() => {
+    setSelectedGroupFilter('all');
+  }, [activeGymId]);
+
   // Modales directos desde el Command Center
   const [profileAthlete, setProfileAthlete] = useState(null);
   const [reportAthlete, setReportAthlete] = useState(null);
   const [reportGroup, setReportGroup] = useState(null);
   const [sharePRData, setSharePRData] = useState(null);
 
-  // Filtrado por Cuadrilla
+  const accessibleAthletes = useMemo(
+    () => athletes.filter(a => hasAccessToAthlete(a)),
+    [athletes, hasAccessToAthlete]
+  );
+
+  const accessibleGroups = useMemo(
+    () => groups.filter(g => hasAccessToGroup(g.id)),
+    [groups, hasAccessToGroup]
+  );
+
+  // Filtrado por Cuadrilla (respetando aislamiento por permisos)
   const filteredAthletes = useMemo(() => {
-    if (selectedGroupFilter === 'all') return athletes;
-    return athletes.filter(a => {
+    if (selectedGroupFilter === 'all') return accessibleAthletes;
+    return accessibleAthletes.filter(a => {
       const gList = getAthleteGroups(a);
       return gList.some(g => g.id === selectedGroupFilter);
     });
-  }, [athletes, selectedGroupFilter, getAthleteGroups]);
+  }, [accessibleAthletes, selectedGroupFilter, getAthleteGroups]);
 
   const filteredAthleteIds = useMemo(() => new Set(filteredAthletes.map(a => a.id)), [filteredAthletes]);
 
   const filteredRMRecords = useMemo(() => {
-    if (selectedGroupFilter === 'all') return rmRecords;
     return rmRecords.filter(r => filteredAthleteIds.has(r.userId));
-  }, [rmRecords, selectedGroupFilter, filteredAthleteIds]);
+  }, [rmRecords, filteredAthleteIds]);
 
   const filteredPowerRecords = useMemo(() => {
-    if (selectedGroupFilter === 'all') return powerRecords;
     return powerRecords.filter(p => filteredAthleteIds.has(p.userId));
-  }, [powerRecords, selectedGroupFilter, filteredAthleteIds]);
+  }, [powerRecords, filteredAthleteIds]);
 
   const filteredSessions = useMemo(() => {
-    if (selectedGroupFilter === 'all') return sessions;
+    if (selectedGroupFilter === 'all' && accessibleAthletes.length === athletes.length) return sessions;
     return sessions.filter(s => s.attendees?.some(id => filteredAthleteIds.has(id)));
-  }, [sessions, selectedGroupFilter, filteredAthleteIds]);
+  }, [sessions, selectedGroupFilter, filteredAthleteIds, accessibleAthletes.length, athletes.length]);
 
-  const activeGroup = groups.find(g => g.id === selectedGroupFilter);
+  const activeGroup = accessibleGroups.find(g => g.id === selectedGroupFilter);
 
   // Motor analítico 8D de equipo + Asistencia por cuadrilla + Racha + Plateau
   const teamStats = useMemo(
@@ -103,15 +123,15 @@ export const DashboardView = () => {
       filteredRMRecords,
       filteredPowerRecords,
       filteredSessions,
-      selectedGroupFilter === 'all' ? groups : (activeGroup ? [activeGroup] : [])
+      selectedGroupFilter === 'all' ? accessibleGroups : (activeGroup ? [activeGroup] : [])
     ),
-    [filteredAthletes, filteredRMRecords, filteredPowerRecords, filteredSessions, selectedGroupFilter, groups, activeGroup]
+    [filteredAthletes, filteredRMRecords, filteredPowerRecords, filteredSessions, selectedGroupFilter, accessibleGroups, activeGroup]
   );
 
-  // Panorama completo de asistencia de todas las cuadrillas
+  // Panorama completo de asistencia de las cuadrillas permitidas
   const allSquadsAttendance = useMemo(
-    () => computeTeamPerformance(athletes, rmRecords, powerRecords, sessions, groups).squadAttendance,
-    [athletes, rmRecords, powerRecords, sessions, groups]
+    () => computeTeamPerformance(accessibleAthletes, rmRecords, powerRecords, sessions, accessibleGroups).squadAttendance,
+    [accessibleAthletes, rmRecords, powerRecords, sessions, accessibleGroups]
   );
 
   // Leaderboard dinámico según métrica seleccionada
@@ -242,6 +262,50 @@ export const DashboardView = () => {
 
   return (
     <div className="space-y-6 animate-in fade-in duration-200">
+      {/* Selector de Gimnasio: Super Admin ve todos; Entrenadores/Atletas solo sus propios gimnasios */}
+      {(isSuperAdmin || allowedGyms.length > 1) && (
+        <div className={`rounded-2xl p-3 sm:p-4 border shadow-lg ${
+          isSuperAdmin
+            ? 'bg-gradient-to-r from-amber-500/10 via-slate-900 to-slate-900 border-amber-500/30'
+            : 'bg-slate-900/90 border-slate-800'
+        }`}>
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+            <span className={`text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 ${
+              isSuperAdmin ? 'text-amber-400' : 'text-sky-400'
+            }`}>
+              {isSuperAdmin ? <Crown className="w-3.5 h-3.5" /> : <Building2 className="w-3.5 h-3.5" />}
+              <span>{isSuperAdmin ? 'Todas las Sedes • Super Admin' : 'Mis Gimnasios Asignados'}</span>
+            </span>
+            <span className="text-[11px] font-mono text-slate-400">
+              {allowedGyms.find(g => g.id === activeGymId)?.name || activeGymId}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2 overflow-x-auto custom-scrollbar pb-1">
+            {allowedGyms.map((gym) => {
+              const isAct = activeGymId === gym.id;
+              return (
+                <button
+                  key={gym.id}
+                  type="button"
+                  onClick={() => !isAct && switchGym(gym.id)}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap shrink-0 border ${
+                    isAct
+                      ? isSuperAdmin
+                        ? 'bg-amber-500 text-slate-950 border-amber-400 shadow-md'
+                        : 'bg-sky-500 text-slate-950 border-sky-400 shadow-md'
+                      : 'bg-slate-950/80 text-slate-300 border-slate-700/80 hover:text-white hover:border-slate-500'
+                  }`}
+                >
+                  <Building2 className="w-3.5 h-3.5 shrink-0" />
+                  <span>{gym.name}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {/* 1. COMMAND BAR SUPERIOR: Filtro de Cuadrilla + Acciones Rápidas Compactas */}
       <section className="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 shadow-xl space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">

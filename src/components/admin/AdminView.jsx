@@ -55,6 +55,7 @@ export const AdminView = () => {
     updateCoach, 
     deleteCoach, 
     assignUserRoleAndGym,
+    removeUserGymMembership,
     createOrUpdateGym,
     createMyGym,
     deleteRegisteredUser,
@@ -380,6 +381,7 @@ export const AdminView = () => {
         status: matchedCoach?.status || u.status || 'active',
         assignedGymId: u.assignedGymId || DEFAULT_GYM_ID,
         assignedGymName: u.assignedGymName || registeredGyms.find(g => g.id === (u.assignedGymId || DEFAULT_GYM_ID))?.name || (u.assignedGymId === DEFAULT_GYM_ID || !u.assignedGymId ? 'Gimnasio Principal' : u.assignedGymId),
+        gymMemberships: u.gymMemberships || {},
         linkedAthleteId: u.linkedAthleteId || '',
         linkedAthleteName: u.linkedAthleteName || '',
         provider: u.provider || 'google',
@@ -452,7 +454,7 @@ export const AdminView = () => {
                   Super Admin Console
                 </span>
                 <span className="text-[10px] font-mono text-slate-400 bg-slate-800/80 px-2 py-0.5 rounded-full border border-slate-700/60">
-                  v{currentAppVersion || '2.5.12'} Pro
+                  v{currentAppVersion || '2.5.13'} Pro
                 </span>
               </div>
               <h1 className="text-xl sm:text-2xl font-black text-white tracking-tight">
@@ -725,11 +727,27 @@ export const AdminView = () => {
                         </span>
                       </div>
 
-                      <div className="flex items-center gap-2 truncate">
-                        <Database className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                        <span className="truncate text-slate-300 font-medium">
-                          {coach.assignedGymName || 'Gimnasio Principal'}
-                        </span>
+                      <div className="flex items-start gap-2">
+                        <Database className="w-3.5 h-3.5 text-amber-400 shrink-0 mt-0.5" />
+                        {coach.gymMemberships && Object.keys(coach.gymMemberships).length > 1 ? (
+                          <div className="flex flex-wrap gap-1 min-w-0">
+                            {Object.entries(coach.gymMemberships).map(([gId, mem]) => (
+                              <span
+                                key={gId}
+                                className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-800 text-slate-200 border border-slate-700"
+                              >
+                                <span className="truncate max-w-[110px]">
+                                  {registeredGyms.find(g => g.id === gId)?.name || mem?.gymName || gId}
+                                </span>
+                                <span className="text-[9px] text-amber-400 uppercase">({mem?.role || 'coach'})</span>
+                              </span>
+                            ))}
+                          </div>
+                        ) : (
+                          <span className="truncate text-slate-300 font-medium">
+                            {coach.assignedGymName || 'Gimnasio Principal'}
+                          </span>
+                        )}
                       </div>
 
                       <div className="flex items-center gap-2">
@@ -959,7 +977,7 @@ export const AdminView = () => {
                     required
                     value={releaseVersion}
                     onChange={(e) => setReleaseVersion(e.target.value)}
-                    placeholder="2.5.12"
+                    placeholder="2.5.13"
                     className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3.5 py-2.5 text-white text-xs font-mono focus:outline-none focus:ring-2 focus:ring-amber-500"
                   />
                   <span className="text-[10px] text-slate-500 mt-1 block">
@@ -1267,11 +1285,43 @@ export const AdminView = () => {
                 </span>
               </div>
 
-              {/* Selector de Gimnasio Destino */}
+              {/* Selector de Gimnasio Destino (Soporta Multi-Gimnasio) */}
               <div className="p-3.5 rounded-2xl bg-slate-950/80 border border-slate-800 space-y-2.5">
+                {editingUserUid && (() => {
+                  const liveUser = registeredUsers.find(u => (u.uid || u.id) === editingUserUid);
+                  const memEntries = Object.entries(liveUser?.gymMemberships || {});
+                  if (memEntries.length === 0) return null;
+                  return (
+                    <div className="space-y-1.5 pb-2 border-b border-slate-800">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                        Sedes Actuales ({memEntries.length}) — clic en × para quitar:
+                      </span>
+                      <div className="flex flex-wrap gap-1.5">
+                        {memEntries.map(([gId, mem]) => (
+                          <span
+                            key={gId}
+                            className="inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-1 rounded-xl bg-slate-900 border border-slate-700 text-slate-200"
+                          >
+                            <span>{registeredGyms.find(g => g.id === gId)?.name || mem?.gymName || gId}</span>
+                            <span className="text-[9px] font-mono text-amber-400 uppercase">{mem?.role || 'coach'}</span>
+                            <button
+                              type="button"
+                              onClick={() => removeUserGymMembership({ uid: editingUserUid, email, gymId: gId })}
+                              className="text-slate-400 hover:text-red-400 ml-0.5"
+                              title="Quitar membresía de esta sede"
+                            >
+                              <X className="w-3 h-3" />
+                            </button>
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })()}
+
                 <div className="flex items-center justify-between">
                   <label className="block text-[11px] font-bold text-amber-300 uppercase">
-                    Gimnasio Asignado
+                    Añadir / Actualizar Gimnasio
                   </label>
                   <button
                     type="button"
@@ -1303,7 +1353,7 @@ export const AdminView = () => {
                   </select>
                 )}
                 <p className="text-[10px] text-slate-500">
-                  Al iniciar sesión con Google, este usuario entrará automáticamente al gimnasio seleccionado con el rol asignado.
+                  Un usuario puede ser entrenador o atleta en varios gimnasios a la vez. Guardar añade o actualiza esta sede sin borrar sus otras sedes.
                 </p>
               </div>
 

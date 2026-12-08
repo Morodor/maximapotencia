@@ -9,16 +9,86 @@
  * - Epley (1985), Brzycki (1993), Lander (1985): Modelos submáximos de 1RM
  */
 
-// Normalizador de nombres de ejercicios para comparaciones seguras
+const stripAccents = (s = '') =>
+  String(s)
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+
+const stripParens = (s = '') =>
+  stripAccents(s)
+    .replace(/\s*\(([^)]*)\)/g, (_, inner) => {
+      const low = inner.trim();
+      if (/\b(derecha|izquierda|right|left|unilateral|bilateral)\b/.test(low)) {
+        return ` ${low}`;
+      }
+      return '';
+    })
+    .replace(/\s+/g, ' ')
+    .trim();
+
+// Alias canónicos exactos (sin coincidencias parciales que mezclen variantes)
+const CANONICAL_EXERCISE_ALIASES = {
+  // Sentadilla Posterior / Back Squat
+  'sentadilla': '__back_squat__',
+  'sentadilla trasera': '__back_squat__',
+  'sentadilla posterior': '__back_squat__',
+  'back squat': '__back_squat__',
+  'squat': '__back_squat__',
+  // Sentadilla Anterior / Front Squat
+  'sentadilla anterior': '__front_squat__',
+  'sentadilla frontal': '__front_squat__',
+  'front squat': '__front_squat__',
+  // Sentadilla de Arranque / Overhead Squat
+  'sentadilla de arranque': '__overhead_squat__',
+  'overhead squat': '__overhead_squat__',
+  // Empujes horizontales y verticales
+  'press banca': '__bench_press__',
+  'press de banca': '__bench_press__',
+  'bench press': '__bench_press__',
+  'press militar': '__military_press__',
+  'military press': '__military_press__',
+  'overhead press': '__military_press__',
+  // Tracciones y Peso Muerto
+  'peso muerto': '__deadlift__',
+  'deadlift': '__deadlift__',
+  'peso muerto rumano': '__rdl__',
+  'romanian deadlift': '__rdl__',
+  'rdl': '__rdl__',
+  'remo con barra': '__barbell_row__',
+  'barbell row': '__barbell_row__',
+  'dominadas': '__pullups__',
+  'pull-ups': '__pullups__',
+  'pull ups': '__pullups__',
+  // Olímpicos
+  'arranque': '__snatch__',
+  'snatch': '__snatch__',
+  'cargada': '__clean__',
+  'clean': '__clean__',
+  'envion': '__jerk__',
+  'jerk': '__jerk__',
+  'cargada y envion': '__clean_and_jerk__',
+  'clean & jerk': '__clean_and_jerk__',
+  'clean and jerk': '__clean_and_jerk__'
+};
+
+export const getCanonicalExerciseKey = (name = '') => {
+  if (!name) return '';
+  const base = stripParens(name);
+  if (CANONICAL_EXERCISE_ALIASES[base]) return CANONICAL_EXERCISE_ALIASES[base];
+  const full = stripAccents(name).replace(/\s+/g, ' ');
+  if (CANONICAL_EXERCISE_ALIASES[full]) return CANONICAL_EXERCISE_ALIASES[full];
+  return base || full;
+};
+
+// Normalizador estricto de nombres de ejercicios (nunca mezcla variantes como Back Squat vs Front Squat)
 export const isSameExercise = (ex1, ex2) => {
   if (!ex1 || !ex2) return false;
   if (ex1 === ex2) return true;
-  const clean = s => s.toLowerCase()
-    .replace(/\s*\([^)]*\)/g, '') // Quita paréntesis ej. (Squat), (Bench Press)
-    .trim();
-  const c1 = clean(ex1);
-  const c2 = clean(ex2);
-  return c1 === c2 || c1.includes(c2) || c2.includes(c1);
+  const k1 = getCanonicalExerciseKey(ex1);
+  const k2 = getCanonicalExerciseKey(ex2);
+  return Boolean(k1 && k2 && k1 === k2);
 };
 
 // Umbrales de Velocidad Mínima (MVT o V1RM) según literatura científica (en m/s)
@@ -102,9 +172,15 @@ export const EXERCISE_MVT = {
 
 export const getMVTForExercise = (exerciseName = '') => {
   if (!exerciseName) return EXERCISE_MVT['DEFAULT'];
-  const match = Object.keys(EXERCISE_MVT).find(k => isSameExercise(k, exerciseName));
-  if (match) return EXERCISE_MVT[match];
-  if (exerciseName.toLowerCase().startsWith('complex:')) return 0.70;
+  const exactMatch = Object.keys(EXERCISE_MVT).find(k => isSameExercise(k, exerciseName));
+  if (exactMatch) return EXERCISE_MVT[exactMatch];
+  const low = stripAccents(exerciseName);
+  const fuzzyMatch = Object.keys(EXERCISE_MVT).find(k => {
+    const ck = stripParens(k);
+    return ck && ck !== 'default' && (low.includes(ck) || ck.includes(low));
+  });
+  if (fuzzyMatch) return EXERCISE_MVT[fuzzyMatch];
+  if (low.startsWith('complex:')) return 0.70;
   return EXERCISE_MVT['DEFAULT'];
 };
 

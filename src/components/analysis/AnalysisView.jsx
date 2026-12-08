@@ -1,6 +1,7 @@
 // src/components/analysis/AnalysisView.jsx
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { useApp } from '../../context/AppContext';
+import { parseLocalDate } from '../../utils/dateUtils';
 import { 
   BarChart2, 
   Activity, 
@@ -20,10 +21,13 @@ import {
   AlertTriangle,
   Sparkles,
   Flame,
-  Calculator
+  Calculator,
+  Plus,
+  X,
+  Dumbbell
 } from 'lucide-react';
 import { VBTChart } from '../charts/VBTChart';
-import { ProgressLineChart } from '../charts/ProgressLineChart';
+import { ProgressLineChart, PROGRESS_SERIES_COLORS } from '../charts/ProgressLineChart';
 import { TeamLeaderboardChart } from '../charts/TeamLeaderboardChart';
 import { 
   calculateVBTRegression, 
@@ -49,11 +53,33 @@ export const AnalysisView = () => {
   const [leaderboardGroupFilter, setLeaderboardGroupFilter] = useState('all');
   const [showFormulas, setShowFormulas] = useState(false);
 
-  // Lista de todos los ejercicios únicos
+  // Modo de comparación en Progresión 1RM ('single' | 'exercises' | 'athletes')
+  const [rmCompareMode, setRmCompareMode] = useState('single');
+  const [compareExercises, setCompareExercises] = useState([
+    'Sentadilla (Squat)',
+    'Sentadilla Anterior (Front Squat)'
+  ]);
+  const [compareExerciseToAdd, setCompareExerciseToAdd] = useState('');
+  const [compareAthleteIds, setCompareAthleteIds] = useState(() => athletes.slice(0, 2).map(a => a.id));
+
+  useEffect(() => {
+    if (athletes.length > 0 && compareAthleteIds.length === 0) {
+      setCompareAthleteIds(athletes.slice(0, Math.min(2, athletes.length)).map(a => a.id));
+    }
+  }, [athletes, compareAthleteIds.length]);
+
+  // Lista de todos los ejercicios únicos (incluye ejercicios personalizados presentes en historiales)
   const allExercises = useMemo(() => {
-    const list = Object.values(exercises).flat().map(e => e.name);
-    return Array.from(new Set(list)).sort();
-  }, [exercises]);
+    const baseList = Object.values(exercises).flat().map(e => e.name);
+    const extraFromRecords = [];
+    [...(rmRecords || []), ...(powerRecords || [])].forEach(rec => {
+      const name = (rec?.exercise || '').trim();
+      if (!name) return;
+      const alreadyCovered = [...baseList, ...extraFromRecords].some(existing => isSameExercise(existing, name));
+      if (!alreadyCovered) extraFromRecords.push(name);
+    });
+    return Array.from(new Set([...baseList, ...extraFromRecords])).sort();
+  }, [exercises, rmRecords, powerRecords]);
 
   const selectedAthlete = athletes.find(a => a.id === selectedAthleteId);
   const athleteWeight = selectedAthlete?.weight || 75;
@@ -65,16 +91,61 @@ export const AnalysisView = () => {
     return getMVTForExercise(selectedExercise);
   }, [selectedExercise, customMVT]);
 
-  // Historial del ejercicio seleccionado para el atleta
+  // Historial del ejercicio seleccionado para el atleta (con coincidencia estricta y fecha local)
   const athleteHistory = useMemo(() => {
     return rmRecords
       .filter(r => (!selectedAthleteId || r.userId === selectedAthleteId) && isSameExercise(r.exercise, selectedExercise))
-      .sort((a, b) => {
-        const da = a.date?.toDate ? a.date.toDate() : new Date(a.date || 0);
-        const db = b.date?.toDate ? b.date.toDate() : new Date(b.date || 0);
-        return da - db;
-      });
+      .sort((a, b) => parseLocalDate(a.date) - parseLocalDate(b.date));
   }, [rmRecords, selectedAthleteId, selectedExercise]);
+
+  // Series comparativas para 2+ ejercicios en el mismo atleta
+  const multiExerciseSeries = useMemo(() => {
+    return compareExercises.map((exName, idx) => {
+      const recs = rmRecords
+        .filter(r => (!selectedAthleteId || r.userId === selectedAthleteId) && isSameExercise(r.exercise, exName))
+        .sort((a, b) => parseLocalDate(a.date) - parseLocalDate(b.date));
+      const maxWeight = recs.length > 0 ? Math.max(...recs.map(r => Number(r.weight) || 0)) : 0;
+      const firstWeight = recs.length > 0 ? (Number(recs[0].weight) || 0) : 0;
+      const latestWeight = recs.length > 0 ? (Number(recs[recs.length - 1].weight) || 0) : 0;
+      return {
+        id: exName,
+        label: exName,
+        color: PROGRESS_SERIES_COLORS[idx % PROGRESS_SERIES_COLORS.length],
+        records: recs,
+        maxWeight,
+        firstWeight,
+        latestWeight,
+        gain: recs.length > 0 ? (maxWeight - firstWeight) : 0
+      };
+    });
+  }, [compareExercises, rmRecords, selectedAthleteId]);
+
+  // Series comparativas para 2+ atletas en el mismo ejercicio
+  const multiAthleteSeries = useMemo(() => {
+    return compareAthleteIds
+      .map((athId, idx) => {
+        const ath = athletes.find(a => a.id === athId);
+        if (!ath) return null;
+        const recs = rmRecords
+          .filter(r => r.userId === athId && isSameExercise(r.exercise, selectedExercise))
+          .sort((a, b) => parseLocalDate(a.date) - parseLocalDate(b.date));
+        const maxWeight = recs.length > 0 ? Math.max(...recs.map(r => Number(r.weight) || 0)) : 0;
+        const firstWeight = recs.length > 0 ? (Number(recs[0].weight) || 0) : 0;
+        const latestWeight = recs.length > 0 ? (Number(recs[recs.length - 1].weight) || 0) : 0;
+        return {
+          id: ath.id,
+          label: ath.name,
+          color: PROGRESS_SERIES_COLORS[idx % PROGRESS_SERIES_COLORS.length],
+          records: recs,
+          maxWeight,
+          firstWeight,
+          latestWeight,
+          gain: recs.length > 0 ? (maxWeight - firstWeight) : 0,
+          bw: parseFloat(ath.weight) || 0
+        };
+      })
+      .filter(Boolean);
+  }, [compareAthleteIds, athletes, rmRecords, selectedExercise]);
 
   // 1RM Real histórico registrado
   const real1RM = useMemo(() => {
@@ -130,28 +201,39 @@ export const AnalysisView = () => {
     return powerRecords
       .filter(p => {
         const matchUser = !selectedAthleteId || p.userId === selectedAthleteId;
-        const isJump = (p.exercise || '').toLowerCase().includes('salto') || 
-                       (p.exercise || '').toLowerCase().includes('cmj') || 
-                       (p.exercise || '').toLowerCase().includes('sj') || 
-                       (p.exercise || '').toLowerCase().includes('abalakov') ||
-                       (p.category || '').toLowerCase().includes('balístico');
+        const ex = (p.exercise || '').toLowerCase();
+        const isJump = ex.includes('salto') ||
+                       ex.includes('cmj') ||
+                       /\bsj\b/.test(ex) ||
+                       ex.includes('squat jump') ||
+                       ex.includes('abalakov') ||
+                       ex.includes('drop jump') ||
+                       ex.includes('box jump');
         return matchUser && isJump && (p.distance || p.load || p.velocity);
       })
-      .sort((a, b) => {
-        const da = a.date?.toDate ? a.date.toDate() : new Date(a.date || 0);
-        const db = b.date?.toDate ? b.date.toDate() : new Date(b.date || 0);
-        return db - da;
-      });
+      .sort((a, b) => parseLocalDate(b.date) - parseLocalDate(a.date));
   }, [powerRecords, selectedAthleteId]);
 
   const bestCMJ = useMemo(() => {
-    const list = jumpRecords.filter(j => (j.exercise || '').toLowerCase().includes('cmj') || (j.exercise || '').toLowerCase().includes('salto'));
-    return list.reduce((max, j) => Math.max(max, j.distance || 0), 0);
+    const list = jumpRecords.filter(j => {
+      const ex = (j.exercise || '').toLowerCase();
+      if (ex.includes('horizontal') || ex.includes('cajón') || ex.includes('cajon') || ex.includes('box') || ex.includes('drop') || ex.includes('abalakov') || /\bsj\b/.test(ex) || ex.includes('squat jump')) {
+        return false;
+      }
+      return ex.includes('cmj') || ex.includes('contramovimiento');
+    });
+    return list.reduce((max, j) => Math.max(max, Number(j.distance) || 0), 0);
   }, [jumpRecords]);
 
   const bestSJ = useMemo(() => {
-    const list = jumpRecords.filter(j => (j.exercise || '').toLowerCase().includes('sj'));
-    return list.reduce((max, j) => Math.max(max, j.distance || 0), 0);
+    const list = jumpRecords.filter(j => {
+      const ex = (j.exercise || '').toLowerCase();
+      if (ex.includes('cmj') || ex.includes('horizontal') || ex.includes('box') || ex.includes('cajon') || ex.includes('cajón')) {
+        return false;
+      }
+      return /\bsj\b/.test(ex) || ex.includes('squat jump');
+    });
+    return list.reduce((max, j) => Math.max(max, Number(j.distance) || 0), 0);
   }, [jumpRecords]);
 
   const sayersPower = useMemo(() => calculateSayersPeakPower(bestCMJ, athleteWeight), [bestCMJ, athleteWeight]);
@@ -783,8 +865,198 @@ export const AnalysisView = () => {
         {/* ---------------- PESTAÑA 3: PROGRESIÓN TEMPORAL 1RM ---------------- */}
         {selectedProfile === 'progreso-historico' && (
           <div className="space-y-6">
-            {/* KPI Cards de Progresión */}
-            {athleteHistory.length > 0 && (
+            {/* Selector de Modo de Comparación */}
+            <div className="bg-slate-950/70 border border-slate-800 rounded-2xl p-3 sm:p-4 space-y-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
+                    <TrendingUp className="w-3.5 h-3.5 text-red-400" />
+                    <span>Modo de Visualización 1RM</span>
+                  </h4>
+                  <p className="text-[11px] text-slate-500">
+                    Analiza un ejercicio individual o superpón múltiples curvas de ejercicios o atletas en el tiempo.
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-3 gap-1 bg-slate-900 p-1 rounded-xl border border-slate-800 shrink-0">
+                  {[
+                    { id: 'single', label: 'Individual' },
+                    { id: 'exercises', label: '2+ Ejercicios' },
+                    { id: 'athletes', label: '2+ Atletas' }
+                  ].map(m => (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => setRmCompareMode(m.id)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap ${
+                        rmCompareMode === m.id
+                          ? 'bg-red-600 text-white shadow'
+                          : 'text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      {m.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Controles para Comparar 2+ Ejercicios */}
+              {rmCompareMode === 'exercises' && (
+                <div className="pt-3 border-t border-slate-800/80 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[11px] font-bold text-slate-300 uppercase">
+                      Ejercicios superpuestos ({compareExercises.length}):
+                    </span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {[
+                        {
+                          label: 'Sent. Post vs Ant',
+                          items: ['Sentadilla (Squat)', 'Sentadilla Anterior (Front Squat)']
+                        },
+                        {
+                          label: 'Olímpicos (Snatch / Clean)',
+                          items: ['Arranque (Snatch)', 'Cargada (Clean)', 'Envión (Jerk)']
+                        },
+                        {
+                          label: 'Empujes (Banca / Militar)',
+                          items: ['Press Banca (Bench Press)', 'Press Militar (Military Press)']
+                        }
+                      ].map(preset => (
+                        <button
+                          key={preset.label}
+                          type="button"
+                          onClick={() => setCompareExercises(preset.items)}
+                          className="text-[10px] font-bold px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition-colors"
+                        >
+                          {preset.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap gap-2">
+                    {compareExercises.map((exName, idx) => {
+                      const c = PROGRESS_SERIES_COLORS[idx % PROGRESS_SERIES_COLORS.length];
+                      return (
+                        <span
+                          key={exName}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-900 border text-white"
+                          style={{ borderColor: `${c}70` }}
+                        >
+                          <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: c }} />
+                          <span>{exName}</span>
+                          {compareExercises.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() => setCompareExercises(prev => prev.filter(x => x !== exName))}
+                              className="text-slate-400 hover:text-red-400 ml-1"
+                              title="Quitar ejercicio"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </span>
+                      );
+                    })}
+                  </div>
+
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <select
+                      value={compareExerciseToAdd}
+                      onChange={e => setCompareExerciseToAdd(e.target.value)}
+                      className="flex-1 bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white font-semibold focus:outline-none focus:ring-2 focus:ring-red-500"
+                    >
+                      <option value="">-- Añadir ejercicio para comparar --</option>
+                      {allExercises
+                        .filter(ex => !compareExercises.some(sel => isSameExercise(sel, ex)))
+                        .map(ex => (
+                          <option key={ex} value={ex}>{ex}</option>
+                        ))}
+                    </select>
+                    <button
+                      type="button"
+                      disabled={!compareExerciseToAdd}
+                      onClick={() => {
+                        if (compareExerciseToAdd && !compareExercises.includes(compareExerciseToAdd)) {
+                          setCompareExercises(prev => [...prev, compareExerciseToAdd]);
+                          setCompareExerciseToAdd('');
+                        }
+                      }}
+                      className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-red-600 hover:bg-red-500 disabled:opacity-40 text-white text-xs font-bold transition-colors shrink-0"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Agregar al Gráfico</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* Controles para Comparar 2+ Atletas */}
+              {rmCompareMode === 'athletes' && (
+                <div className="pt-3 border-t border-slate-800/80 space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[11px] font-bold text-slate-300 uppercase flex items-center gap-1.5">
+                      <Users className="w-3.5 h-3.5 text-sky-400" />
+                      <span>Atletas en "{selectedExercise}" ({compareAthleteIds.length} seleccionados):</span>
+                    </span>
+                    <div className="flex items-center gap-2 text-[11px] font-bold">
+                      <button
+                        type="button"
+                        onClick={() => setCompareAthleteIds(athletes.slice(0, 6).map(a => a.id))}
+                        className="text-sky-400 hover:text-sky-300"
+                      >
+                        Top 6
+                      </button>
+                      <span className="text-slate-600">|</span>
+                      <button
+                        type="button"
+                        onClick={() => setCompareAthleteIds(athletes.slice(0, 1).map(a => a.id))}
+                        className="text-slate-400 hover:text-slate-200"
+                      >
+                        Limpiar
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap gap-1.5">
+                    {athletes.map(ath => {
+                      const activeIdx = compareAthleteIds.indexOf(ath.id);
+                      const isActive = activeIdx !== -1;
+                      const c = isActive ? PROGRESS_SERIES_COLORS[activeIdx % PROGRESS_SERIES_COLORS.length] : null;
+                      return (
+                        <button
+                          key={ath.id}
+                          type="button"
+                          onClick={() => {
+                            setCompareAthleteIds(prev => {
+                              if (prev.includes(ath.id)) {
+                                return prev.length > 1 ? prev.filter(id => id !== ath.id) : prev;
+                              }
+                              return [...prev, ath.id];
+                            });
+                          }}
+                          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border transition-all ${
+                            isActive
+                              ? 'bg-slate-800 text-white shadow-sm'
+                              : 'bg-slate-900/60 border-slate-800 text-slate-400 hover:text-white hover:border-slate-700'
+                          }`}
+                          style={isActive ? { borderColor: c } : undefined}
+                        >
+                          <span
+                            className="w-2 h-2 rounded-full shrink-0"
+                            style={{ backgroundColor: isActive ? c : '#475569' }}
+                          />
+                          <span>{ath.name}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* KPI Cards según el modo activo */}
+            {rmCompareMode === 'single' && athleteHistory.length > 0 && (
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
                 <div className="bg-slate-800 p-4 rounded-2xl border border-slate-700/60 text-center">
                   <span className="text-[10px] text-slate-400 font-bold uppercase block tracking-wider">Primer Test</span>
@@ -813,26 +1085,124 @@ export const AnalysisView = () => {
               </div>
             )}
 
-            {/* Gráfico de Líneas Interactivo */}
+            {rmCompareMode === 'exercises' && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                {multiExerciseSeries.map(s => (
+                  <div
+                    key={s.id}
+                    className="bg-slate-800/80 border rounded-2xl p-4 flex items-center justify-between gap-3"
+                    style={{ borderColor: `${s.color}55` }}
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: s.color }} />
+                        <p className="text-xs font-bold text-white truncate">{s.label}</p>
+                      </div>
+                      <p className="text-[11px] text-slate-400 mt-1 font-mono">
+                        {s.records.length > 0
+                          ? `Inicial: ${s.firstWeight} kg • ${s.records.length} test(s)`
+                          : 'Sin marcas registradas'}
+                      </p>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <span className="text-lg font-black font-mono text-white block">
+                        {s.maxWeight > 0 ? `${s.maxWeight} kg` : '-'}
+                      </span>
+                      {s.gain > 0 && (
+                        <span className="text-[10px] font-mono font-bold text-emerald-400">
+                          +{s.gain.toFixed(1)} kg
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                ))}
+                {multiExerciseSeries.length === 2 &&
+                  multiExerciseSeries[0].maxWeight > 0 &&
+                  multiExerciseSeries[1].maxWeight > 0 && (
+                    <div className="bg-slate-900 border border-amber-500/30 rounded-2xl p-4 flex items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <span className="text-[10px] font-black uppercase tracking-wider text-amber-400 block">
+                          Ratio Comparativo (2° / 1°)
+                        </span>
+                        <p className="text-xs text-slate-300 truncate mt-0.5">
+                          {multiExerciseSeries[1].label} vs {multiExerciseSeries[0].label}
+                        </p>
+                      </div>
+                      <span className="text-xl font-black font-mono text-amber-300 shrink-0">
+                        {Math.round((multiExerciseSeries[1].maxWeight / multiExerciseSeries[0].maxWeight) * 100)}%
+                      </span>
+                    </div>
+                  )}
+              </div>
+            )}
+
+            {rmCompareMode === 'athletes' && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                {multiAthleteSeries.map(s => (
+                  <div
+                    key={s.id}
+                    className="bg-slate-800/80 border rounded-2xl p-4 flex items-center justify-between gap-3"
+                    style={{ borderColor: `${s.color}55` }}
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: s.color }} />
+                        <p className="text-xs font-bold text-white truncate">{s.label}</p>
+                      </div>
+                      <p className="text-[11px] text-slate-400 mt-1 font-mono">
+                        {s.records.length > 0
+                          ? `${s.records.length} test(s)${s.bw > 0 ? ` • ${(s.maxWeight / s.bw).toFixed(2)}x BW` : ''}`
+                          : 'Sin marcas en este ejercicio'}
+                      </p>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <span className="text-lg font-black font-mono text-white block">
+                        {s.maxWeight > 0 ? `${s.maxWeight} kg` : '-'}
+                      </span>
+                      {s.gain > 0 && (
+                        <span className="text-[10px] font-mono font-bold text-emerald-400">
+                          +{s.gain.toFixed(1)} kg
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {/* Gráfico de Líneas Interactivo (Individual o Multi-Curva) */}
             <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6">
               <h4 className="text-base font-bold text-white mb-4 flex items-center gap-2">
                 <TrendingUp className="w-4 h-4 text-red-500" />
-                <span>Evolución Histórica de Carga Máxima (1RM)</span>
+                <span>
+                  {rmCompareMode === 'exercises'
+                    ? `Comparación de Ejercicios — ${selectedAthlete?.name || 'Todos los Atletas'}`
+                    : rmCompareMode === 'athletes'
+                    ? `Comparación entre Atletas — ${selectedExercise}`
+                    : `Evolución Histórica de Carga Máxima (1RM) — ${selectedExercise}`}
+                </span>
               </h4>
-              <ProgressLineChart records={athleteHistory} exerciseName={selectedExercise} />
+
+              {rmCompareMode === 'single' ? (
+                <ProgressLineChart records={athleteHistory} exerciseName={selectedExercise} />
+              ) : rmCompareMode === 'exercises' ? (
+                <ProgressLineChart series={multiExerciseSeries} />
+              ) : (
+                <ProgressLineChart series={multiAthleteSeries} />
+              )}
             </div>
 
-            {/* Tabla Cronológica */}
-            {athleteHistory.length > 0 && (
+            {/* Tabla Cronológica (Solo Individual) */}
+            {rmCompareMode === 'single' && athleteHistory.length > 0 && (
               <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5">
                 <h5 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-3">
-                  Cronología de Evaluaciones
+                  Cronología de Evaluaciones ({selectedExercise})
                 </h5>
                 <div className="space-y-2">
                   {athleteHistory.map((h, i) => (
                     <div key={h.id} className="flex justify-between items-center text-xs p-2.5 rounded-xl bg-slate-800/40 border border-slate-800 hover:bg-slate-800/80 transition-colors">
                       <span className="text-slate-300 font-medium">
-                        Evaluación #{i + 1} • {h.date?.toDate ? h.date.toDate().toLocaleDateString('es-ES') : h.date}
+                        Evaluación #{i + 1} • {parseLocalDate(h.date).toLocaleDateString('es-ES')}
                       </span>
                       <span className="font-bold font-mono text-base text-white">{h.weight} kg</span>
                     </div>
