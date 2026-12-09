@@ -49,12 +49,14 @@ export const Sidebar = () => {
         {/* Brand Compacto */}
         <div className="px-3 py-2.5 border-b border-slate-700/50 shrink-0">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-red-500 to-red-700 flex items-center justify-center shadow-md shadow-red-900/40 font-black text-white text-sm tracking-wider shrink-0">
-              MP
-            </div>
+            <img
+              src="/favicon.png"
+              alt="Máxima Potencia"
+              className="w-9 h-9 rounded-full object-cover shadow-md shadow-black/50 ring-1 ring-white/15 shrink-0"
+            />
             <div className="min-w-0">
               <h1 className="text-sm font-extrabold text-white tracking-tight leading-tight truncate">Máxima Potencia</h1>
-              <span className="text-[10px] font-mono text-red-400 font-semibold block leading-tight">v{currentAppVersion || '2.5.15'} Pro</span>
+              <span className="text-[10px] font-mono text-red-400 font-semibold block leading-tight">v{currentAppVersion || '2.5.16'} Pro</span>
             </div>
           </div>
         </div>

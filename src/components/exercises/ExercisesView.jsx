@@ -19,7 +19,8 @@ const CATEGORY_SHORT_LABELS = {
   'Balístico Explosivo': 'Balístico Explosivo',
   'DLP (Derivados del Levantamiento Olímpico)': 'DLP (Olímpico)',
   'Complexes / Combinados (DLP)': 'Complexes (DLP)',
-  'Ley de Hill (Fuerza)': 'Fuerza (Ley de Hill)'
+  'Ley de Hill (Fuerza)': 'Fuerza (Ley de Hill)',
+  'Core, Estabilidad y Prevención': 'Core & Prevención'
 };
 
 export const ExercisesView = () => {

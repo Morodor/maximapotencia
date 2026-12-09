@@ -1,8 +1,8 @@
 {
-  "latestVersion": "2.5.15",
+  "latestVersion": "2.5.16",
   "releaseDate": "2026-12-09",
-  "downloadUrl": "https://github.com/Morodor/maximapotencia/releases/download/v2.5.15/Maxima_Potencia.apk",
-  "apkUrl": "https://github.com/Morodor/maximapotencia/releases/download/v2.5.15/Maxima_Potencia.apk",
+  "downloadUrl": "https://github.com/Morodor/maximapotencia/releases/download/v2.5.16/Maxima_Potencia.apk",
+  "apkUrl": "https://github.com/Morodor/maximapotencia/releases/download/v2.5.16/Maxima_Potencia.apk",
   "mandatory": false,
-  "releaseNotes": "• Nuevo ícono oficial del disco rojo Máxima Potencia en Android, favicon web y vista previa Open Graph (WhatsApp y redes sociales).\n• Logros olímpicos DLP mejorados: Power/Hang/Muscle Clean y Snatch y todos los Jerks cuentan (excluyendo Tirones), con Factor Etario Meltzer-Faber aplicado a metas x BW.\n• Botones de categorías y filtro en Logros alineados en cuadrícula uniforme 2×4 (móvil) y 4×2 (web)."
+  "releaseNotes": "• Nuevo catálogo ampliado a 138 ejercicios con descripciones técnicas y umbrales MVT (Fuerza 36, Balístico 30, DLP 43, Complexes 21 + nueva categoría Core, Estabilidad y Prevención 8), incluyendo Subida al Cajón (Step Up), variantes de Kettlebell, trineos y saltos unilaterales.\n• Nuevo logo oficial del disco rojo Máxima Potencia aplicado al menú lateral web, tarjetas compartibles de PR y encabezados de la Ficha Técnica 8D (PDF)."
 }

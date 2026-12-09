@@ -204,16 +204,12 @@ export const PRShareCardModal = ({ isOpen, onClose, prData }) => {
           {/* Cabecera Marca + Insignia PR */}
           <div className="flex items-center justify-between gap-2 relative z-10">
             <div className="flex items-center gap-2.5 min-w-0">
-              <div
-                className="w-9 h-9 rounded-xl flex items-center justify-center font-black text-sm shrink-0"
-                style={{
-                  background: 'linear-gradient(135deg, #ef4444, #b91c1c)',
-                  color: '#ffffff',
-                  border: '1px solid rgba(255,255,255,0.2)'
-                }}
-              >
-                MP
-              </div>
+              <img
+                src="/favicon.png"
+                alt="Máxima Potencia"
+                className="w-10 h-10 rounded-full object-cover shrink-0 shadow-md"
+                style={{ border: '1px solid rgba(255,255,255,0.2)' }}
+              />
               <div className="min-w-0">
                 <p
                   className="text-[11px] font-black tracking-widest uppercase truncate"

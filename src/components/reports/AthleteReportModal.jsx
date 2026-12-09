@@ -393,16 +393,12 @@ export const AthleteReportModal = ({ athlete, isOpen, onClose }) => {
               style={{ borderColor: paperColors.border }}
             >
               <div className="flex items-center gap-4 text-center sm:text-left">
-                <div
-                  className="w-14 h-14 rounded-2xl flex items-center justify-center font-black text-xl shadow-lg shrink-0"
-                  style={{
-                    background: 'linear-gradient(135deg, #dc2626, #991b1b)',
-                    color: '#ffffff',
-                    border: '1px solid rgba(239, 68, 68, 0.4)'
-                  }}
-                >
-                  MP
-                </div>
+                <img
+                  src="/favicon.png"
+                  alt="Máxima Potencia"
+                  className="w-14 h-14 rounded-full object-cover shadow-lg shrink-0"
+                  style={{ border: '1px solid rgba(239, 68, 68, 0.4)' }}
+                />
                 <div>
                   <h1 className="text-xl sm:text-2xl font-black tracking-tight uppercase" style={{ color: paperColors.text }}>
                     MÁXIMA POTENCIA
