@@ -197,6 +197,14 @@ export const AchievementsView = () => {
                 <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700">
                   Rama {currentSummary.sex === 'F' ? 'Femenina' : 'Masculina'}
                 </span>
+                {currentSummary.perf?.ageInfo?.bonusPct > 0 && (
+                  <span
+                    className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30"
+                    title="Factor oficial IWF Masters Meltzer-Faber aplicado a logros x BW"
+                  >
+                    Meltzer-Faber +{currentSummary.perf.ageInfo.bonusPct}%
+                  </span>
+                )}
               </div>
 
               <h3 className="text-xl sm:text-2xl font-black text-white truncate">
@@ -316,47 +324,47 @@ export const AchievementsView = () => {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Columna Izquierda: 26 Logros con Barras de Progreso */}
         <div className="lg:col-span-7 bg-slate-900 border border-slate-800 rounded-2xl p-5 sm:p-6 space-y-5">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex flex-wrap gap-1.5">
-              {ACHIEVEMENT_CATEGORIES.map(cat => {
-                const st = cat.id === 'all'
-                  ? { unlocked: currentSummary.unlockedCount, total: currentSummary.totalCount }
-                  : currentSummary.categoryStats?.[cat.id];
-                const isCatDone = st && st.total > 0 && st.unlocked === st.total;
-                return (
-                  <button
-                    key={cat.id}
-                    type="button"
-                    onClick={() => setSelectedCategory(cat.id)}
-                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap ${
-                      selectedCategory === cat.id
-                        ? 'bg-red-600 text-white shadow'
-                        : isCatDone
-                        ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/35 hover:bg-emerald-500/25'
-                        : 'bg-slate-800/80 text-slate-400 hover:text-white border border-slate-700/70'
-                    }`}
-                  >
-                    <span>{cat.label}</span>
-                    {st && (
-                      <span className="text-[10px] font-mono opacity-85">
-                        {st.unlocked}/{st.total}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            {ACHIEVEMENT_CATEGORIES.map(cat => {
+              const st = cat.id === 'all'
+                ? { unlocked: currentSummary.unlockedCount, total: currentSummary.totalCount }
+                : currentSummary.categoryStats?.[cat.id];
+              const isCatDone = st && st.total > 0 && st.unlocked === st.total;
+              return (
+                <button
+                  key={cat.id}
+                  type="button"
+                  onClick={() => setSelectedCategory(cat.id)}
+                  className={`w-full inline-flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl text-xs font-bold transition-all whitespace-nowrap border ${
+                    selectedCategory === cat.id
+                      ? 'bg-red-600 text-white border-red-500 shadow'
+                      : isCatDone
+                      ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35 hover:bg-emerald-500/25'
+                      : 'bg-slate-800/80 text-slate-400 hover:text-white border-slate-700/70'
+                  }`}
+                >
+                  <span className="truncate">{cat.label}</span>
+                  {st && (
+                    <span className="text-[10px] font-mono opacity-85 shrink-0">
+                      {st.unlocked}/{st.total}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
 
             <button
               type="button"
               onClick={() => setShowOnlyUnlocked(prev => !prev)}
-              className={`self-start sm:self-auto px-3 py-1.5 rounded-xl text-[11px] font-bold border whitespace-nowrap transition-colors ${
+              className={`w-full inline-flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl text-xs font-bold border whitespace-nowrap transition-all ${
                 showOnlyUnlocked
-                  ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
-                  : 'bg-slate-800 text-slate-400 border-slate-700 hover:text-white'
+                  ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40 shadow'
+                  : 'bg-slate-800/80 text-slate-400 border-slate-700/70 hover:text-white'
               }`}
+              title="Filtrar solo logros desbloqueados"
             >
-              {showOnlyUnlocked ? 'Mostrando: Desbloqueados' : 'Ver solo desbloqueados'}
+              <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">{showOnlyUnlocked ? 'Desbloqueados' : 'Solo Logrados'}</span>
             </button>
           </div>
 

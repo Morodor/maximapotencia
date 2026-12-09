@@ -143,6 +143,46 @@ export const getRankForXp = (xp = 0) => {
   };
 };
 
+const normalizeExText = (name = '') =>
+  String(name)
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+
+const isReceivedCleanLift = (name = '') => {
+  const s = normalizeExText(name);
+  if (!s.includes('cargada') && !s.includes('clean')) return false;
+  if (s.includes('tiron') || s.includes('pull')) return false;
+  if (s.includes('arranque') || s.includes('snatch')) return false;
+  return true;
+};
+
+const isReceivedSnatchLift = (name = '') => {
+  const s = normalizeExText(name);
+  if (!s.includes('arranque') && !s.includes('snatch')) return false;
+  if (s.includes('tiron') || s.includes('pull')) return false;
+  if (s.includes('sentadilla de arranque') || s.includes('overhead squat')) return false;
+  return true;
+};
+
+const isReceivedJerkLift = (name = '') => {
+  const s = normalizeExText(name);
+  if (!s.includes('envion') && !s.includes('jerk')) return false;
+  if (s.includes('tiron') || s.includes('pull')) return false;
+  return true;
+};
+
+const getBestMatchingLoad = (rmRecords, powerRecords, athleteId, predicate) => {
+  const fromRM = (rmRecords || [])
+    .filter(r => r.userId === athleteId && predicate(r.exercise))
+    .reduce((max, r) => Math.max(max, Number(r.weight) || 0), 0);
+  const fromPwr = (powerRecords || [])
+    .filter(p => p.userId === athleteId && predicate(p.exercise))
+    .reduce((max, p) => Math.max(max, Number(p.load || p.weight) || 0), 0);
+  return Math.max(fromRM, fromPwr);
+};
+
 const getStrict1RM = (rmRecords, athleteId, targetExercise) => {
   return (rmRecords || [])
     .filter(r => r.userId === athleteId && isSameExercise(r.exercise, targetExercise))
@@ -263,25 +303,28 @@ export const computeAthleteAchievements = (athlete, rmRecords = [], powerRecords
   const isFemale = String(athlete.sex || 'M').toUpperCase() === 'F';
   const bw = parseFloat(athlete.weight) || 0;
   const perf = computeAthletePerformance(athlete, rmRecords, powerRecords);
+  const ageMult = perf?.ageInfo?.multiplier || 1.0;
   const streakWeeks = computeWeeklyStreak(athlete.id, sessions);
 
   const maxBackSquat = getStrict1RM(rmRecords, athlete.id, 'Sentadilla (Squat)');
   const maxFrontSquat = getStrict1RM(rmRecords, athlete.id, 'Sentadilla Anterior (Front Squat)');
   const maxBench = getStrict1RM(rmRecords, athlete.id, 'Press Banca (Bench Press)');
   const maxDeadlift = getStrict1RM(rmRecords, athlete.id, 'Peso Muerto (Deadlift)');
-  const maxSnatch = Math.max(getStrict1RM(rmRecords, athlete.id, 'Arranque (Snatch)'), perf.bestSnatch || 0);
-  const maxClean = Math.max(getStrict1RM(rmRecords, athlete.id, 'Cargada (Clean)'), perf.bestClean || 0);
-  const maxJerk = getStrict1RM(rmRecords, athlete.id, 'Envión (Jerk)');
+  // Derivados recibidos iguales o más exigentes (Power/Hang/Block/Muscle Clean, Snatch y Jerks); excluye Tirones (Pulls)
+  const maxSnatch = getBestMatchingLoad(rmRecords, powerRecords, athlete.id, isReceivedSnatchLift);
+  const maxClean = getBestMatchingLoad(rmRecords, powerRecords, athlete.id, isReceivedCleanLift);
+  const maxJerk = getBestMatchingLoad(rmRecords, powerRecords, athlete.id, isReceivedJerkLift);
   const hasAnyOlympic = (maxSnatch > 0 || maxClean > 0 || maxJerk > 0) ? 1 : 0;
   const olympicTotal = (maxSnatch > 0 && (maxClean > 0 || maxJerk > 0)) ? (maxSnatch + Math.max(maxClean, maxJerk)) : 0;
 
-  const relSquat = bw > 0 ? maxBackSquat / bw : 0;
-  const relFrontSquat = bw > 0 ? maxFrontSquat / bw : 0;
-  const relBench = bw > 0 ? maxBench / bw : 0;
-  const relDeadlift = bw > 0 ? maxDeadlift / bw : 0;
-  const relClean = bw > 0 ? maxClean / bw : 0;
-  const relSnatch = bw > 0 ? maxSnatch / bw : 0;
-  const relOlympic = bw > 0 ? olympicTotal / bw : 0;
+  // Fuerza relativa ajustada por Factor Etario oficial Meltzer-Faber (IWF Masters)
+  const relSquat = bw > 0 ? (maxBackSquat / bw) * ageMult : 0;
+  const relFrontSquat = bw > 0 ? (maxFrontSquat / bw) * ageMult : 0;
+  const relBench = bw > 0 ? (maxBench / bw) * ageMult : 0;
+  const relDeadlift = bw > 0 ? (maxDeadlift / bw) * ageMult : 0;
+  const relClean = bw > 0 ? (maxClean / bw) * ageMult : 0;
+  const relSnatch = bw > 0 ? (maxSnatch / bw) * ageMult : 0;
+  const relOlympic = bw > 0 ? (olympicTotal / bw) * ageMult : 0;
   const frontBackRatio = maxBackSquat > 0 && maxFrontSquat > 0 ? (maxFrontSquat / maxBackSquat) * 100 : 0;
 
   const bestCMJ = getStrictCMJ(powerRecords, athlete.id);
@@ -391,25 +434,25 @@ export const computeAthleteAchievements = (athlete, rmRecords = [], powerRecords
     makeBadge({
       id: 'clean_1', category: 'olimpicos', tier: 'Plata', xp: 120,
       title: `Cargada ${t.cl1}x BW`,
-      desc: `Cargada (Clean) ≥ ${t.cl1}x tu peso corporal`,
+      desc: `Cargada (incluye Power/Hang/Muscle Clean) ≥ ${t.cl1}x BW (con factor etario)`,
       current: relClean, target: t.cl1, unit: 'x BW', decimals: 2
     }),
     makeBadge({
       id: 'clean_2', category: 'olimpicos', tier: 'Élite', xp: 210,
       title: `Cargada Élite ${t.cl2}x BW`,
-      desc: `Cargada (Clean) ≥ ${t.cl2}x tu peso corporal`,
+      desc: `Cargada o derivados recibidos ≥ ${t.cl2}x BW (con factor etario)`,
       current: relClean, target: t.cl2, unit: 'x BW', decimals: 2
     }),
     makeBadge({
       id: 'snatch_1', category: 'olimpicos', tier: 'Oro', xp: 140,
       title: `Arranque ${t.sn1}x BW`,
-      desc: `Arranque (Snatch) ≥ ${t.sn1}x tu peso corporal`,
+      desc: `Arranque (incluye Power/Hang/Muscle Snatch) ≥ ${t.sn1}x BW (con factor etario)`,
       current: relSnatch, target: t.sn1, unit: 'x BW', decimals: 2
     }),
     makeBadge({
       id: 'snatch_2', category: 'olimpicos', tier: 'Élite', xp: 220,
       title: `Arranque Élite ${t.sn2}x BW`,
-      desc: `Arranque (Snatch) ≥ ${t.sn2}x tu peso corporal`,
+      desc: `Arranque o derivados recibidos ≥ ${t.sn2}x BW (con factor etario)`,
       current: relSnatch, target: t.sn2, unit: 'x BW', decimals: 2
     }),
     makeBadge({

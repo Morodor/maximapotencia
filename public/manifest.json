@@ -1,7 +1,7 @@
 {
   "name": "Máxima Potencia",
   "short_name": "Máxima Potencia",
-  "description": "Plataforma de Rendimiento Deportivo y Entrenamiento de Fuerza",
+  "description": "Plataforma de Rendimiento Deportivo, Fuerza, Halterofilia y VBT",
   "start_url": "/",
   "display": "standalone",
   "orientation": "portrait",
@@ -9,9 +9,15 @@
   "theme_color": "#dc2626",
   "icons": [
     {
-      "src": "/favicon.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
+      "src": "/favicon.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
       "purpose": "any maskable"
     }
   ]

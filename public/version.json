@@ -1,8 +1,8 @@
 {
-  "latestVersion": "2.5.14",
+  "latestVersion": "2.5.15",
   "releaseDate": "2026-12-09",
-  "downloadUrl": "https://github.com/Morodor/maximapotencia/releases/download/v2.5.14/Maxima_Potencia.apk",
-  "apkUrl": "https://github.com/Morodor/maximapotencia/releases/download/v2.5.14/Maxima_Potencia.apk",
+  "downloadUrl": "https://github.com/Morodor/maximapotencia/releases/download/v2.5.15/Maxima_Potencia.apk",
+  "apkUrl": "https://github.com/Morodor/maximapotencia/releases/download/v2.5.15/Maxima_Potencia.apk",
   "mandatory": false,
-  "releaseNotes": "• Nuevas medallas deportivas vectoriales con cinta y 10 emblemas progresivos de Rango (Hierro a Retador) sin emojis.\n• Ampliado a 43 logros (8 por categoría + 3 de Maestría Total) con curva rápida inicial y exigencia élite final.\n• Nuevo logro Corona Retador (100% de los 43 logros = 6,050 XP) requerido para alcanzar el rango Challenger.\n• Contadores de avance por categoría (X/8) en Logros y medallas integradas en las celebraciones de confeti."
+  "releaseNotes": "• Nuevo ícono oficial del disco rojo Máxima Potencia en Android, favicon web y vista previa Open Graph (WhatsApp y redes sociales).\n• Logros olímpicos DLP mejorados: Power/Hang/Muscle Clean y Snatch y todos los Jerks cuentan (excluyendo Tirones), con Factor Etario Meltzer-Faber aplicado a metas x BW.\n• Botones de categorías y filtro en Logros alineados en cuadrícula uniforme 2×4 (móvil) y 4×2 (web)."
 }
