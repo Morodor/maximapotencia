@@ -1,8 +1,8 @@
 {
-  "latestVersion": "2.5.13",
-  "releaseDate": "2026-12-07",
-  "downloadUrl": "https://github.com/Morodor/maximapotencia/releases/download/v2.5.13/Maxima_Potencia.apk",
-  "apkUrl": "https://github.com/Morodor/maximapotencia/releases/download/v2.5.13/Maxima_Potencia.apk",
+  "latestVersion": "2.5.14",
+  "releaseDate": "2026-12-09",
+  "downloadUrl": "https://github.com/Morodor/maximapotencia/releases/download/v2.5.14/Maxima_Potencia.apk",
+  "apkUrl": "https://github.com/Morodor/maximapotencia/releases/download/v2.5.14/Maxima_Potencia.apk",
   "mandatory": false,
-  "releaseNotes": "• Análisis 1RM corregido (Sentadilla Posterior y Anterior estrictamente separadas, 0 colisiones en 74 ejercicios) + comparación de 2+ ejercicios y 2+ atletas.\n• Nueva pestaña Logros con 10 Rangos (Hierro a Retador), 26 logros ajustados por rama M/F y celebración con confeti + sonido al romper PR.\n• Membresías multi-gimnasio por usuario y aislamiento estricto por sede en Dashboard y Ajustes.\n• Corrección visual de badges en Equipo de Entrenadores (sin emojis ni recortes) y detección OTA al reanudar la app."
+  "releaseNotes": "• Nuevas medallas deportivas vectoriales con cinta y 10 emblemas progresivos de Rango (Hierro a Retador) sin emojis.\n• Ampliado a 43 logros (8 por categoría + 3 de Maestría Total) con curva rápida inicial y exigencia élite final.\n• Nuevo logro Corona Retador (100% de los 43 logros = 6,050 XP) requerido para alcanzar el rango Challenger.\n• Contadores de avance por categoría (X/8) en Logros y medallas integradas en las celebraciones de confeti."
 }

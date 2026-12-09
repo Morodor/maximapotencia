@@ -3,6 +3,7 @@ import React, { useEffect, useRef } from 'react';
 import { useApp } from '../../context/AppContext';
 import { Trophy, Sparkles, Volume2, VolumeX, X, Award, Crown } from 'lucide-react';
 import { playCelebrationSound } from '../../utils/achievementsEngine';
+import { RankCrestSvg, AchievementMedalSvg } from '../achievements/RankMedalSvg';
 
 const CONFETTI_COLORS = ['#ef4444', '#f59e0b', '#10b981', '#38bdf8', '#a855f7', '#fbbf24', '#ec4899'];
 
@@ -114,11 +115,22 @@ export const CelebrationOverlay = () => {
           <X className="w-4 h-4" />
         </button>
 
-        <div
-          className="w-16 h-16 mx-auto rounded-2xl flex items-center justify-center shadow-xl border border-white/20 text-white"
-          style={{ background: rank?.gradient || 'linear-gradient(135deg, #f59e0b, #dc2626)' }}
-        >
-          {isRankUp ? <Crown className="w-8 h-8 text-white" /> : <Trophy className="w-8 h-8 text-white" />}
+        <div className="relative flex items-center justify-center py-1">
+          <div
+            className="absolute w-24 h-24 rounded-full blur-2xl opacity-40 pointer-events-none"
+            style={{ background: rank?.gradient || 'linear-gradient(135deg, #f59e0b, #dc2626)' }}
+          />
+          {isRankUp && rank?.id ? (
+            <RankCrestSvg rankId={rank.id} size={92} className="relative drop-shadow-2xl" />
+          ) : (
+            <AchievementMedalSvg
+              category={celebrationEvent.unlockedBadges?.[0]?.category || 'progresion'}
+              tier={celebrationEvent.unlockedBadges?.[0]?.tier || 'Élite'}
+              unlocked={true}
+              size={84}
+              className="relative drop-shadow-2xl"
+            />
+          )}
         </div>
 
         <div className="space-y-1">

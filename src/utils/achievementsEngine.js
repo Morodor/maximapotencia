@@ -3,6 +3,8 @@ import { isSameExercise, calculateSayersPeakPower, calculateElasticityIndex } fr
 import { computeAthletePerformance } from './athleteMetrics';
 import { parseLocalDate } from './dateUtils';
 
+// Total máximo exacto: 5,150 XP (40 logros base) + 900 XP (3 logros de Maestría Total) = 6,050 XP.
+// Retador (Challenger) requiere 6,050 XP => completar el 100% de todos los logros en todas las categorías.
 export const RANK_TIERS = [
   {
     id: 'iron',
@@ -22,23 +24,23 @@ export const RANK_TIERS = [
     color: '#d97706',
     border: '#b45309',
     gradient: 'linear-gradient(135deg, #b45309, #78350f)',
-    tagline: 'Base Técnica Sólida'
+    tagline: 'Primeros Pasos Sólidos'
   },
   {
     id: 'silver',
     name: 'Plata',
     code: 'III',
-    minXp: 350,
+    minXp: 400,
     color: '#e2e8f0',
     border: '#94a3b8',
     gradient: 'linear-gradient(135deg, #94a3b8, #475569)',
-    tagline: 'Atleta Constante'
+    tagline: 'Atleta en Progreso'
   },
   {
     id: 'gold',
     name: 'Oro',
     code: 'IV',
-    minXp: 600,
+    minXp: 800,
     color: '#fbbf24',
     border: '#f59e0b',
     gradient: 'linear-gradient(135deg, #f59e0b, #b45309)',
@@ -48,7 +50,7 @@ export const RANK_TIERS = [
     id: 'platinum',
     name: 'Platino',
     code: 'V',
-    minXp: 900,
+    minXp: 1400,
     color: '#2dd4bf',
     border: '#14b8a6',
     gradient: 'linear-gradient(135deg, #0d9488, #115e59)',
@@ -58,7 +60,7 @@ export const RANK_TIERS = [
     id: 'emerald',
     name: 'Esmeralda',
     code: 'VI',
-    minXp: 1250,
+    minXp: 2200,
     color: '#34d399',
     border: '#10b981',
     gradient: 'linear-gradient(135deg, #10b981, #047857)',
@@ -68,17 +70,17 @@ export const RANK_TIERS = [
     id: 'diamond',
     name: 'Diamante',
     code: 'VII',
-    minXp: 1650,
+    minXp: 3100,
     color: '#38bdf8',
     border: '#0ea5e9',
     gradient: 'linear-gradient(135deg, #0284c7, #1d4ed8)',
-    tagline: 'Élite Regional'
+    tagline: 'Élite Multipilar'
   },
   {
     id: 'master',
     name: 'Maestro',
     code: 'VIII',
-    minXp: 2100,
+    minXp: 4100,
     color: '#c084fc',
     border: '#a855f7',
     gradient: 'linear-gradient(135deg, #9333ea, #581c87)',
@@ -88,21 +90,21 @@ export const RANK_TIERS = [
     id: 'grandmaster',
     name: 'Gran Maestro',
     code: 'IX',
-    minXp: 2600,
+    minXp: 5100,
     color: '#f87171',
     border: '#ef4444',
     gradient: 'linear-gradient(135deg, #dc2626, #7f1d1d)',
-    tagline: 'Alto Rendimiento Pro'
+    tagline: 'A un Paso de la Leyenda'
   },
   {
     id: 'challenger',
     name: 'Retador',
     code: 'X',
-    minXp: 3100,
+    minXp: 6050,
     color: '#fde047',
     border: '#38bdf8',
     gradient: 'linear-gradient(135deg, #f59e0b, #0ea5e9)',
-    tagline: 'Challenger • Máxima Potencia'
+    tagline: '100% Logros • Challenger Supremo'
   }
 ];
 
@@ -112,8 +114,11 @@ export const ACHIEVEMENT_CATEGORIES = [
   { id: 'olimpicos', label: 'Olímpicos' },
   { id: 'potencia', label: 'Potencia & VBT' },
   { id: 'progresion', label: 'Progresión' },
-  { id: 'constancia', label: 'Constancia' }
+  { id: 'constancia', label: 'Constancia' },
+  { id: 'maestria', label: 'Maestría Total' }
 ];
+
+const CORE_CATEGORY_IDS = ['fuerza', 'olimpicos', 'potencia', 'progresion', 'constancia'];
 
 export const getRankForXp = (xp = 0) => {
   let currentIdx = 0;
@@ -239,12 +244,14 @@ const computeWeeklyStreak = (athleteId, sessions = []) => {
 };
 
 /**
- * Evalúa los 26 logros, XP total y Rango LoL de un atleta ajustado por Rama IWF (M/F) y edad.
+ * Evalúa los 43 logros (8 por cada una de las 5 categorías + 3 de Maestría Total),
+ * XP total y Rango LoL de un atleta ajustado por Rama IWF (M/F) y edad.
  */
 export const computeAthleteAchievements = (athlete, rmRecords = [], powerRecords = [], sessions = []) => {
   if (!athlete) {
     return {
       badges: [],
+      categoryStats: {},
       unlockedCount: 0,
       totalCount: 0,
       xp: 0,
@@ -265,9 +272,11 @@ export const computeAthleteAchievements = (athlete, rmRecords = [], powerRecords
   const maxSnatch = Math.max(getStrict1RM(rmRecords, athlete.id, 'Arranque (Snatch)'), perf.bestSnatch || 0);
   const maxClean = Math.max(getStrict1RM(rmRecords, athlete.id, 'Cargada (Clean)'), perf.bestClean || 0);
   const maxJerk = getStrict1RM(rmRecords, athlete.id, 'Envión (Jerk)');
+  const hasAnyOlympic = (maxSnatch > 0 || maxClean > 0 || maxJerk > 0) ? 1 : 0;
   const olympicTotal = (maxSnatch > 0 && (maxClean > 0 || maxJerk > 0)) ? (maxSnatch + Math.max(maxClean, maxJerk)) : 0;
 
   const relSquat = bw > 0 ? maxBackSquat / bw : 0;
+  const relFrontSquat = bw > 0 ? maxFrontSquat / bw : 0;
   const relBench = bw > 0 ? maxBench / bw : 0;
   const relDeadlift = bw > 0 ? maxDeadlift / bw : 0;
   const relClean = bw > 0 ? maxClean / bw : 0;
@@ -293,193 +302,334 @@ export const computeAthleteAchievements = (athlete, rmRecords = [], powerRecords
   // Umbrales calibrados por Rama IWF (Masculino / Femenino)
   const t = isFemale
     ? {
-        sq1: 1.25, sq2: 1.65,
-        bp1: 0.75, dl1: 1.6, dl2: 2.0,
-        cl1: 0.85, cl2: 1.1, sn1: 0.65, sn2: 0.85, oly: 1.85,
-        cmj1: 35, cmj2: 45, cmj3: 52, wkg: 52
+        sq0: 0.85, sq1: 1.25, sq2: 1.65,
+        fs1: 1.0,
+        bp0: 0.5, bp1: 0.75,
+        dl1: 1.5, dl2: 2.0,
+        cl1: 0.85, cl2: 1.1,
+        sn1: 0.65, sn2: 0.85,
+        oly: 1.85,
+        cmj0: 28, cmj1: 36, cmj2: 45, cmj3: 52, wkg: 52
       }
     : {
-        sq1: 1.5, sq2: 2.0,
-        bp1: 1.0, dl1: 2.0, dl2: 2.5,
-        cl1: 1.0, cl2: 1.3, sn1: 0.75, sn2: 1.0, oly: 2.2,
-        cmj1: 42, cmj2: 52, cmj3: 60, wkg: 60
+        sq0: 1.0, sq1: 1.5, sq2: 2.0,
+        fs1: 1.25,
+        bp0: 0.75, bp1: 1.0,
+        dl1: 1.85, dl2: 2.5,
+        cl1: 1.0, cl2: 1.3,
+        sn1: 0.75, sn2: 1.0,
+        oly: 2.2,
+        cmj0: 35, cmj1: 44, cmj2: 52, cmj3: 60, wkg: 60
       };
 
-  const badges = [
-    // --- 1. FUERZA RELATIVA ---
+  const coreBadges = [
+    // ==================== 1. FUERZA (8 logros = 1,030 XP) ====================
     makeBadge({
-      id: 'sq_rel_1', category: 'fuerza', tier: 'Plata', xp: 120,
+      id: 'sq_first', category: 'fuerza', tier: 'Bronce', xp: 50,
+      title: 'Primera Sentadilla',
+      desc: 'Registrar tu primer 1RM de Sentadilla Posterior',
+      current: maxBackSquat > 0 ? 1 : 0, target: 1,
+      customProgressText: maxBackSquat > 0 ? `${maxBackSquat} kg` : '0 / 1 test'
+    }),
+    makeBadge({
+      id: 'sq_rel_0', category: 'fuerza', tier: 'Bronce', xp: 70,
+      title: `Sentadilla ${t.sq0}x BW`,
+      desc: `Sentadilla Posterior ≥ ${t.sq0}x tu peso corporal`,
+      current: relSquat, target: t.sq0, unit: 'x BW', decimals: 2
+    }),
+    makeBadge({
+      id: 'sq_rel_1', category: 'fuerza', tier: 'Plata', xp: 110,
       title: `Sentadilla ${t.sq1}x BW`,
       desc: `Sentadilla Posterior ≥ ${t.sq1}x tu peso corporal`,
       current: relSquat, target: t.sq1, unit: 'x BW', decimals: 2
     }),
     makeBadge({
-      id: 'sq_rel_2', category: 'fuerza', tier: 'Élite', xp: 240,
-      title: `Sentadilla ${t.sq2}x BW`,
+      id: 'sq_rel_2', category: 'fuerza', tier: 'Élite', xp: 200,
+      title: `Sentadilla Élite ${t.sq2}x BW`,
       desc: `Sentadilla Posterior ≥ ${t.sq2}x tu peso corporal`,
       current: relSquat, target: t.sq2, unit: 'x BW', decimals: 2
     }),
     makeBadge({
-      id: 'bp_rel_1', category: 'fuerza', tier: 'Oro', xp: 150,
+      id: 'bp_rel_0', category: 'fuerza', tier: 'Bronce', xp: 70,
+      title: `Empuje Base ${t.bp0}x BW`,
+      desc: `Press Banca ≥ ${t.bp0}x tu peso corporal`,
+      current: relBench, target: t.bp0, unit: 'x BW', decimals: 2
+    }),
+    makeBadge({
+      id: 'bp_rel_1', category: 'fuerza', tier: 'Oro', xp: 140,
       title: `Press Banca ${t.bp1}x BW`,
       desc: `Press Banca ≥ ${t.bp1}x tu peso corporal`,
       current: relBench, target: t.bp1, unit: 'x BW', decimals: 2
     }),
     makeBadge({
-      id: 'dl_rel_1', category: 'fuerza', tier: 'Plata', xp: 140,
+      id: 'dl_rel_1', category: 'fuerza', tier: 'Plata', xp: 130,
       title: `Peso Muerto ${t.dl1}x BW`,
       desc: `Peso Muerto ≥ ${t.dl1}x tu peso corporal`,
       current: relDeadlift, target: t.dl1, unit: 'x BW', decimals: 2
     }),
     makeBadge({
-      id: 'dl_rel_2', category: 'fuerza', tier: 'Élite', xp: 240,
-      title: `Peso Muerto ${t.dl2}x BW`,
+      id: 'dl_rel_2', category: 'fuerza', tier: 'Élite', xp: 260,
+      title: `Peso Muerto Élite ${t.dl2}x BW`,
       desc: `Peso Muerto ≥ ${t.dl2}x tu peso corporal`,
       current: relDeadlift, target: t.dl2, unit: 'x BW', decimals: 2
     }),
 
-    // --- 2. HALTEROFILIA & DLP ---
+    // ==================== 2. OLÍMPICOS & DLP (8 logros = 1,110 XP) ====================
     makeBadge({
-      id: 'clean_1', category: 'olimpicos', tier: 'Plata', xp: 140,
+      id: 'oly_first', category: 'olimpicos', tier: 'Bronce', xp: 50,
+      title: 'Bautismo Olímpico',
+      desc: 'Registrar tu primera marca en Arranque, Cargada o Envión',
+      current: hasAnyOlympic, target: 1,
+      customProgressText: hasAnyOlympic ? 'Registrado' : '0 / 1 marca'
+    }),
+    makeBadge({
+      id: 'fs_rel_1', category: 'olimpicos', tier: 'Bronce', xp: 80,
+      title: `Sentadilla Anterior ${t.fs1}x BW`,
+      desc: `Sentadilla Anterior (Front Squat) ≥ ${t.fs1}x BW`,
+      current: relFrontSquat, target: t.fs1, unit: 'x BW', decimals: 2
+    }),
+    makeBadge({
+      id: 'clean_1', category: 'olimpicos', tier: 'Plata', xp: 120,
       title: `Cargada ${t.cl1}x BW`,
       desc: `Cargada (Clean) ≥ ${t.cl1}x tu peso corporal`,
       current: relClean, target: t.cl1, unit: 'x BW', decimals: 2
     }),
     makeBadge({
-      id: 'clean_2', category: 'olimpicos', tier: 'Élite', xp: 250,
-      title: `Cargada ${t.cl2}x BW`,
+      id: 'clean_2', category: 'olimpicos', tier: 'Élite', xp: 210,
+      title: `Cargada Élite ${t.cl2}x BW`,
       desc: `Cargada (Clean) ≥ ${t.cl2}x tu peso corporal`,
       current: relClean, target: t.cl2, unit: 'x BW', decimals: 2
     }),
     makeBadge({
-      id: 'snatch_1', category: 'olimpicos', tier: 'Oro', xp: 160,
+      id: 'snatch_1', category: 'olimpicos', tier: 'Oro', xp: 140,
       title: `Arranque ${t.sn1}x BW`,
       desc: `Arranque (Snatch) ≥ ${t.sn1}x tu peso corporal`,
       current: relSnatch, target: t.sn1, unit: 'x BW', decimals: 2
     }),
     makeBadge({
-      id: 'snatch_2', category: 'olimpicos', tier: 'Élite', xp: 260,
-      title: `Arranque ${t.sn2}x BW`,
+      id: 'snatch_2', category: 'olimpicos', tier: 'Élite', xp: 220,
+      title: `Arranque Élite ${t.sn2}x BW`,
       desc: `Arranque (Snatch) ≥ ${t.sn2}x tu peso corporal`,
       current: relSnatch, target: t.sn2, unit: 'x BW', decimals: 2
     }),
     makeBadge({
-      id: 'ratio_fs_bs', category: 'olimpicos', tier: 'Oro', xp: 150,
+      id: 'ratio_fs_bs', category: 'olimpicos', tier: 'Oro', xp: 110,
       title: 'Simetría Olímpica (85%)',
       desc: 'Sentadilla Anterior ≥ 85% de tu Sentadilla Posterior',
       current: frontBackRatio, target: 85, unit: '%', decimals: 0
     }),
     makeBadge({
-      id: 'olympic_total', category: 'olimpicos', tier: 'Élite', xp: 240,
+      id: 'olympic_total', category: 'olimpicos', tier: 'Élite', xp: 180,
       title: `Total Olímpico ${t.oly}x BW`,
       desc: `Suma Arranque + Cargada/Envión ≥ ${t.oly}x BW`,
       current: relOlympic, target: t.oly, unit: 'x BW', decimals: 2
     }),
 
-    // --- 3. POTENCIA, BOSCO & VBT ---
+    // ==================== 3. POTENCIA, BOSCO & VBT (8 logros = 1,010 XP) ====================
     makeBadge({
-      id: 'cmj_1', category: 'potencia', tier: 'Bronce', xp: 90,
-      title: `Salto CMJ (${t.cmj1} cm)`,
+      id: 'pwr_first', category: 'potencia', tier: 'Bronce', xp: 50,
+      title: 'Primer Test de Potencia',
+      desc: 'Registrar tu primer salto vertical o medición de velocidad VBT',
+      current: athPowers.length > 0 ? 1 : 0, target: 1,
+      customProgressText: athPowers.length > 0 ? `${athPowers.length} reg.` : '0 / 1 test'
+    }),
+    makeBadge({
+      id: 'cmj_0', category: 'potencia', tier: 'Bronce', xp: 70,
+      title: `Despegue CMJ (${t.cmj0} cm)`,
+      desc: `Alcanzar ${t.cmj0} cm en salto vertical CMJ`,
+      current: bestCMJ, target: t.cmj0, unit: 'cm', decimals: 1
+    }),
+    makeBadge({
+      id: 'cmj_1', category: 'potencia', tier: 'Plata', xp: 100,
+      title: `Salto Atlético (${t.cmj1} cm)`,
       desc: `Alcanzar ${t.cmj1} cm en salto vertical CMJ`,
       current: bestCMJ, target: t.cmj1, unit: 'cm', decimals: 1
     }),
     makeBadge({
-      id: 'cmj_2', category: 'potencia', tier: 'Oro', xp: 160,
+      id: 'cmj_2', category: 'potencia', tier: 'Oro', xp: 150,
       title: `Salto Élite (${t.cmj2} cm)`,
       desc: `Alcanzar ${t.cmj2} cm en salto vertical CMJ`,
       current: bestCMJ, target: t.cmj2, unit: 'cm', decimals: 1
     }),
     makeBadge({
-      id: 'cmj_3', category: 'potencia', tier: 'Élite', xp: 240,
+      id: 'cmj_3', category: 'potencia', tier: 'Élite', xp: 220,
       title: `Vuelo Pro (${t.cmj3} cm)`,
       desc: `Alcanzar ${t.cmj3} cm en salto vertical CMJ`,
       current: bestCMJ, target: t.cmj3, unit: 'cm', decimals: 1
     }),
     makeBadge({
-      id: 'bosco_elastic', category: 'potencia', tier: 'Oro', xp: 150,
+      id: 'bosco_elastic', category: 'potencia', tier: 'Oro', xp: 130,
       title: 'Resorte Elástico (Bosco)',
       desc: 'Índice de Elasticidad CMJ vs SJ ≥ 15%',
       current: elasticity, target: 15, unit: '%', decimals: 1
     }),
     makeBadge({
-      id: 'vbt_power', category: 'potencia', tier: 'Plata', xp: 120,
+      id: 'vbt_power', category: 'potencia', tier: 'Plata', xp: 110,
       title: 'Zona Potencia VBT',
       desc: 'Registrar ejecución medida ≥ 1.00 m/s',
       current: peakVel, target: 1.0, unit: 'm/s', decimals: 2
     }),
     makeBadge({
-      id: 'vbt_ballistic', category: 'potencia', tier: 'Oro', xp: 180,
-      title: 'Rayo Balístico VBT',
-      desc: 'Registrar velocidad pico ≥ 1.30 m/s',
-      current: peakVel, target: 1.3, unit: 'm/s', decimals: 2
-    }),
-    makeBadge({
-      id: 'sayers_wkg', category: 'potencia', tier: 'Oro', xp: 160,
-      title: `Turbina ${t.wkg} W/kg`,
-      desc: `Potencia pico Sayers ≥ ${t.wkg} W/kg en CMJ`,
-      current: sayersWkg, target: t.wkg, unit: 'W/kg', decimals: 1
+      id: 'vbt_ballistic', category: 'potencia', tier: 'Élite', xp: 180,
+      title: `Turbina Balística (${t.wkg} W/kg)`,
+      desc: `Velocidad pico ≥ 1.30 m/s o Potencia Sayers ≥ ${t.wkg} W/kg`,
+      current: peakVel >= 1.3 ? t.wkg : sayersWkg,
+      target: t.wkg,
+      unit: 'W/kg',
+      decimals: 1,
+      customProgressText: peakVel >= 1.3 ? `${peakVel.toFixed(2)} m/s` : `${sayersWkg.toFixed(1)} / ${t.wkg} W/kg`
     }),
 
-    // --- 4. PROGRESIÓN & PRs ---
+    // ==================== 4. PROGRESIÓN & PRs (8 logros = 1,030 XP) ====================
     makeBadge({
-      id: 'first_test', category: 'progresion', tier: 'Bronce', xp: 80,
+      id: 'first_test', category: 'progresion', tier: 'Bronce', xp: 50,
       title: 'Primera Marca Oficial',
       desc: 'Registrar tu primer test de 1RM o Potencia',
       current: totalRecordsCount, target: 1, unit: 'test'
     }),
     makeBadge({
-      id: 'gain_10', category: 'progresion', tier: 'Plata', xp: 140,
-      title: 'Evolución +10%',
+      id: 'tests_5', category: 'progresion', tier: 'Bronce', xp: 70,
+      title: 'Evaluación Activa (5)',
+      desc: 'Acumular 5 evaluaciones de 1RM o Potencia',
+      current: totalRecordsCount, target: 5, unit: 'tests'
+    }),
+    makeBadge({
+      id: 'tests_20', category: 'progresion', tier: 'Plata', xp: 110,
+      title: 'Laboratorio de Datos (20)',
+      desc: 'Acumular 20 evaluaciones registradas en tu historial',
+      current: totalRecordsCount, target: 20, unit: 'tests'
+    }),
+    makeBadge({
+      id: 'gain_5', category: 'progresion', tier: 'Bronce', xp: 80,
+      title: 'Primer Impulso (+5%)',
+      desc: 'Superar tu marca inicial en +5% en cualquier ejercicio',
+      current: maxGainPct, target: 5, unit: '%', decimals: 1
+    }),
+    makeBadge({
+      id: 'gain_10', category: 'progresion', tier: 'Plata', xp: 130,
+      title: 'Evolución Real (+10%)',
       desc: 'Superar tu marca inicial en +10% en cualquier ejercicio',
       current: maxGainPct, target: 10, unit: '%', decimals: 1
     }),
     makeBadge({
-      id: 'gain_20', category: 'progresion', tier: 'Oro', xp: 200,
-      title: 'Salto de Nivel +20%',
+      id: 'gain_20', category: 'progresion', tier: 'Oro', xp: 190,
+      title: 'Salto de Nivel (+20%)',
       desc: 'Superar tu marca inicial en +20% en cualquier ejercicio',
       current: maxGainPct, target: 20, unit: '%', decimals: 1
     }),
     makeBadge({
-      id: 'score_8d_75', category: 'progresion', tier: 'Élite', xp: 220,
-      title: 'Atleta Completo 8D',
-      desc: 'Alcanzar Índice Integral 8D ≥ 75 pts (con Factor Etario)',
-      current: overall8D, target: 75, unit: 'pts'
+      id: 'score_8d_55', category: 'progresion', tier: 'Plata', xp: 140,
+      title: 'Atleta Balanceado 8D',
+      desc: 'Alcanzar Índice Integral 8D ≥ 55 pts',
+      current: overall8D, target: 55, unit: 'pts'
+    }),
+    makeBadge({
+      id: 'score_8d_80', category: 'progresion', tier: 'Élite', xp: 260,
+      title: 'Atleta Completo 8D Élite',
+      desc: 'Alcanzar Índice Integral 8D ≥ 80 pts (con Factor Etario)',
+      current: overall8D, target: 80, unit: 'pts'
     }),
 
-    // --- 5. CONSTANCIA & DISCIPLINA ---
+    // ==================== 5. CONSTANCIA & DISCIPLINA (8 logros = 970 XP) ====================
     makeBadge({
-      id: 'sessions_10', category: 'constancia', tier: 'Bronce', xp: 100,
-      title: 'Hábito de Plataforma',
-      desc: 'Completar 10 sesiones registradas',
-      current: totalSessions, target: 10, unit: 'ses.'
-    }),
-    makeBadge({
-      id: 'sessions_30', category: 'constancia', tier: 'Oro', xp: 180,
-      title: 'Veterano del Club',
-      desc: 'Completar 30 sesiones registradas',
-      current: totalSessions, target: 30, unit: 'ses.'
-    }),
-    makeBadge({
-      id: 'streak_4', category: 'constancia', tier: 'Plata', xp: 130,
-      title: 'Racha Imparable (4 sem)',
-      desc: 'Entrenar 4 semanas consecutivas sin cortar',
-      current: streakWeeks, target: 4, unit: 'sem.'
+      id: 'sessions_1', category: 'constancia', tier: 'Bronce', xp: 50,
+      title: 'Primera Sesión',
+      desc: 'Asistir a tu primera sesión registrada en el club',
+      current: totalSessions, target: 1, unit: 'ses.'
     }),
     makeBadge({
       id: 'weighin_month', category: 'constancia', tier: 'Bronce', xp: 60,
       title: 'Control Biométrico IWF',
-      desc: 'Mantener pesaje corporal actualizado (<30 días)',
+      desc: 'Mantener tu pesaje corporal actualizado (<30 días)',
       current: weighInOk, target: 1, unit: '',
       customProgressText: weighInOk ? 'Al día' : 'Pendiente'
+    }),
+    makeBadge({
+      id: 'sessions_10', category: 'constancia', tier: 'Plata', xp: 100,
+      title: 'Hábito de Plataforma (10)',
+      desc: 'Completar 10 sesiones registradas',
+      current: totalSessions, target: 10, unit: 'ses.'
+    }),
+    makeBadge({
+      id: 'sessions_25', category: 'constancia', tier: 'Oro', xp: 150,
+      title: 'Veterano del Club (25)',
+      desc: 'Completar 25 sesiones registradas',
+      current: totalSessions, target: 25, unit: 'ses.'
+    }),
+    makeBadge({
+      id: 'sessions_50', category: 'constancia', tier: 'Élite', xp: 220,
+      title: 'Inquebrantable (50)',
+      desc: 'Completar 50 sesiones registradas',
+      current: totalSessions, target: 50, unit: 'ses.'
+    }),
+    makeBadge({
+      id: 'streak_2', category: 'constancia', tier: 'Bronce', xp: 70,
+      title: 'Encendido (2 Semanas)',
+      desc: 'Entrenar 2 semanas consecutivas sin cortar',
+      current: streakWeeks, target: 2, unit: 'sem.'
+    }),
+    makeBadge({
+      id: 'streak_4', category: 'constancia', tier: 'Plata', xp: 120,
+      title: 'Racha Imparable (4 Sem)',
+      desc: 'Entrenar 4 semanas consecutivas sin cortar',
+      current: streakWeeks, target: 4, unit: 'sem.'
+    }),
+    makeBadge({
+      id: 'streak_12', category: 'constancia', tier: 'Élite', xp: 200,
+      title: 'Disciplina de Acero (12 Sem)',
+      desc: 'Entrenar 12 semanas consecutivas sin fallar',
+      current: streakWeeks, target: 12, unit: 'sem.'
     })
   ];
 
+  // Estadísticas por categoría base para evaluar los logros de Maestría Total
+  const categoryStats = {};
+  CORE_CATEGORY_IDS.forEach(catId => {
+    const list = coreBadges.filter(b => b.category === catId);
+    const done = list.filter(b => b.unlocked).length;
+    categoryStats[catId] = { unlocked: done, total: list.length };
+  });
+
+  const categoriesTouched = CORE_CATEGORY_IDS.filter(c => categoryStats[c].unlocked >= 1).length;
+  const categoriesMasteredHalf = CORE_CATEGORY_IDS.filter(c => categoryStats[c].unlocked >= 4).length;
+  const coreUnlockedCount = coreBadges.filter(b => b.unlocked).length;
+  const coreTotalCount = coreBadges.length; // 40
+
+  // ==================== 6. MAESTRÍA TOTAL (3 logros = 900 XP) ====================
+  const masteryBadges = [
+    makeBadge({
+      id: 'meta_all_cats_1', category: 'maestria', tier: 'Plata', xp: 150,
+      title: 'Atleta 5D (Todas las Categorías)',
+      desc: 'Desbloquear al menos 1 logro en las 5 categorías (Fuerza, Olímpicos, Potencia, Progresión y Constancia)',
+      current: categoriesTouched, target: CORE_CATEGORY_IDS.length, unit: 'cat.'
+    }),
+    makeBadge({
+      id: 'meta_all_cats_half', category: 'maestria', tier: 'Oro', xp: 250,
+      title: 'Dominio Integral (50% en Todas)',
+      desc: 'Completar al menos 4 de 8 logros en cada una de las 5 categorías',
+      current: categoriesMasteredHalf, target: CORE_CATEGORY_IDS.length, unit: 'cat.'
+    }),
+    makeBadge({
+      id: 'meta_all_100', category: 'maestria', tier: 'Élite', xp: 500,
+      title: 'Corona Retador (100% Logros)',
+      desc: 'Completar absolutamente todos los logros de todas las categorías para coronarte Challenger',
+      current: coreUnlockedCount, target: coreTotalCount, unit: 'logros'
+    })
+  ];
+
+  categoryStats.maestria = {
+    unlocked: masteryBadges.filter(b => b.unlocked).length,
+    total: masteryBadges.length
+  };
+
+  const badges = [...coreBadges, ...masteryBadges];
   const unlockedBadges = badges.filter(b => b.unlocked);
   const xp = unlockedBadges.reduce((sum, b) => sum + b.xp, 0);
   const rank = getRankForXp(xp);
 
   return {
     badges,
+    categoryStats,
     unlockedCount: unlockedBadges.length,
     totalCount: badges.length,
     xp,
@@ -502,8 +652,8 @@ export const playCelebrationSound = (type = 'pr') => {
 
     const notes =
       type === 'rankup'
-        ? [523.25, 659.25, 783.99, 1046.5, 1318.51] // C5 E5 G5 C6 E6 (Ascenso épico)
-        : [523.25, 659.25, 783.99, 1046.5]; // C5 E5 G5 C6 (Fanfarria PR)
+        ? [523.25, 659.25, 783.99, 1046.5, 1318.51]
+        : [523.25, 659.25, 783.99, 1046.5];
 
     notes.forEach((freq, idx) => {
       const osc = ctx.createOscillator();

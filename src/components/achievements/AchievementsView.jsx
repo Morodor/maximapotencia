@@ -7,6 +7,7 @@ import {
   ACHIEVEMENT_CATEGORIES,
   computeAthleteAchievements
 } from '../../utils/achievementsEngine';
+import { RankCrestSvg, AchievementMedalSvg } from './RankMedalSvg';
 import {
   Trophy,
   Award,
@@ -170,12 +171,12 @@ export const AchievementsView = () => {
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
           {/* Identidad y Emblema de Rango */}
           <div className="flex items-center gap-4 min-w-0">
-            <div
-              className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl flex flex-col items-center justify-center shrink-0 shadow-xl border border-white/20 text-white"
-              style={{ background: activeRank.gradient }}
-            >
-              <Shield className="w-6 h-6 sm:w-7 sm:h-7 mb-0.5 text-white" />
-              <span className="text-[11px] font-black font-mono tracking-widest">{activeRank.code}</span>
+            <div className="relative flex items-center justify-center shrink-0">
+              <div
+                className="absolute inset-0 rounded-full blur-xl opacity-35 pointer-events-none"
+                style={{ background: activeRank.gradient }}
+              />
+              <RankCrestSvg rankId={activeRank.id} size={84} className="relative drop-shadow-xl" />
             </div>
 
             <div className="min-w-0 flex-1 space-y-1.5">
@@ -297,13 +298,10 @@ export const AchievementsView = () => {
                   }`}
                   style={isCurrent ? { borderColor: tier.border } : undefined}
                 >
-                  <div
-                    className="w-7 h-7 mx-auto rounded-lg flex items-center justify-center text-[11px] font-black font-mono text-white border border-white/20"
-                    style={{ background: tier.gradient }}
-                  >
-                    {tier.code}
+                  <div className="flex justify-center">
+                    <RankCrestSvg rankId={tier.id} size={48} className="drop-shadow-md" />
                   </div>
-                  <p className="text-xs font-black mt-1.5" style={{ color: tier.color }}>
+                  <p className="text-xs font-black mt-1" style={{ color: tier.color }}>
                     {tier.name}
                   </p>
                   <p className="text-[10px] font-mono text-slate-400 mt-0.5">{tier.minXp}+ XP</p>
@@ -320,20 +318,33 @@ export const AchievementsView = () => {
         <div className="lg:col-span-7 bg-slate-900 border border-slate-800 rounded-2xl p-5 sm:p-6 space-y-5">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex flex-wrap gap-1.5">
-              {ACHIEVEMENT_CATEGORIES.map(cat => (
-                <button
-                  key={cat.id}
-                  type="button"
-                  onClick={() => setSelectedCategory(cat.id)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap ${
-                    selectedCategory === cat.id
-                      ? 'bg-red-600 text-white shadow'
-                      : 'bg-slate-800/80 text-slate-400 hover:text-white border border-slate-700/70'
-                  }`}
-                >
-                  {cat.label}
-                </button>
-              ))}
+              {ACHIEVEMENT_CATEGORIES.map(cat => {
+                const st = cat.id === 'all'
+                  ? { unlocked: currentSummary.unlockedCount, total: currentSummary.totalCount }
+                  : currentSummary.categoryStats?.[cat.id];
+                const isCatDone = st && st.total > 0 && st.unlocked === st.total;
+                return (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() => setSelectedCategory(cat.id)}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap ${
+                      selectedCategory === cat.id
+                        ? 'bg-red-600 text-white shadow'
+                        : isCatDone
+                        ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/35 hover:bg-emerald-500/25'
+                        : 'bg-slate-800/80 text-slate-400 hover:text-white border border-slate-700/70'
+                    }`}
+                  >
+                    <span>{cat.label}</span>
+                    {st && (
+                      <span className="text-[10px] font-mono opacity-85">
+                        {st.unlocked}/{st.total}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
             </div>
 
             <button
@@ -373,13 +384,15 @@ export const AchievementsView = () => {
                   >
                     <div className="space-y-2">
                       <div className="flex items-start justify-between gap-2">
-                        <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
-                          b.unlocked ? 'bg-emerald-500/20 text-emerald-400' : 'bg-slate-800 text-slate-500'
-                        }`}>
-                          <Icon className="w-4 h-4" />
-                        </div>
+                        <AchievementMedalSvg
+                          category={b.category}
+                          tier={b.tier}
+                          unlocked={b.unlocked}
+                          size={50}
+                          className={b.unlocked ? 'drop-shadow-lg' : 'opacity-70'}
+                        />
 
-                        <div className="flex items-center gap-1.5 flex-wrap justify-end">
+                        <div className="flex items-center gap-1.5 flex-wrap justify-end pt-1">
                           <span className={`text-[9px] font-black uppercase px-2 py-0.5 rounded-full border ${TIER_STYLES[b.tier] || TIER_STYLES.Bronce}`}>
                             {b.tier}
                           </span>
@@ -534,14 +547,15 @@ export const AchievementsView = () => {
                           {item.athlete.name}
                         </span>
                         <span
-                          className="inline-flex items-center justify-center text-[9px] font-black uppercase px-2 py-0.5 rounded-full border shrink-0 whitespace-nowrap"
+                          className="inline-flex items-center justify-center gap-1 text-[9px] font-black uppercase pl-1 pr-2 py-0.5 rounded-full border shrink-0 whitespace-nowrap"
                           style={{
                             color: item.rank.color,
                             borderColor: `${item.rank.border}55`,
                             backgroundColor: `${item.rank.border}18`
                           }}
                         >
-                          {item.rank.name}
+                          <RankCrestSvg rankId={item.rank.id} size={16} />
+                          <span>{item.rank.name}</span>
                         </span>
                       </div>
                       {item.subText && (
