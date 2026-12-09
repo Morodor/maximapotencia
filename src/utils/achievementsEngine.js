@@ -333,6 +333,12 @@ export const computeAthleteAchievements = (athlete, rmRecords = [], powerRecords
   const sayersWkg = bw > 0 && bestCMJ > 0 ? calculateSayersPeakPower(bestCMJ, bw) / bw : 0;
   const peakVel = perf.peakVelocity || 0;
 
+  // Ajuste por Factor Etario (Meltzer-Faber / WMA-Runge) aplicado a saltos CMJ, potencia Sayers y VBT
+  // (El índice de elasticidad Bosco CMJ/SJ es un ratio propio del atleta y no se multiplica)
+  const adjCMJ = bestCMJ > 0 ? bestCMJ * ageMult : 0;
+  const adjSayersWkg = sayersWkg > 0 ? sayersWkg * ageMult : 0;
+  const adjPeakVel = peakVel > 0 ? peakVel * ageMult : 0;
+
   const athRMs = (rmRecords || []).filter(r => r.userId === athlete.id);
   const athPowers = (powerRecords || []).filter(p => p.userId === athlete.id);
   const totalRecordsCount = athRMs.length + athPowers.length;
@@ -479,26 +485,26 @@ export const computeAthleteAchievements = (athlete, rmRecords = [], powerRecords
     makeBadge({
       id: 'cmj_0', category: 'potencia', tier: 'Bronce', xp: 70,
       title: `Despegue CMJ (${t.cmj0} cm)`,
-      desc: `Alcanzar ${t.cmj0} cm en salto vertical CMJ`,
-      current: bestCMJ, target: t.cmj0, unit: 'cm', decimals: 1
+      desc: `Alcanzar ${t.cmj0} cm en salto vertical CMJ (con ajuste etario)`,
+      current: adjCMJ, target: t.cmj0, unit: 'cm', decimals: 1
     }),
     makeBadge({
       id: 'cmj_1', category: 'potencia', tier: 'Plata', xp: 100,
       title: `Salto Atlético (${t.cmj1} cm)`,
-      desc: `Alcanzar ${t.cmj1} cm en salto vertical CMJ`,
-      current: bestCMJ, target: t.cmj1, unit: 'cm', decimals: 1
+      desc: `Alcanzar ${t.cmj1} cm en salto vertical CMJ (con ajuste etario)`,
+      current: adjCMJ, target: t.cmj1, unit: 'cm', decimals: 1
     }),
     makeBadge({
       id: 'cmj_2', category: 'potencia', tier: 'Oro', xp: 150,
       title: `Salto Élite (${t.cmj2} cm)`,
-      desc: `Alcanzar ${t.cmj2} cm en salto vertical CMJ`,
-      current: bestCMJ, target: t.cmj2, unit: 'cm', decimals: 1
+      desc: `Alcanzar ${t.cmj2} cm en salto vertical CMJ (con ajuste etario)`,
+      current: adjCMJ, target: t.cmj2, unit: 'cm', decimals: 1
     }),
     makeBadge({
       id: 'cmj_3', category: 'potencia', tier: 'Élite', xp: 220,
       title: `Vuelo Pro (${t.cmj3} cm)`,
-      desc: `Alcanzar ${t.cmj3} cm en salto vertical CMJ`,
-      current: bestCMJ, target: t.cmj3, unit: 'cm', decimals: 1
+      desc: `Alcanzar ${t.cmj3} cm en salto vertical CMJ (con ajuste etario)`,
+      current: adjCMJ, target: t.cmj3, unit: 'cm', decimals: 1
     }),
     makeBadge({
       id: 'bosco_elastic', category: 'potencia', tier: 'Oro', xp: 130,
@@ -509,18 +515,18 @@ export const computeAthleteAchievements = (athlete, rmRecords = [], powerRecords
     makeBadge({
       id: 'vbt_power', category: 'potencia', tier: 'Plata', xp: 110,
       title: 'Zona Potencia VBT',
-      desc: 'Registrar ejecución medida ≥ 1.00 m/s',
-      current: peakVel, target: 1.0, unit: 'm/s', decimals: 2
+      desc: 'Registrar ejecución medida ≥ 1.00 m/s (con ajuste etario)',
+      current: adjPeakVel, target: 1.0, unit: 'm/s', decimals: 2
     }),
     makeBadge({
       id: 'vbt_ballistic', category: 'potencia', tier: 'Élite', xp: 180,
       title: `Turbina Balística (${t.wkg} W/kg)`,
-      desc: `Velocidad pico ≥ 1.30 m/s o Potencia Sayers ≥ ${t.wkg} W/kg`,
-      current: peakVel >= 1.3 ? t.wkg : sayersWkg,
+      desc: `Velocidad pico ≥ 1.30 m/s o Potencia Sayers ≥ ${t.wkg} W/kg (con ajuste etario)`,
+      current: adjPeakVel >= 1.3 ? t.wkg : adjSayersWkg,
       target: t.wkg,
       unit: 'W/kg',
       decimals: 1,
-      customProgressText: peakVel >= 1.3 ? `${peakVel.toFixed(2)} m/s` : `${sayersWkg.toFixed(1)} / ${t.wkg} W/kg`
+      customProgressText: adjPeakVel >= 1.3 ? `${adjPeakVel.toFixed(2)} m/s` : `${adjSayersWkg.toFixed(1)} / ${t.wkg} W/kg`
     }),
 
     // ==================== 4. PROGRESIÓN & PRs (8 logros = 1,030 XP) ====================

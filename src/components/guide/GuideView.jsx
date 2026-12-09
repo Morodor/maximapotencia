@@ -189,9 +189,9 @@ export const GuideView = () => {
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
               <div className="bg-slate-950/70 border border-slate-800/80 rounded-xl p-4 space-y-2">
-                <p className="font-bold text-emerald-400 uppercase tracking-wider text-[11px]">Base Fisiológica</p>
+                <p className="font-bold text-emerald-400 uppercase tracking-wider text-[11px]">Base Fisiológica (Fuerza, Saltos & Potencia)</p>
                 <p className="text-slate-300 leading-relaxed">
-                  A partir de los 30 años ocurre una reducción gradual de masa muscular rápida (fibras Tipo IIx), reclutamiento neural máximo y tasa de desarrollo de fuerza (RFD). El coeficiente Meltzer-Faber normaliza el levantamiento absoluto a un equivalente competitivo justo frente a atletas Senior.
+                  A partir de los 30 años ocurre una reducción gradual de masa muscular rápida (fibras Tipo IIx), reclutamiento neural máximo y tasa de desarrollo de fuerza (RFD), afectando tanto la fuerza máxima como la potencia de salto vertical (~0.9%–1.2% anual según <strong className="text-white">Bosco & Komi, 1980</strong>; <strong className="text-white">Runge et al., 2004</strong>; <strong className="text-white">WMA Masters</strong>). Por coherencia, el coeficiente unificado Meltzer-Faber normaliza el Radar 8D y los logros de fuerza, halterofilia, salto CMJ, potencia Sayers (W/kg) y velocidad VBT, manteniendo intactos los valores físicos brutos (kg, cm, W, m/s e Índice de Elasticidad).
                 </p>
               </div>
               <div className="bg-slate-950/70 border border-slate-800/80 rounded-xl p-4 space-y-2">

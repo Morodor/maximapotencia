@@ -1,8 +1,8 @@
 {
-  "latestVersion": "2.5.16",
+  "latestVersion": "2.5.17",
   "releaseDate": "2026-12-09",
-  "downloadUrl": "https://github.com/Morodor/maximapotencia/releases/download/v2.5.16/Maxima_Potencia.apk",
-  "apkUrl": "https://github.com/Morodor/maximapotencia/releases/download/v2.5.16/Maxima_Potencia.apk",
+  "downloadUrl": "https://github.com/Morodor/maximapotencia/releases/download/v2.5.17/Maxima_Potencia.apk",
+  "apkUrl": "https://github.com/Morodor/maximapotencia/releases/download/v2.5.17/Maxima_Potencia.apk",
   "mandatory": false,
-  "releaseNotes": "• Nuevo catálogo ampliado a 138 ejercicios con descripciones técnicas y umbrales MVT (Fuerza 36, Balístico 30, DLP 43, Complexes 21 + nueva categoría Core, Estabilidad y Prevención 8), incluyendo Subida al Cajón (Step Up), variantes de Kettlebell, trineos y saltos unilaterales.\n• Nuevo logo oficial del disco rojo Máxima Potencia aplicado al menú lateral web, tarjetas compartibles de PR y encabezados de la Ficha Técnica 8D (PDF)."
+  "releaseNotes": "• Factor Etario unificado (Meltzer-Faber / WMA-Runge) aplicado también a los logros de salto vertical CMJ, potencia relativa Sayers (W/kg) y velocidad VBT (manteniendo intactos los valores físicos brutos y el Índice de Elasticidad de Bosco).\n• Documentación científica ampliada en Guía & Ciencia (Bosco & Komi 1980, Runge et al. 2004, WMA Masters).\n• Vista previa de enlaces en WhatsApp y redes sociales optimizada solo con el disco rojo Máxima Potencia (800×800)."
 }
