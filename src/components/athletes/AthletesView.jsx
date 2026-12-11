@@ -7,6 +7,7 @@ import { GroupManagementModal } from './GroupManagementModal';
 import { AthleteReportModal } from '../reports/AthleteReportModal';
 import { GroupReportModal } from '../reports/GroupReportModal';
 import { UserAvatar } from '../common/UserAvatar';
+import { GymQuickSwitcher } from '../common/GymQuickSwitcher';
 import { computeAthletePerformance } from '../../utils/athleteMetrics';
 import { 
   Search, 
@@ -107,52 +108,9 @@ export const AthletesView = () => {
 
   return (
     <div className="space-y-6 animate-in fade-in duration-150">
-      {/* Selector Rápido de Gimnasio (Exclusivo Super Admin) */}
-      {isSuperAdmin && (
-        <div className="bg-gradient-to-r from-amber-500/10 via-slate-900 to-slate-900 border border-amber-500/30 rounded-2xl p-3 sm:p-4 shadow-lg">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 mb-2.5">
-            <div className="flex items-center gap-2">
-              <div className="w-7 h-7 rounded-xl bg-amber-500/20 border border-amber-500/40 flex items-center justify-center shrink-0">
-                <Crown className="w-4 h-4 text-amber-400" />
-              </div>
-              <div className="min-w-0">
-                <p className="text-[10px] font-black uppercase tracking-wider text-amber-400">
-                  Cambio Rápido de Sede • Super Admin
-                </p>
-                <p className="text-xs font-bold text-white truncate">
-                  {gymOptions.find(g => g.id === activeGymId)?.name || activeGymId}
-                </p>
-              </div>
-            </div>
-            <span className="text-[11px] font-mono text-slate-400 self-start sm:self-center">
-              {gymOptions.length} {gymOptions.length === 1 ? 'sede' : 'sedes'} disponibles
-            </span>
-          </div>
-
-          <div className="flex items-center gap-2 overflow-x-auto custom-scrollbar pb-1">
-            {gymOptions.map((gym) => {
-              const isActive = activeGymId === gym.id;
-              return (
-                <button
-                  key={gym.id}
-                  type="button"
-                  onClick={() => !isActive && switchGym(gym.id)}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap shrink-0 border ${
-                    isActive
-                      ? 'bg-amber-500 text-slate-950 border-amber-400 shadow-md shadow-amber-950/40'
-                      : 'bg-slate-900/90 text-slate-300 border-slate-700/80 hover:border-amber-500/50 hover:text-white'
-                  }`}
-                >
-                  <Building2 className={`w-3.5 h-3.5 shrink-0 ${isActive ? 'text-slate-950' : 'text-amber-400'}`} />
-                  <span>{gym.name}</span>
-                  {isActive && (
-                    <span className="w-2 h-2 rounded-full bg-emerald-600 shrink-0" />
-                  )}
-                </button>
-              );
-            })}
-          </div>
-        </div>
+      {/* Selector Híbrido de Gimnasio (Desplegable + Botones Rápidos) */}
+      {(isSuperAdmin || gymOptions.length > 1) && (
+        <GymQuickSwitcher maxQuickButtons={4} />
       )}
 
       {/* Barra superior de búsqueda y botones */}

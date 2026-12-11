@@ -2490,16 +2490,12 @@ export const AppProvider = ({ children }) => {
     const curGymMem = currentUserProfile?.gymMemberships?.[activeGymId];
     if (
       currentUserProfile &&
-      (curGymMem?.linkedAthleteId !== linkedAthlete.id ||
-        currentUserProfile.linkedAthleteId !== linkedAthlete.id)
+      curGymMem?.linkedAthleteId !== linkedAthlete.id
     ) {
       const activeGymLabel =
         registeredGyms.find(g => g.id === activeGymId)?.name ||
         (activeGymId === DEFAULT_GYM_ID ? 'Gimnasio Principal (Máxima Potencia)' : activeGymId);
       setDoc(doc(registeredUsersRef, currentUser.uid), {
-        linkedAthleteId: linkedAthlete.id,
-        linkedAthleteName: linkedAthlete.name || '',
-        linkedGymId: activeGymId,
         gymMemberships: {
           [activeGymId]: {
             role: curGymMem?.role || currentUserProfile?.role || 'athlete',

@@ -35,6 +35,7 @@ import { GROUP_COLORS } from '../athletes/GroupManagementModal';
 import { DEFAULT_APK_URL, CURRENT_APP_VERSION } from '../../utils/updateManager';
 import { DEFAULT_GYM_ID } from '../../config/firebase';
 import { UserAvatar } from '../common/UserAvatar';
+import { GymQuickSwitcher } from '../common/GymQuickSwitcher';
 import { UsersHRDashboard } from './UsersHRDashboard';
 
 export const AdminView = () => {
@@ -548,6 +549,9 @@ export const AdminView = () => {
           </button>
         </div>
       </div>
+
+      {/* Selector Híbrido de Gimnasio (Desplegable + Botones Rápidos Más Usados) */}
+      <GymQuickSwitcher maxQuickButtons={4} label="Sede Activa en Supervisión • Super Admin" />
 
       {/* ========================================================= */}
       {/* TAB 1: DASHBOARD RRHH, MULTI-SEDE & MENSUALIDADES         */}

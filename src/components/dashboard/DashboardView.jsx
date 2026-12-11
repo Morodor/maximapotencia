@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { useApp } from '../../context/AppContext';
+import { GymQuickSwitcher } from '../common/GymQuickSwitcher';
 import { 
   CalendarPlus, 
   TrendingUp, 
@@ -262,48 +263,9 @@ export const DashboardView = () => {
 
   return (
     <div className="space-y-6 animate-in fade-in duration-200">
-      {/* Selector de Gimnasio: Super Admin ve todos; Entrenadores/Atletas solo sus propios gimnasios */}
+      {/* Selector Híbrido de Gimnasio (Desplegable + Botones Rápidos Más Usados) */}
       {(isSuperAdmin || allowedGyms.length > 1) && (
-        <div className={`rounded-2xl p-3 sm:p-4 border shadow-lg ${
-          isSuperAdmin
-            ? 'bg-gradient-to-r from-amber-500/10 via-slate-900 to-slate-900 border-amber-500/30'
-            : 'bg-slate-900/90 border-slate-800'
-        }`}>
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-            <span className={`text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 ${
-              isSuperAdmin ? 'text-amber-400' : 'text-sky-400'
-            }`}>
-              {isSuperAdmin ? <Crown className="w-3.5 h-3.5" /> : <Building2 className="w-3.5 h-3.5" />}
-              <span>{isSuperAdmin ? 'Todas las Sedes • Super Admin' : 'Mis Gimnasios Asignados'}</span>
-            </span>
-            <span className="text-[11px] font-mono text-slate-400">
-              {allowedGyms.find(g => g.id === activeGymId)?.name || activeGymId}
-            </span>
-          </div>
-
-          <div className="flex items-center gap-2 overflow-x-auto custom-scrollbar pb-1">
-            {allowedGyms.map((gym) => {
-              const isAct = activeGymId === gym.id;
-              return (
-                <button
-                  key={gym.id}
-                  type="button"
-                  onClick={() => !isAct && switchGym(gym.id)}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap shrink-0 border ${
-                    isAct
-                      ? isSuperAdmin
-                        ? 'bg-amber-500 text-slate-950 border-amber-400 shadow-md'
-                        : 'bg-sky-500 text-slate-950 border-sky-400 shadow-md'
-                      : 'bg-slate-950/80 text-slate-300 border-slate-700/80 hover:text-white hover:border-slate-500'
-                  }`}
-                >
-                  <Building2 className="w-3.5 h-3.5 shrink-0" />
-                  <span>{gym.name}</span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
+        <GymQuickSwitcher maxQuickButtons={4} />
       )}
 
       {/* 1. COMMAND BAR SUPERIOR: Filtro de Cuadrilla + Acciones Rápidas Compactas */}
