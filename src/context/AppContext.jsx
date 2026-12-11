@@ -1436,10 +1436,29 @@ export const AppProvider = ({ children }) => {
     }
 
     try {
-      const created = await addDoc(rmRecordsRef, {
+      const ath = athletes.find(a => a.id === data.userId);
+      const athleteUid = ath?.uid || registeredUsers.find(u => ath?.email && u.email?.toLowerCase().trim() === ath.email.toLowerCase().trim())?.uid || '';
+      const sharedRecordId = `rm_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`;
+      const payload = {
         ...data,
+        ...(athleteUid ? { athleteUid } : {}),
+        sharedRecordId,
+        originGymId: activeGymId,
         createdAt: serverTimestamp()
-      });
+      };
+      const created = await addDoc(rmRecordsRef, payload);
+
+      // Sincronizar automáticamente el PR en todas las demás sedes donde este usuario sea atleta
+      if (athleteUid) {
+        mirrorRecordAcrossGyms({
+          collectionType: 'rm',
+          athleteUid,
+          originGymId: activeGymId,
+          sharedRecordId,
+          recordData: data
+        }).catch(err => console.warn('Aviso sincronizando 1RM multi-sede:', err));
+      }
+
       showNotification('Registro 1RM guardado en la nube.');
       evaluateRecordCelebration({
         athleteId: data.userId,
@@ -1448,7 +1467,7 @@ export const AppProvider = ({ children }) => {
         newValue: newWeight,
         prevBest,
         unit: 'kg',
-        nextRMs: [{ id: created.id, ...data }, ...rmRecords],
+        nextRMs: [{ id: created.id, ...payload }, ...rmRecords],
         nextPowers: powerRecords
       });
       return true;
@@ -1481,7 +1500,16 @@ export const AppProvider = ({ children }) => {
     }
 
     try {
+      const targetRec = rmRecords.find(r => r.id === id);
       await deleteDoc(doc(rmRecordsRef, id));
+      if (targetRec?.sharedRecordId && targetRec?.athleteUid) {
+        deleteMirroredRecordAcrossGyms({
+          collectionType: 'rm',
+          athleteUid: targetRec.athleteUid,
+          originGymId: activeGymId,
+          sharedRecordId: targetRec.sharedRecordId
+        }).catch(err => console.warn('Aviso eliminando copia 1RM multi-sede:', err));
+      }
       showNotification('Registro 1RM eliminado.');
       return true;
     } catch (e) {
@@ -1544,10 +1572,29 @@ export const AppProvider = ({ children }) => {
     }
 
     try {
-      const created = await addDoc(powerRecordsRef, {
+      const ath = athletes.find(a => a.id === data.userId);
+      const athleteUid = ath?.uid || registeredUsers.find(u => ath?.email && u.email?.toLowerCase().trim() === ath.email.toLowerCase().trim())?.uid || '';
+      const sharedRecordId = `pwr_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`;
+      const payload = {
         ...data,
+        ...(athleteUid ? { athleteUid } : {}),
+        sharedRecordId,
+        originGymId: activeGymId,
         createdAt: serverTimestamp()
-      });
+      };
+      const created = await addDoc(powerRecordsRef, payload);
+
+      // Sincronizar automáticamente el test de potencia/salto en todas las demás sedes del atleta
+      if (athleteUid) {
+        mirrorRecordAcrossGyms({
+          collectionType: 'power',
+          athleteUid,
+          originGymId: activeGymId,
+          sharedRecordId,
+          recordData: data
+        }).catch(err => console.warn('Aviso sincronizando potencia multi-sede:', err));
+      }
+
       showNotification('Registro de potencia guardado en la nube.');
       if (checkMetric) {
         evaluateRecordCelebration({
@@ -1558,7 +1605,7 @@ export const AppProvider = ({ children }) => {
           prevBest,
           unit,
           nextRMs: rmRecords,
-          nextPowers: [{ id: created.id, ...data }, ...powerRecords]
+          nextPowers: [{ id: created.id, ...payload }, ...powerRecords]
         });
       }
       return true;
@@ -1591,7 +1638,16 @@ export const AppProvider = ({ children }) => {
     }
 
     try {
+      const targetRec = powerRecords.find(r => r.id === id);
       await deleteDoc(doc(powerRecordsRef, id));
+      if (targetRec?.sharedRecordId && targetRec?.athleteUid) {
+        deleteMirroredRecordAcrossGyms({
+          collectionType: 'power',
+          athleteUid: targetRec.athleteUid,
+          originGymId: activeGymId,
+          sharedRecordId: targetRec.sharedRecordId
+        }).catch(err => console.warn('Aviso eliminando copia potencia multi-sede:', err));
+      }
       showNotification('Registro de potencia eliminado.');
       return true;
     } catch (e) {
@@ -2817,6 +2873,436 @@ export const AppProvider = ({ children }) => {
     }
   };
 
+  // ==================== SINCRONIZACIÓN MULTI-SEDE DE PRs & GESTIÓN RRHH ====================
+  const resolveUserAthleteLinks = async (uid) => {
+    if (!uid) return [];
+    let userDocData = registeredUsers.find(u => (u.uid || u.id) === uid);
+    if (!userDocData) {
+      try {
+        const snap = await getDoc(doc(registeredUsersRef, uid));
+        if (snap.exists()) userDocData = snap.data();
+      } catch (_) {}
+    }
+    if (!userDocData) return [];
+
+    const links = [];
+    const seenGyms = new Set();
+    const mems = userDocData.gymMemberships || {};
+    Object.entries(mems).forEach(([gId, mem]) => {
+      if (mem?.linkedAthleteId) {
+        links.push({ gymId: gId, linkedAthleteId: mem.linkedAthleteId });
+        seenGyms.add(gId);
+      }
+    });
+    if (userDocData.linkedGymId && userDocData.linkedAthleteId && !seenGyms.has(userDocData.linkedGymId)) {
+      links.push({ gymId: userDocData.linkedGymId, linkedAthleteId: userDocData.linkedAthleteId });
+    }
+    return links;
+  };
+
+  const mirrorRecordAcrossGyms = async ({ collectionType, athleteUid, originGymId, sharedRecordId, recordData }) => {
+    const links = await resolveUserAthleteLinks(athleteUid);
+    const otherTargets = links.filter(l => l.gymId !== originGymId && l.linkedAthleteId);
+    if (otherTargets.length === 0) return 0;
+
+    let synced = 0;
+    for (const target of otherTargets) {
+      try {
+        const refs = getGymRefs(target.gymId);
+        const targetCol = collectionType === 'power' ? refs.powerRecordsRef : refs.rmRecordsRef;
+        await setDoc(doc(targetCol, `shared_${sharedRecordId}`), {
+          ...recordData,
+          userId: target.linkedAthleteId,
+          athleteUid,
+          sharedRecordId,
+          originGymId,
+          syncedAt: serverTimestamp(),
+          createdAt: serverTimestamp()
+        }, { merge: true });
+        synced++;
+      } catch (e) {
+        console.warn(`Error espejando registro en sede ${target.gymId}:`, e);
+      }
+    }
+    return synced;
+  };
+
+  const deleteMirroredRecordAcrossGyms = async ({ collectionType, athleteUid, originGymId, sharedRecordId }) => {
+    const links = await resolveUserAthleteLinks(athleteUid);
+    const otherTargets = links.filter(l => l.gymId !== originGymId);
+    for (const target of otherTargets) {
+      try {
+        const refs = getGymRefs(target.gymId);
+        const targetCol = collectionType === 'power' ? refs.powerRecordsRef : refs.rmRecordsRef;
+        await deleteDoc(doc(targetCol, `shared_${sharedRecordId}`));
+      } catch (_) {}
+    }
+  };
+
+  // Sincronización histórica completa de PRs (1RM + Potencia) entre todas las sedes de un usuario
+  const syncAthleteRecordsAcrossGyms = async (uid, silent = false) => {
+    try {
+      const links = await resolveUserAthleteLinks(uid);
+      if (links.length < 2) {
+        if (!silent) showNotification('Este usuario necesita ficha de atleta en al menos 2 sedes para sincronizar PRs.');
+        return 0;
+      }
+
+      const rmPool = new Map();
+      const powerPool = new Map();
+      const perGymExistingRM = {};
+      const perGymExistingPower = {};
+
+      for (const link of links) {
+        const refs = getGymRefs(link.gymId);
+        const [rmSnap, pwrSnap] = await Promise.all([
+          getDocs(refs.rmRecordsRef),
+          getDocs(refs.powerRecordsRef)
+        ]);
+
+        const rmSigs = new Set();
+        rmSnap.docs.forEach(d => {
+          const r = d.data() || {};
+          if (r.userId !== link.linkedAthleteId) return;
+          const sig = r.sharedRecordId || `${(r.exercise || '').toLowerCase().trim()}|${Number(r.weight) || 0}|${String(r.date || '').slice(0, 10)}`;
+          rmSigs.add(sig);
+          if (!rmPool.has(sig)) {
+            rmPool.set(sig, {
+              sharedRecordId: r.sharedRecordId || `rm_sync_${d.id}`,
+              originGymId: r.originGymId || link.gymId,
+              data: {
+                exercise: r.exercise || '',
+                weight: r.weight,
+                reps: r.reps || 1,
+                rpe: r.rpe ?? null,
+                date: r.date || '',
+                notes: r.notes || ''
+              }
+            });
+          }
+        });
+        perGymExistingRM[link.gymId] = rmSigs;
+
+        const pwrSigs = new Set();
+        pwrSnap.docs.forEach(d => {
+          const p = d.data() || {};
+          if (p.userId !== link.linkedAthleteId) return;
+          const sig = p.sharedRecordId || `${(p.exercise || '').toLowerCase().trim()}|${Number(p.distance) || 0}|${Number(p.velocity) || 0}|${Number(p.load) || 0}|${String(p.date || '').slice(0, 10)}`;
+          pwrSigs.add(sig);
+          if (!powerPool.has(sig)) {
+            powerPool.set(sig, {
+              sharedRecordId: p.sharedRecordId || `pwr_sync_${d.id}`,
+              originGymId: p.originGymId || link.gymId,
+              data: {
+                exercise: p.exercise || '',
+                category: p.category || 'Balístico Explosivo',
+                distance: p.distance ?? null,
+                load: p.load ?? null,
+                velocity: p.velocity ?? null,
+                date: p.date || ''
+              }
+            });
+          }
+        });
+        perGymExistingPower[link.gymId] = pwrSigs;
+      }
+
+      let copied = 0;
+      for (const link of links) {
+        const refs = getGymRefs(link.gymId);
+        for (const [sig, entry] of rmPool.entries()) {
+          if (!perGymExistingRM[link.gymId].has(sig)) {
+            await setDoc(doc(refs.rmRecordsRef, `shared_${entry.sharedRecordId}`), {
+              ...entry.data,
+              userId: link.linkedAthleteId,
+              athleteUid: uid,
+              sharedRecordId: entry.sharedRecordId,
+              originGymId: entry.originGymId,
+              syncedAt: serverTimestamp(),
+              createdAt: serverTimestamp()
+            }, { merge: true });
+            copied++;
+          }
+        }
+        for (const [sig, entry] of powerPool.entries()) {
+          if (!perGymExistingPower[link.gymId].has(sig)) {
+            await setDoc(doc(refs.powerRecordsRef, `shared_${entry.sharedRecordId}`), {
+              ...entry.data,
+              userId: link.linkedAthleteId,
+              athleteUid: uid,
+              sharedRecordId: entry.sharedRecordId,
+              originGymId: entry.originGymId,
+              syncedAt: serverTimestamp(),
+              createdAt: serverTimestamp()
+            }, { merge: true });
+            copied++;
+          }
+        }
+      }
+
+      if (!silent) {
+        showNotification(
+          copied > 0
+            ? `Sincronizados ${copied} registros (1RM / Potencia) entre las ${links.length} sedes del atleta.`
+            : `Todos los PRs ya estaban sincronizados entre las ${links.length} sedes.`
+        );
+      }
+      return copied;
+    } catch (e) {
+      console.error('Error sincronizando PRs entre sedes:', e);
+      if (!silent) showNotification('Error sincronizando PRs: ' + e.message, true);
+      return 0;
+    }
+  };
+
+  // Guardar en un solo paso: múltiples gimnasios + rol independiente por sede + ficha RRHH y Mensualidad
+  const saveUserMembershipsAndHR = async ({
+    uid,
+    email,
+    displayName,
+    memberships = {},
+    hrData = {},
+    primaryGymId = ''
+  }) => {
+    try {
+      if (!uid) {
+        showNotification('Se requiere un usuario registrado con UID para guardar ficha RRHH.', true);
+        return false;
+      }
+
+      const targetEmail = (email || '').toLowerCase().trim();
+      const targetName = (displayName || email?.split('@')[0] || 'Usuario').trim();
+      const userRef = doc(registeredUsersRef, uid);
+      const userSnap = await getDoc(userRef);
+      const prevUserData = userSnap.exists() ? (userSnap.data() || {}) : {};
+      const prevMems = prevUserData.gymMemberships || {};
+
+      const nextMems = {};
+      const selectedGymIds = Object.keys(memberships).filter(gId => memberships[gId]?.enabled);
+      let athleteGymCount = 0;
+
+      // 1. Procesar cada sede activa: asegurar ficha de atleta (si rol athlete o alsoAthlete) y/o staff en coaches
+      for (const gId of selectedGymIds) {
+        const cfg = memberships[gId];
+        const gymRole = cfg.role || 'athlete';
+        const resolvedGymName =
+          cfg.gymName ||
+          registeredGyms.find(g => g.id === gId)?.name ||
+          (gId === DEFAULT_GYM_ID ? 'Gimnasio Principal (Máxima Potencia)' : gId);
+        const refs = getGymRefs(gId);
+
+        let resolvedAthleteId = cfg.linkedAthleteId || prevMems[gId]?.linkedAthleteId || '';
+        let resolvedAthleteName = cfg.linkedAthleteName || prevMems[gId]?.linkedAthleteName || '';
+
+        if (gymRole === 'athlete' || cfg.alsoAthlete || resolvedAthleteId) {
+          const athSnap = await getDocs(refs.athletesRef);
+          const existingAthDoc =
+            (resolvedAthleteId ? athSnap.docs.find(d => d.id === resolvedAthleteId) : null) ||
+            athSnap.docs.find(d => {
+              const dData = d.data() || {};
+              return (uid && dData.uid === uid) || (targetEmail && dData.email?.toLowerCase().trim() === targetEmail);
+            });
+
+          if (existingAthDoc) {
+            resolvedAthleteId = existingAthDoc.id;
+            const prevAth = existingAthDoc.data() || {};
+            resolvedAthleteName = prevAth.name || targetName;
+            await updateDoc(doc(refs.athletesRef, existingAthDoc.id), {
+              uid,
+              email: targetEmail || prevAth.email || '',
+              updatedAt: serverTimestamp()
+            });
+          } else if (gymRole === 'athlete' || cfg.alsoAthlete) {
+            const newAthRef = await addDoc(refs.athletesRef, {
+              uid,
+              email: targetEmail,
+              name: targetName,
+              sex: prevUserData.sex || 'M',
+              color: prevUserData.color || '#ef4444',
+              avatarType: 'initials',
+              groupIds: [],
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp()
+            });
+            resolvedAthleteId = newAthRef.id;
+            resolvedAthleteName = targetName;
+          }
+          if (resolvedAthleteId) athleteGymCount++;
+        }
+
+        // Sincronizar colección `coaches` en esa sede
+        const coachSnap = await getDocs(refs.coachesRef);
+        const existingCoachDoc = coachSnap.docs.find(d => {
+          const cData = d.data() || {};
+          return (uid && cData.uid === uid) || (targetEmail && cData.email?.toLowerCase().trim() === targetEmail);
+        });
+
+        if (gymRole === 'athlete' || gymRole === 'pending') {
+          if (existingCoachDoc) {
+            await deleteDoc(doc(refs.coachesRef, existingCoachDoc.id));
+          }
+        } else {
+          const coachPayload = {
+            uid,
+            name: targetName,
+            email: targetEmail,
+            role: gymRole,
+            title: hrData.title?.trim() || existingCoachDoc?.data()?.title || (
+              gymRole === 'super_admin' ? 'Super Admin' :
+              gymRole === 'head_coach' ? 'Head Coach' :
+              gymRole === 'assistant' ? 'Asistente Técnico' : 'Entrenador de Cuadrilla'
+            ),
+            color: prevUserData.color || '#3b82f6',
+            assignedGroupIds: (gymRole === 'head_coach' || gymRole === 'super_admin') ? [] : (existingCoachDoc?.data()?.assignedGroupIds || []),
+            canViewAllAthletes: (gymRole === 'head_coach' || gymRole === 'super_admin') ? true : Boolean(existingCoachDoc?.data()?.canViewAllAthletes),
+            status: hrData.accountStatus || 'active',
+            updatedAt: serverTimestamp()
+          };
+          if (existingCoachDoc) {
+            await updateDoc(doc(refs.coachesRef, existingCoachDoc.id), coachPayload);
+          } else {
+            await addDoc(refs.coachesRef, { ...coachPayload, createdAt: serverTimestamp() });
+          }
+        }
+
+        nextMems[gId] = {
+          role: gymRole,
+          gymName: resolvedGymName,
+          alsoAthlete: Boolean(cfg.alsoAthlete || gymRole === 'athlete'),
+          linkedAthleteId: resolvedAthleteId || '',
+          linkedAthleteName: resolvedAthleteName || (resolvedAthleteId ? targetName : '')
+        };
+      }
+
+      // 2. Remover de `coaches` en sedes que fueron desmarcadas
+      const removedGymIds = Object.keys(prevMems).filter(gId => !selectedGymIds.includes(gId));
+      for (const oldGymId of removedGymIds) {
+        try {
+          const oldCoachesRef = getGymRefs(oldGymId).coachesRef;
+          const oldSnap = await getDocs(oldCoachesRef);
+          const oldDoc = oldSnap.docs.find(d => {
+            const dData = d.data() || {};
+            return (uid && dData.uid === uid) || (targetEmail && dData.email?.toLowerCase().trim() === targetEmail);
+          });
+          if (oldDoc) await deleteDoc(doc(oldCoachesRef, oldDoc.id));
+        } catch (_) {}
+      }
+
+      // 3. Resolver sede principal y rol global
+      const resolvedPrimaryId =
+        (primaryGymId && nextMems[primaryGymId]) ? primaryGymId :
+        (prevUserData.assignedGymId && nextMems[prevUserData.assignedGymId]) ? prevUserData.assignedGymId :
+        (selectedGymIds[0] || DEFAULT_GYM_ID);
+
+      const primaryMem = nextMems[resolvedPrimaryId];
+      const isSuperTarget = prevUserData.role === 'super_admin' || SUPER_ADMIN_EMAILS.includes(targetEmail);
+      const rolePriority = { super_admin: 5, head_coach: 4, coach: 3, assistant: 2, athlete: 1, pending: 0 };
+      const highestRole = isSuperTarget
+        ? 'super_admin'
+        : selectedGymIds.reduce((best, gId) => {
+            const r = nextMems[gId]?.role || 'pending';
+            return (rolePriority[r] || 0) > (rolePriority[best] || 0) ? r : best;
+          }, 'pending');
+
+      const resolvedPrimaryName =
+        primaryMem?.gymName ||
+        registeredGyms.find(g => g.id === resolvedPrimaryId)?.name ||
+        (resolvedPrimaryId === DEFAULT_GYM_ID ? 'Gimnasio Principal (Máxima Potencia)' : resolvedPrimaryId);
+
+      // 4. Guardar documento global del usuario (preservando perfil completo y reemplazando gymMemberships exacto)
+      const updatePayload = {
+        ...prevUserData,
+        uid,
+        email: targetEmail,
+        displayName: targetName,
+        role: highestRole,
+        assignedGymId: resolvedPrimaryId,
+        assignedGymName: resolvedPrimaryName,
+        gymMemberships: nextMems,
+        status: hrData.accountStatus || prevUserData.status || 'active',
+        title: hrData.title !== undefined ? hrData.title : (prevUserData.title || ''),
+        phone: hrData.phone !== undefined ? hrData.phone : (prevUserData.phone || ''),
+        rutOrDni: hrData.rutOrDni !== undefined ? hrData.rutOrDni : (prevUserData.rutOrDni || ''),
+        hrNotes: hrData.hrNotes !== undefined ? hrData.hrNotes : (prevUserData.hrNotes || ''),
+        billing: {
+          ...(prevUserData.billing || {}),
+          ...(hrData.billing || {})
+        },
+        ...(primaryMem?.linkedAthleteId ? {
+          linkedAthleteId: primaryMem.linkedAthleteId,
+          linkedAthleteName: primaryMem.linkedAthleteName || targetName,
+          linkedGymId: resolvedPrimaryId
+        } : {}),
+        updatedAt: serverTimestamp()
+      };
+
+      await setDoc(userRef, updatePayload, { merge: false });
+
+      // 5. Si tiene ficha de atleta en 2+ sedes, sincronizar sus PRs históricos automáticamente
+      if (athleteGymCount >= 2) {
+        await syncAthleteRecordsAcrossGyms(uid, true);
+      }
+
+      showNotification(`Ficha RRHH y ${selectedGymIds.length} sede(s) guardadas para ${targetName}.`);
+      return true;
+    } catch (e) {
+      console.error('Error guardando ficha RRHH y membresías:', e);
+      showNotification('Error al guardar ficha RRHH: ' + e.message, true);
+      return false;
+    }
+  };
+
+  // Registrar un pago de mensualidad en 1 clic (actualiza estado a 'paid' y avanza vencimiento +1 mes)
+  const recordUserPayment = async ({ uid, amount, method = 'Transferencia', note = '', currency = 'CLP', planName = '' }) => {
+    try {
+      if (!uid) return false;
+      const userRef = doc(registeredUsersRef, uid);
+      const snap = await getDoc(userRef);
+      const prev = snap.exists() ? (snap.data() || {}) : {};
+      const prevBilling = prev.billing || {};
+
+      const today = new Date();
+      const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+      const nextMonth = new Date(today.getFullYear(), today.getMonth() + 1, today.getDate());
+      const nextDueStr = `${nextMonth.getFullYear()}-${String(nextMonth.getMonth() + 1).padStart(2, '0')}-${String(nextMonth.getDate()).padStart(2, '0')}`;
+
+      const finalAmount = Number(amount ?? prevBilling.monthlyFee ?? 0);
+      const entry = {
+        id: `pay_${Date.now()}`,
+        date: todayStr,
+        amount: finalAmount,
+        currency: currency || prevBilling.currency || 'CLP',
+        method: method || prevBilling.paymentMethod || 'Transferencia',
+        note: note || `Mensualidad ${planName || prevBilling.planName || 'Estándar'}`,
+        recordedBy: currentUser?.email || 'Super Admin'
+      };
+
+      const history = [entry, ...(Array.isArray(prevBilling.paymentHistory) ? prevBilling.paymentHistory : [])].slice(0, 36);
+
+      await setDoc(userRef, {
+        billing: {
+          ...prevBilling,
+          planName: planName || prevBilling.planName || 'Mensualidad Estándar',
+          monthlyFee: finalAmount,
+          currency: entry.currency,
+          paymentStatus: 'paid',
+          lastPaymentDate: todayStr,
+          nextDueDate: nextDueStr,
+          paymentMethod: entry.method,
+          paymentHistory: history
+        },
+        updatedAt: serverTimestamp()
+      }, { merge: true });
+
+      showNotification(`Pago registrado para ${prev.displayName || prev.email}. Próximo vencimiento: ${nextDueStr}.`);
+      return true;
+    } catch (e) {
+      console.error('Error registrando pago:', e);
+      showNotification('Error al registrar pago: ' + e.message, true);
+      return false;
+    }
+  };
+
   const createOrUpdateGym = async ({ id, name, description = '' }) => {
     try {
       const cleanId = id.trim().replace(/[^a-zA-Z0-9_-]/g, '_');
@@ -3135,6 +3621,9 @@ export const AppProvider = ({ children }) => {
       allowedGyms,
       assignUserRoleAndGym,
       removeUserGymMembership,
+      saveUserMembershipsAndHR,
+      recordUserPayment,
+      syncAthleteRecordsAcrossGyms,
       createOrUpdateGym,
       createMyGym,
       deleteRegisteredUser,

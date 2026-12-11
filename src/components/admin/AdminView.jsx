@@ -35,6 +35,7 @@ import { GROUP_COLORS } from '../athletes/GroupManagementModal';
 import { DEFAULT_APK_URL, CURRENT_APP_VERSION } from '../../utils/updateManager';
 import { DEFAULT_GYM_ID } from '../../config/firebase';
 import { UserAvatar } from '../common/UserAvatar';
+import { UsersHRDashboard } from './UsersHRDashboard';
 
 export const AdminView = () => {
   const { 
@@ -487,7 +488,7 @@ export const AdminView = () => {
             }`}
           >
             <Users className="w-4 h-4" />
-            <span>Usuarios & Roles ({unifiedUsers.length})</span>
+            <span>RRHH & Usuarios ({registeredUsers.length})</span>
             {pendingCount > 0 && (
               <span className="px-1.5 py-0.2 rounded-full bg-red-600 text-white text-[10px] font-black animate-pulse">
                 {pendingCount} nuevos
@@ -549,260 +550,11 @@ export const AdminView = () => {
       </div>
 
       {/* ========================================================= */}
-      {/* TAB 1: GESTIÓN DE USUARIOS, ROLES & GIMNASIOS             */}
+      {/* TAB 1: DASHBOARD RRHH, MULTI-SEDE & MENSUALIDADES         */}
       {/* ========================================================= */}
       {activeTab === 'users' && (
-        <div className="space-y-4 animate-in fade-in">
-          {/* Resumen Rápido de Usuarios */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-            <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-3">
-              <span className="text-[10px] uppercase font-bold text-slate-400 block">Total Usuarios</span>
-              <span className="text-lg font-black text-white font-mono">{unifiedUsers.length}</span>
-            </div>
-            <div className={`border rounded-2xl p-3 ${pendingCount > 0 ? 'bg-amber-950/25 border-amber-500/40' : 'bg-slate-900/90 border-slate-800'}`}>
-              <span className="text-[10px] uppercase font-bold text-amber-400 block">Sin Rol / Nuevos</span>
-              <span className="text-lg font-black text-amber-300 font-mono">{pendingCount}</span>
-            </div>
-            <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-3">
-              <span className="text-[10px] uppercase font-bold text-red-400 block">Head Coaches</span>
-              <span className="text-lg font-black text-white font-mono">
-                {unifiedUsers.filter(u => u.role === 'head_coach' || u.role === 'super_admin').length}
-              </span>
-            </div>
-            <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-3">
-              <span className="text-[10px] uppercase font-bold text-emerald-400 block">Entrenadores</span>
-              <span className="text-lg font-black text-white font-mono">
-                {unifiedUsers.filter(u => u.role === 'coach' || u.role === 'assistant').length}
-              </span>
-            </div>
-          </div>
-
-          {/* Selector de Gimnasio Activo para Supervisión */}
-          <div className="bg-slate-900/90 border border-amber-500/20 rounded-2xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5">
-              <Database className="w-4 h-4 text-amber-400 shrink-0" />
-              <div className="text-xs">
-                <span className="text-slate-400">Gimnasio en vista: </span>
-                <strong className="text-white">
-                  {registeredGyms.find(g => g.id === activeGymId)?.name || (activeGymId === DEFAULT_GYM_ID ? 'Gimnasio Principal (Máxima Potencia)' : activeGymId)}
-                </strong>
-              </div>
-            </div>
-            <div className="flex items-center gap-2">
-              <select
-                value={activeGymId || DEFAULT_GYM_ID}
-                onChange={(e) => switchGym(e.target.value)}
-                className="bg-slate-800 border border-slate-700 rounded-xl py-1.5 px-3 text-xs text-white font-semibold focus:outline-none focus:ring-2 focus:ring-amber-500"
-              >
-                <option value={DEFAULT_GYM_ID}>Gimnasio Principal ({DEFAULT_GYM_ID.slice(0, 6)}...)</option>
-                {registeredGyms.filter(g => g.id !== DEFAULT_GYM_ID).map(g => (
-                  <option key={g.id} value={g.id}>{g.name} ({g.id})</option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          {/* Barra de Filtros y Acción */}
-          <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3 bg-slate-900 border border-slate-800 p-4 rounded-2xl">
-            <div className="flex flex-wrap items-center gap-2.5 flex-1">
-              <div className="relative flex-1 min-w-[200px] max-w-sm">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  placeholder="Buscar por nombre, correo o gimnasio..."
-                  className="w-full bg-slate-800 border border-slate-700 rounded-xl py-2 pl-9 pr-3 text-xs text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-amber-500"
-                />
-              </div>
-
-              <select
-                value={roleFilter}
-                onChange={(e) => setRoleFilter(e.target.value)}
-                className="bg-slate-800 border border-slate-700 rounded-xl py-2 px-3 text-xs text-slate-300 focus:outline-none focus:ring-2 focus:ring-amber-500"
-              >
-                <option value="all">Todos los roles</option>
-                <option value="pending">Sin rol / Pendientes ({pendingCount})</option>
-                <option value="head_coach">Head Coach</option>
-                <option value="coach">Entrenador</option>
-                <option value="assistant">Asistente</option>
-                <option value="athlete">Atleta</option>
-                <option value="suspended">Suspendidos</option>
-              </select>
-
-              <select
-                value={gymFilter}
-                onChange={(e) => setGymFilter(e.target.value)}
-                className="bg-slate-800 border border-slate-700 rounded-xl py-2 px-3 text-xs text-slate-300 focus:outline-none focus:ring-2 focus:ring-amber-500"
-              >
-                <option value="all">Todos los gimnasios</option>
-                <option value={DEFAULT_GYM_ID}>Mi Gimnasio Principal</option>
-                {registeredGyms.filter(g => g.id !== DEFAULT_GYM_ID).map(g => (
-                  <option key={g.id} value={g.id}>{g.name}</option>
-                ))}
-              </select>
-            </div>
-
-            <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-slate-950/70 border border-slate-800 text-[11px] text-slate-400 shrink-0">
-              <UserCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-              <span>Los usuarios aparecen automáticamente al iniciar sesión con Google</span>
-            </div>
-          </div>
-
-          {/* Directorio de Usuarios */}
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-            {filteredUsers.map((coach) => {
-              const isSuper = coach.email?.toLowerCase().includes('bayron.quezada') || coach.email?.toLowerCase().includes('unchainedfreemusic') || coach.role === 'super_admin';
-              const isPending = !isSuper && coach.role === 'pending';
-              const isCurrent = currentUser?.email && coach.email && currentUser.email.toLowerCase() === coach.email.toLowerCase();
-
-              return (
-                <div 
-                  key={coach.id}
-                  className={`p-5 rounded-2xl border transition-all flex flex-col justify-between gap-4 ${
-                    isSuper 
-                      ? 'bg-gradient-to-br from-slate-900 via-slate-900 to-amber-950/20 border-amber-500/40 shadow-lg' 
-                      : isPending
-                      ? 'bg-gradient-to-br from-slate-900 to-red-950/20 border-amber-500/50 shadow-md'
-                      : coach.status === 'suspended'
-                      ? 'bg-slate-950/60 border-red-950/40 opacity-70'
-                      : 'bg-slate-900/90 border-slate-800 hover:border-slate-700'
-                  }`}
-                >
-                  <div>
-                    <div className="flex items-start justify-between gap-3 mb-3">
-                      <div className="flex items-center gap-3 min-w-0">
-                        <UserAvatar
-                          profile={coach}
-                          name={coach.name}
-                          email={coach.email}
-                          color={coach.color}
-                          size="lg"
-                          showCrown={isSuper}
-                        />
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            <h4 className="text-sm font-bold text-white truncate">{coach.name}</h4>
-                            {coach.nickname && (
-                              <span className="text-[10px] text-amber-300 font-mono truncate">
-                                @{coach.nickname}
-                              </span>
-                            )}
-                            {isCurrent && (
-                              <span className="text-[9px] bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 px-1.5 py-0.2 rounded font-bold">
-                                Tú
-                              </span>
-                            )}
-                          </div>
-                          <p className="text-xs text-slate-400 truncate">
-                            {coach.title || 'Usuario'}
-                            {coach.specialty ? ` • ${coach.specialty}` : ''}
-                          </p>
-                        </div>
-                      </div>
-
-                      <span className={`text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full border shrink-0 ${
-                        isSuper
-                          ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
-                          : isPending
-                          ? 'bg-amber-500/20 text-amber-300 border-amber-500/50 animate-pulse'
-                          : coach.role === 'head_coach'
-                          ? 'bg-red-500/20 text-red-300 border-red-500/40'
-                          : coach.role === 'assistant'
-                          ? 'bg-blue-500/20 text-blue-300 border-blue-500/40'
-                          : coach.role === 'athlete'
-                          ? 'bg-cyan-500/20 text-cyan-300 border-cyan-500/40'
-                          : 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
-                      }`}>
-                        {isSuper ? 'Super Admin' : isPending ? 'Sin Rol' : coach.role === 'head_coach' ? 'Head Coach' : coach.role === 'assistant' ? 'Asistente' : coach.role === 'athlete' ? 'Atleta' : 'Entrenador'}
-                      </span>
-                    </div>
-
-                    {/* Detalles de cuenta */}
-                    <div className="space-y-1.5 pt-2 border-t border-slate-800/80 text-xs text-slate-400">
-                      <div className="flex items-center gap-2 truncate">
-                        <Mail className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-                        <span className="truncate font-mono">
-                          {coach.email || <span className="text-slate-600 italic">Sin correo vinculado</span>}
-                        </span>
-                      </div>
-
-                      <div className="flex items-start gap-2">
-                        <Database className="w-3.5 h-3.5 text-amber-400 shrink-0 mt-0.5" />
-                        {coach.gymMemberships && Object.keys(coach.gymMemberships).length > 1 ? (
-                          <div className="flex flex-wrap gap-1 min-w-0">
-                            {Object.entries(coach.gymMemberships).map(([gId, mem]) => (
-                              <span
-                                key={gId}
-                                className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-800 text-slate-200 border border-slate-700"
-                              >
-                                <span className="truncate max-w-[110px]">
-                                  {registeredGyms.find(g => g.id === gId)?.name || mem?.gymName || gId}
-                                </span>
-                                <span className="text-[9px] text-amber-400 uppercase">({mem?.role || 'coach'})</span>
-                              </span>
-                            ))}
-                          </div>
-                        ) : (
-                          <span className="truncate text-slate-300 font-medium">
-                            {coach.assignedGymName || 'Gimnasio Principal'}
-                          </span>
-                        )}
-                      </div>
-
-                      <div className="flex items-center gap-2">
-                        <Layers className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-                        <span>
-                          {coach.role === 'athlete'
-                            ? (coach.linkedAthleteName ? `Ficha unificada: ${coach.linkedAthleteName}` : 'Perfil de Atleta')
-                            : coach.canViewAllAthletes 
-                            ? 'Acceso a todos los atletas' 
-                            : `${coach.assignedGroupIds?.length || 0} cuadrillas asignadas`}
-                        </span>
-                      </div>
-
-                      <div className="flex items-center gap-2">
-                        <KeyRound className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-                        <span>{coach.pin ? 'PIN de 4 dígitos activado' : 'Sin PIN de protección'}</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Acciones de gestión */}
-                  <div className="flex items-center justify-between gap-2 pt-3 border-t border-slate-800">
-                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md ${
-                      coach.status === 'suspended'
-                        ? 'bg-red-950/40 text-red-400 border border-red-800/40'
-                        : 'bg-emerald-950/40 text-emerald-400 border border-emerald-800/40'
-                    }`}>
-                      {coach.status === 'suspended' ? 'Suspendido' : 'Activo'}
-                    </span>
-
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        onClick={() => handleOpenEditUser(coach)}
-                        className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-300 hover:text-amber-200 text-[11px] font-bold transition-colors"
-                        title="Asignar rol, gimnasio y cuadrillas"
-                      >
-                        <Edit3 className="w-3.5 h-3.5" />
-                        <span>Asignar Rol / Gym</span>
-                      </button>
-
-                      {!isSuper && (
-                        <button
-                          onClick={() => setUserToDelete(coach)}
-                          className="p-1.5 rounded-lg bg-red-950/40 hover:bg-red-900/60 text-red-400 hover:text-red-300 transition-colors"
-                          title="Eliminar usuario"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
+        <div className="animate-in fade-in">
+          <UsersHRDashboard />
         </div>
       )}
 
@@ -890,7 +642,7 @@ export const AdminView = () => {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {(registeredGyms.length > 0 ? registeredGyms : [{ id: DEFAULT_GYM_ID, name: 'Gimnasio Principal (Máxima Potencia)', isDefault: true }]).map((gym) => {
               const isActive = activeGymId === gym.id;
-              const gymUsersCount = unifiedUsers.filter(u => u.assignedGymId === gym.id).length;
+              const gymUsersCount = registeredUsers.filter(u => u.assignedGymId === gym.id || Boolean(u.gymMemberships?.[gym.id])).length;
               return (
                 <div
                   key={gym.id}
