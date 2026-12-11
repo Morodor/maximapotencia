@@ -130,12 +130,12 @@ export const Sidebar = () => {
             >
               <div className="flex items-center gap-2.5">
                 <Crown className={`w-3.5 h-3.5 ${currentPanel === 'admin' ? 'text-slate-950 fill-slate-950' : 'text-amber-400'}`} />
-                <span>Super Admin</span>
+                <span>Admin Suite</span>
               </div>
               <span className={`text-[9px] uppercase px-1.5 py-0.2 rounded font-black tracking-wider ${
                 currentPanel === 'admin' ? 'bg-slate-950 text-amber-300' : 'bg-amber-500/20 text-amber-300'
               }`}>
-                Panel
+                Suite
               </span>
             </button>
           )}

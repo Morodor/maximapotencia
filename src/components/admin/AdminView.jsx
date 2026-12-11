@@ -38,7 +38,7 @@ import { UserAvatar } from '../common/UserAvatar';
 import { GymQuickSwitcher } from '../common/GymQuickSwitcher';
 import { UsersHRDashboard } from './UsersHRDashboard';
 
-export const AdminView = () => {
+export const AdminView = ({ embeddedSection = null }) => {
   const { 
     currentUser, 
     isSuperAdmin, 
@@ -69,7 +69,9 @@ export const AdminView = () => {
     setCurrentPanel
   } = useApp();
 
-  const [activeTab, setActiveTab] = useState('users'); // 'users' | 'release' | 'broadcast' | 'telemetry'
+  const [internalTab, setInternalTab] = useState(embeddedSection || 'users');
+  const activeTab = embeddedSection || internalTab;
+  const setActiveTab = setInternalTab;
 
   // ==================== ESTADO TAB 1: USUARIOS & GIMNASIOS ====================
   const [searchTerm, setSearchTerm] = useState('');
@@ -441,7 +443,9 @@ export const AdminView = () => {
 
   return (
     <div className="space-y-6 pb-12 animate-in fade-in duration-200">
-      {/* Cabecera Principal Super Admin */}
+      {/* Cabecera Principal Super Admin (oculta cuando se embebe dentro de AdminSuiteShell) */}
+      {!embeddedSection && (
+      <>
       <div className="relative overflow-hidden bg-gradient-to-r from-slate-900 via-slate-900 to-amber-950/40 border border-amber-500/30 rounded-3xl p-6 sm:p-8 shadow-2xl">
         <div className="absolute top-0 right-0 w-96 h-96 bg-amber-500/5 rounded-full blur-3xl pointer-events-none" />
 
@@ -552,6 +556,8 @@ export const AdminView = () => {
 
       {/* Selector Híbrido de Gimnasio (Desplegable + Botones Rápidos Más Usados) */}
       <GymQuickSwitcher maxQuickButtons={4} label="Sede Activa en Supervisión • Super Admin" />
+      </>
+      )}
 
       {/* ========================================================= */}
       {/* TAB 1: DASHBOARD RRHH, MULTI-SEDE & MENSUALIDADES         */}

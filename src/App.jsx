@@ -1,4 +1,4 @@
-import React, { Suspense, lazy } from 'react';
+import React, { Suspense, lazy, useEffect } from 'react';
 import { AppProvider, useApp } from './context/AppContext';
 import { Sidebar } from './components/layout/Sidebar';
 import { Header } from './components/layout/Header';
@@ -25,7 +25,7 @@ const UtilitiesView = lazy(() => import('./components/utilities/UtilitiesView').
 const AchievementsView = lazy(() => import('./components/achievements/AchievementsView').then(m => ({ default: m.AchievementsView })));
 const GuideView = lazy(() => import('./components/guide/GuideView').then(m => ({ default: m.GuideView })));
 const SettingsView = lazy(() => import('./components/settings/SettingsView').then(m => ({ default: m.SettingsView })));
-const AdminView = lazy(() => import('./components/admin/AdminView').then(m => ({ default: m.AdminView })));
+const AdminSuiteShell = lazy(() => import('./admin-suite/AdminSuiteShell').then(m => ({ default: m.AdminSuiteShell })));
 
 const ModuleFallback = () => (
   <div className="flex flex-col items-center justify-center min-h-[50vh] p-8 text-center animate-in fade-in">
@@ -37,7 +37,32 @@ const ModuleFallback = () => (
 );
 
 const MainContent = () => {
-  const { currentPanel, loading, isUpdateModalOpen, setIsUpdateModalOpen, currentAppVersion } = useApp();
+  const { currentPanel, setCurrentPanel, isSuperAdmin, isUpdateModalOpen, setIsUpdateModalOpen, currentAppVersion } = useApp();
+
+  // Permitir entrada directa vía URL /admin para Super Admin
+  useEffect(() => {
+    if (typeof window !== 'undefined' && isSuperAdmin && window.location.pathname === '/admin') {
+      setCurrentPanel('admin');
+    }
+  }, [isSuperAdmin, setCurrentPanel]);
+
+  // Suite de Administración independiente (entorno completo con su propio menú y gestión)
+  if (currentPanel === 'admin') {
+    return (
+      <>
+        <ErrorBoundary resetKey="admin-suite" moduleName="AdminSuite">
+          <Suspense fallback={<ModuleFallback />}>
+            <AdminSuiteShell />
+          </Suspense>
+        </ErrorBoundary>
+        <Notification />
+        <UpdateModal
+          isOpen={isUpdateModalOpen}
+          onClose={() => setIsUpdateModalOpen(false)}
+        />
+      </>
+    );
+  }
 
   const renderPanel = () => {
     switch (currentPanel) {
@@ -65,8 +90,6 @@ const MainContent = () => {
         return <GuideView />;
       case 'settings':
         return <SettingsView />;
-      case 'admin':
-        return <AdminView />;
       default:
         return <DashboardView />;
     }

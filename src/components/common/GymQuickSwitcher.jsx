@@ -36,7 +36,8 @@ export const GymQuickSwitcher = ({
   className = ''
 }) => {
   const { allowedGyms, registeredGyms, activeGymId, switchGym, isSuperAdmin } = useApp();
-  const [usageMap, setUsageMap] = useState(() => readUsageCounts());
+  // Snapshot de uso solo al montar (no reordena botones en vivo al hacer clic)
+  const [initialUsageMap] = useState(() => readUsageCounts());
 
   // Construir lista estable y ordenada de sedes disponibles
   const gymList = useMemo(() => {
@@ -53,33 +54,42 @@ export const GymQuickSwitcher = ({
     });
   }, [allowedGyms, registeredGyms]);
 
-  // Top sedes más utilizadas (garantizando incluir la activa)
+  // Seleccionar hasta maxQuickButtons sedes más usadas, pero SIEMPRE mostrarlas en orden fijo estable
   const quickGyms = useMemo(() => {
-    const sortedByUsage = [...gymList].sort((a, b) => {
-      const ca = Number(usageMap[a.id]) || 0;
-      const cb = Number(usageMap[b.id]) || 0;
+    if (gymList.length <= maxQuickButtons) {
+      return gymList;
+    }
+
+    const byUsage = [...gymList].sort((a, b) => {
+      const ca = Number(initialUsageMap[a.id]) || 0;
+      const cb = Number(initialUsageMap[b.id]) || 0;
       if (cb !== ca) return cb - ca;
       if (a.id === DEFAULT_GYM_ID) return -1;
       if (b.id === DEFAULT_GYM_ID) return 1;
       return (a.name || a.id).localeCompare(b.name || b.id);
     });
 
-    const top = sortedByUsage.slice(0, maxQuickButtons);
-    if (activeGymId && !top.some(g => g.id === activeGymId)) {
+    const picked = byUsage.slice(0, maxQuickButtons);
+    if (activeGymId && !picked.some(g => g.id === activeGymId)) {
       const activeObj = gymList.find(g => g.id === activeGymId);
       if (activeObj) {
-        top.pop();
-        top.unshift(activeObj);
+        picked[picked.length - 1] = activeObj;
       }
     }
-    return top;
-  }, [gymList, usageMap, maxQuickButtons, activeGymId]);
+
+    // Orden fijo y predecible: Principal primero, luego alfabético (nunca salta de posición)
+    return picked.sort((a, b) => {
+      if (a.id === DEFAULT_GYM_ID) return -1;
+      if (b.id === DEFAULT_GYM_ID) return 1;
+      return (a.name || a.id).localeCompare(b.name || b.id);
+    });
+  }, [gymList, initialUsageMap, maxQuickButtons, activeGymId]);
 
   if (gymList.length <= 1 && !isSuperAdmin) return null;
 
   const handleSelectGym = (gymId) => {
     if (!gymId || gymId === activeGymId) return;
-    setUsageMap(bumpUsageCount(gymId));
+    bumpUsageCount(gymId);
     switchGym(gymId);
   };
 
