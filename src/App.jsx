@@ -12,6 +12,7 @@ import { AnnouncementBanner } from './components/system/AnnouncementBanner';
 import { JoinGymOnboardingModal } from './components/gym/JoinGymOnboardingModal';
 import { GymInviteModal } from './components/gym/GymInviteModal';
 import { PendingJoinRequestsModal } from './components/gym/PendingJoinRequestsModal';
+import { WelcomeAuthGate } from './components/auth/WelcomeAuthGate';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { Loader2, KeyRound, Bell, Clock } from 'lucide-react';
 
@@ -48,6 +49,8 @@ const MainContent = () => {
     setIsUpdateModalOpen,
     currentAppVersion,
     currentUser,
+    authResolved,
+    isGuestMode,
     setIsAuthModalOpen,
     pendingInviteCode,
     isFreeSoloPlan,
@@ -63,6 +66,25 @@ const MainContent = () => {
       setCurrentPanel('admin');
     }
   }, [canAccessAdminSuite, setCurrentPanel]);
+
+  // Mientras Firebase Auth verifica si existe sesión activa
+  if (!authResolved) {
+    return (
+      <div className="min-h-screen w-full bg-slate-950 flex items-center justify-center">
+        <ModuleFallback />
+      </div>
+    );
+  }
+
+  // Visitantes sin sesión (ej. modo incógnito o link de invitación): pantalla directa de acceso/registro (cero fuga de datos de clubes)
+  if (!currentUser && !isGuestMode) {
+    return (
+      <>
+        <WelcomeAuthGate />
+        <Notification />
+      </>
+    );
+  }
 
   // Suite de Administración independiente (entorno completo con su propio menú y gestión)
   if (currentPanel === 'admin') {

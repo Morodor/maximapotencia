@@ -371,6 +371,7 @@ export const AppProvider = ({ children }) => {
 
   // Estados de Autenticación Oficial (Firebase Auth) & Multi-Usuario
   const [currentUser, setCurrentUser] = useState(null);
+  const [authResolved, setAuthResolved] = useState(false);
   const [currentUserProfile, setCurrentUserProfile] = useState(null);
   const [registeredUsers, setRegisteredUsers] = useState([]);
   const [registeredGyms, setRegisteredGyms] = useState([]);
@@ -567,6 +568,7 @@ export const AppProvider = ({ children }) => {
     let unsubUserProfile = null;
     const unsubAuth = onAuthStateChanged(auth, async (user) => {
       setCurrentUser(user);
+      setAuthResolved(true);
       if (unsubUserProfile) {
         unsubUserProfile();
         unsubUserProfile = null;
@@ -965,8 +967,30 @@ export const AppProvider = ({ children }) => {
     showNotification('Gimnasio restablecido al principal.');
   };
 
-  // Cargar datos en tiempo real desde Firestore (con caché offline en disco)
+  // Cargar datos en tiempo real desde Firestore (solo usuarios autenticados — cero fuga de datos privados a visitantes)
   useEffect(() => {
+    if (!currentUser) {
+      if (isGuestMode) {
+        setAthletes(getGuestStorage(GUEST_STORAGE_KEYS.ATHLETES, []));
+        setGroups(getGuestStorage(GUEST_STORAGE_KEYS.GROUPS, []));
+        setRmRecords(getGuestStorage(GUEST_STORAGE_KEYS.RM, []));
+        setPowerRecords(getGuestStorage(GUEST_STORAGE_KEYS.POWER, []));
+        setSessions(getGuestStorage(GUEST_STORAGE_KEYS.SESSIONS, []));
+      } else {
+        setAthletes([]);
+        setGroups([]);
+        setRmRecords([]);
+        setPowerRecords([]);
+        setSessions([]);
+      }
+      setCoaches([]);
+      setWellnessLogs([]);
+      setMesocycles([]);
+      setExercises(DEFAULT_EXERCISES_DATA);
+      setLoading(false);
+      return () => {};
+    }
+
     console.log(`Conectando listeners en tiempo real a Firebase para Gym ID: ${activeGymId}...`);
     setLoading(true);
 
@@ -974,14 +998,6 @@ export const AppProvider = ({ children }) => {
 
     const unsubAthletes = onSnapshot(refs.athletesRef, (snapshot) => {
       const list = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
-      if (!currentUser && isGuestMode) {
-        const local = getGuestStorage(GUEST_STORAGE_KEYS.ATHLETES, null);
-        if (local !== null) {
-          setAthletes(local);
-          setLoading(false);
-          return;
-        }
-      }
       setAthletes(list);
       setLoading(false);
     }, (err) => {
@@ -991,13 +1007,6 @@ export const AppProvider = ({ children }) => {
 
     const unsubGroups = onSnapshot(refs.groupsRef, (snapshot) => {
       const list = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
-      if (!currentUser && isGuestMode) {
-        const local = getGuestStorage(GUEST_STORAGE_KEYS.GROUPS, null);
-        if (local !== null) {
-          setGroups(local);
-          return;
-        }
-      }
       setGroups(list);
     }, (err) => console.warn("Aviso al cargar grupos:", err));
 
@@ -1023,37 +1032,16 @@ export const AppProvider = ({ children }) => {
 
     const unsubRM = onSnapshot(refs.rmRecordsRef, (snapshot) => {
       const list = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
-      if (!currentUser && isGuestMode) {
-        const local = getGuestStorage(GUEST_STORAGE_KEYS.RM, null);
-        if (local !== null) {
-          setRmRecords(local);
-          return;
-        }
-      }
       setRmRecords(list);
     }, (err) => console.warn("Aviso al cargar 1RM:", err));
 
     const unsubPower = onSnapshot(refs.powerRecordsRef, (snapshot) => {
       const list = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
-      if (!currentUser && isGuestMode) {
-        const local = getGuestStorage(GUEST_STORAGE_KEYS.POWER, null);
-        if (local !== null) {
-          setPowerRecords(local);
-          return;
-        }
-      }
       setPowerRecords(list);
     }, (err) => console.warn("Aviso al cargar potencia:", err));
 
     const unsubSessions = onSnapshot(refs.sessionsRef, (snapshot) => {
       const list = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
-      if (!currentUser && isGuestMode) {
-        const local = getGuestStorage(GUEST_STORAGE_KEYS.SESSIONS, null);
-        if (local !== null) {
-          setSessions(local);
-          return;
-        }
-      }
       setSessions(list);
     }, (err) => console.warn("Aviso al cargar sesiones:", err));
 
@@ -1199,7 +1187,7 @@ export const AppProvider = ({ children }) => {
       }
       clearInterval(pollInterval);
     };
-  }, [activeGymId]);
+  }, [activeGymId, currentUser, isGuestMode]);
 
   // Operaciones de Atletas (con Historial Automático de Peso Corporal Mensual e IWF)
   const buildUpdatedWeightFields = (existingAthlete, incomingData) => {
@@ -4734,6 +4722,15 @@ export const AppProvider = ({ children }) => {
       pendingInviteCode,
       pendingInviteGroup,
       clearPendingInvite,
+      setPendingInviteCode: (val) => {
+        const clean = String(val || '').trim().toUpperCase();
+        setPendingInviteCode(clean);
+        try {
+          if (clean) localStorage.setItem('mp_pending_invite_code', clean);
+          else localStorage.removeItem('mp_pending_invite_code');
+        } catch {}
+      },
+      authResolved,
       isJoinModalOpen,
       setIsJoinModalOpen,
       isInviteModalOpen,
