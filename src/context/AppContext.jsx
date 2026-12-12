@@ -2923,9 +2923,35 @@ export const AppProvider = ({ children }) => {
       const userRef = doc(registeredUsersRef, reqObj.uid);
       const userSnap = await getDoc(userRef);
       const prevUser = userSnap.exists() ? (userSnap.data() || {}) : {};
-      const defaultAvatarUrl = prevUser.avatarUrl || prevUser.photoURL || reqObj.photoURL || '';
-      const defaultAvatarType = prevUser.avatarType || (defaultAvatarUrl ? 'photo' : 'initials');
-      const defaultNickname = prevUser.nickname || '';
+      let sourceBio = {};
+      const existingMems = prevUser.gymMemberships && typeof prevUser.gymMemberships === 'object' ? prevUser.gymMemberships : {};
+      for (const [prevGId, prevMem] of Object.entries(existingMems)) {
+        if (prevMem?.linkedAthleteId) {
+          try {
+            const prevAthSnap = await getDoc(doc(getGymRefs(prevGId).athletesRef, prevMem.linkedAthleteId));
+            if (prevAthSnap.exists()) {
+              const bd = prevAthSnap.data() || {};
+              const athAv = bd.avatarUrl || bd.photoUrl || bd.photoURL || '';
+              sourceBio = {
+                sex: sourceBio.sex || bd.sex || '',
+                weight: sourceBio.weight || bd.weight || '',
+                height: sourceBio.height || bd.height || '',
+                dob: sourceBio.dob || bd.dob || '',
+                position: sourceBio.position || bd.position || '',
+                nickname: sourceBio.nickname || bd.nickname || '',
+                avatarUrl: sourceBio.avatarUrl || athAv,
+                avatarType: sourceBio.avatarUrl ? sourceBio.avatarType : (athAv ? (bd.avatarType || 'photo') : (sourceBio.avatarType || bd.avatarType || '')),
+                avatarPreset: sourceBio.avatarPreset || bd.avatarPreset || '',
+                color: sourceBio.color || bd.color || ''
+              };
+            }
+          } catch (_) {}
+        }
+      }
+      const defaultAvatarUrl = sourceBio.avatarUrl || prevUser.avatarUrl || prevUser.photoURL || reqObj.photoURL || '';
+      const defaultAvatarType = sourceBio.avatarType || prevUser.avatarType || (defaultAvatarUrl ? 'photo' : 'initials');
+      const defaultAvatarPreset = sourceBio.avatarPreset || prevUser.avatarPreset || 'weightlifter';
+      const defaultNickname = sourceBio.nickname || prevUser.nickname || '';
 
       // 2. Buscar o crear ficha de atleta en el gimnasio destino
       const athSnap = await getDocs(targetGymRefs.athletesRef);
@@ -2944,11 +2970,15 @@ export const AppProvider = ({ children }) => {
         const nextGroups = assignedGroup
           ? Array.from(new Set([...(Array.isArray(prevAth.groupIds) ? prevAth.groupIds : []), assignedGroup]))
           : (prevAth.groupIds || []);
+        const hasOwnPhoto = Boolean(prevAth.avatarUrl || prevAth.photoUrl || prevAth.photoURL);
         await updateDoc(doc(targetGymRefs.athletesRef, athleteId), {
           uid: reqObj.uid,
           email: normEmail || prevAth.email || '',
-          ...(!prevAth.avatarUrl && defaultAvatarUrl ? { avatarUrl: defaultAvatarUrl, avatarType: defaultAvatarType } : {}),
+          ...(!hasOwnPhoto && defaultAvatarUrl ? { avatarUrl: defaultAvatarUrl, photoUrl: defaultAvatarUrl, avatarType: defaultAvatarType } : {}),
           ...(!prevAth.nickname && defaultNickname ? { nickname: defaultNickname } : {}),
+          ...(!prevAth.weight && sourceBio.weight ? { weight: sourceBio.weight } : {}),
+          ...(!prevAth.height && sourceBio.height ? { height: sourceBio.height } : {}),
+          ...(!prevAth.dob && sourceBio.dob ? { dob: sourceBio.dob } : {}),
           ...(assignedGroup ? { groupIds: nextGroups } : {}),
           updatedAt: serverTimestamp()
         });
@@ -2958,10 +2988,16 @@ export const AppProvider = ({ children }) => {
           email: normEmail,
           name: athleteName,
           nickname: defaultNickname,
-          sex: prevUser.sex || 'M',
-          color: prevUser.color || '#ef4444',
+          sex: sourceBio.sex || prevUser.sex || 'M',
+          weight: sourceBio.weight || '',
+          height: sourceBio.height || '',
+          dob: sourceBio.dob || '',
+          position: sourceBio.position || '',
+          color: sourceBio.color || prevUser.color || '#ef4444',
           avatarType: defaultAvatarType,
           avatarUrl: defaultAvatarUrl,
+          photoUrl: defaultAvatarUrl,
+          avatarPreset: defaultAvatarPreset,
           ...(assignedGroup ? { groupIds: [assignedGroup] } : { groupIds: [] }),
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp()
@@ -3810,26 +3846,26 @@ export const AppProvider = ({ children }) => {
       // 0. Recolectar datos biométricos base del usuario si ya tiene ficha de atleta en alguna sede (para copiar al agregar nuevas sedes)
       const normNameStr = (s = '') => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
       const targetNormName = normNameStr(targetName);
-      let sourceBio = null;
+      let sourceBio = {};
       for (const [prevGId, prevMem] of Object.entries(prevMems)) {
         if (prevMem?.linkedAthleteId) {
           try {
             const prevAthSnap = await getDoc(doc(getGymRefs(prevGId).athletesRef, prevMem.linkedAthleteId));
             if (prevAthSnap.exists()) {
               const bd = prevAthSnap.data() || {};
-              const resolvedAvUrl = bd.avatarUrl || bd.photoUrl || prevUserData.avatarUrl || prevUserData.photoURL || '';
+              const athAvUrl = bd.avatarUrl || bd.photoUrl || bd.photoURL || '';
               sourceBio = {
-                sex: bd.sex || prevUserData.sex || 'M',
-                weight: bd.weight || '',
-                height: bd.height || '',
-                dob: bd.dob || '',
-                position: bd.position || '',
-                nickname: bd.nickname || prevUserData.nickname || '',
-                avatarUrl: resolvedAvUrl,
-                avatarType: bd.avatarType || prevUserData.avatarType || (resolvedAvUrl ? 'photo' : 'initials'),
-                color: bd.color || prevUserData.color || '#ef4444'
+                sex: sourceBio.sex || bd.sex || prevUserData.sex || 'M',
+                weight: sourceBio.weight || bd.weight || '',
+                height: sourceBio.height || bd.height || '',
+                dob: sourceBio.dob || bd.dob || '',
+                position: sourceBio.position || bd.position || '',
+                nickname: sourceBio.nickname || bd.nickname || prevUserData.nickname || '',
+                avatarUrl: sourceBio.avatarUrl || athAvUrl,
+                avatarType: sourceBio.avatarUrl ? sourceBio.avatarType : (athAvUrl ? (bd.avatarType || 'photo') : (sourceBio.avatarType || bd.avatarType || '')),
+                avatarPreset: sourceBio.avatarPreset || bd.avatarPreset || prevUserData.avatarPreset || '',
+                color: sourceBio.color || bd.color || prevUserData.color || '#ef4444'
               };
-              break;
             }
           } catch (_) {}
         }
@@ -3866,19 +3902,21 @@ export const AppProvider = ({ children }) => {
         if (wantsAthleteProfile) {
           const fallbackAvatarUrl = sourceBio?.avatarUrl || prevUserData.avatarUrl || prevUserData.photoURL || '';
           const fallbackAvatarType = sourceBio?.avatarType || prevUserData.avatarType || (fallbackAvatarUrl ? 'photo' : 'initials');
+          const fallbackAvatarPreset = sourceBio?.avatarPreset || prevUserData.avatarPreset || 'weightlifter';
           const fallbackNickname = sourceBio?.nickname || prevUserData.nickname || '';
 
           if (existingAthDoc) {
             resolvedAthleteId = existingAthDoc.id;
             const prevAth = existingAthDoc.data() || {};
             resolvedAthleteName = prevAth.name || targetName;
+            const hasOwnPhoto = Boolean(prevAth.avatarUrl || prevAth.photoUrl || prevAth.photoURL);
             await updateDoc(doc(refs.athletesRef, existingAthDoc.id), {
               uid,
               email: targetEmail || prevAth.email || '',
               ...(sourceBio && !prevAth.weight && sourceBio.weight ? { weight: sourceBio.weight } : {}),
               ...(sourceBio && !prevAth.height && sourceBio.height ? { height: sourceBio.height } : {}),
               ...(sourceBio && !prevAth.dob && sourceBio.dob ? { dob: sourceBio.dob } : {}),
-              ...(!prevAth.avatarUrl && fallbackAvatarUrl ? { avatarUrl: fallbackAvatarUrl, avatarType: fallbackAvatarType } : {}),
+              ...(!hasOwnPhoto && fallbackAvatarUrl ? { avatarUrl: fallbackAvatarUrl, photoUrl: fallbackAvatarUrl, avatarType: fallbackAvatarType } : {}),
               ...(!prevAth.nickname && fallbackNickname ? { nickname: fallbackNickname } : {}),
               updatedAt: serverTimestamp()
             });
@@ -3894,6 +3932,8 @@ export const AppProvider = ({ children }) => {
               dob: sourceBio?.dob || '',
               position: sourceBio?.position || '',
               avatarUrl: fallbackAvatarUrl,
+              photoUrl: fallbackAvatarUrl,
+              avatarPreset: fallbackAvatarPreset,
               color: sourceBio?.color || prevUserData.color || '#ef4444',
               avatarType: fallbackAvatarType,
               groupIds: [],
