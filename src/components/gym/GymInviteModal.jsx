@@ -58,7 +58,7 @@ export const GymInviteModal = () => {
   if (!isInviteModalOpen) return null;
 
   const inviteLink = pinCode
-    ? `https://maximapotencia.web.app/?invite=${encodeURIComponent(pinCode)}${selectedGroupId ? `&group=${encodeURIComponent(selectedGroupId)}` : ''}`
+    ? `https://maximapotencia.web.app/?invite=${encodeURIComponent(pinCode)}&gym=${encodeURIComponent(gymName)}${selectedGroupId ? `&group=${encodeURIComponent(selectedGroupId)}` : ''}`
     : '';
 
   const copyText = async (text, label) => {

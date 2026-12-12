@@ -13,6 +13,7 @@ import {
 import { useApp } from '../../context/AppContext';
 import { AuthModal, GoogleIcon } from './AuthModal';
 import { triggerLatestApkDownload } from '../../utils/updateManager';
+import { registeredGymsRef, getDocs } from '../../config/firebase';
 
 export const WelcomeAuthGate = () => {
   const {
@@ -26,6 +27,21 @@ export const WelcomeAuthGate = () => {
   } = useApp();
 
   const [pinDraft, setPinDraft] = useState(pendingInviteCode || '');
+  const [invitedGymName, setInvitedGymName] = useState(() => {
+    try {
+      if (typeof window !== 'undefined') {
+        const params = new URLSearchParams(window.location.search || '');
+        const fromUrl = (params.get('gym') || '').trim();
+        if (fromUrl) {
+          localStorage.setItem('mp_pending_invite_gym_name', fromUrl);
+          return fromUrl;
+        }
+      }
+      return (localStorage.getItem('mp_pending_invite_gym_name') || '').trim();
+    } catch {
+      return '';
+    }
+  });
   const [googleLoading, setGoogleLoading] = useState(false);
   const isNative = Capacitor.isNativePlatform();
 
@@ -34,6 +50,29 @@ export const WelcomeAuthGate = () => {
       setPinDraft(pendingInviteCode);
     }
   }, [pendingInviteCode]);
+
+  // Resolver nombre oficial del gimnasio desde Firestore cuando hay PIN (por link o escrito manualmente)
+  useEffect(() => {
+    const codeToCheck = String(pendingInviteCode || pinDraft || '').trim().toUpperCase();
+    if (codeToCheck.length < 4) {
+      if (!pendingInviteCode) setInvitedGymName('');
+      return;
+    }
+    let cancelled = false;
+    getDocs(registeredGymsRef)
+      .then((snap) => {
+        if (cancelled) return;
+        const match = snap.docs
+          .map(d => ({ id: d.id, ...d.data() }))
+          .find(g => (g.inviteCode || '').trim().toUpperCase() === codeToCheck);
+        if (match?.name) {
+          setInvitedGymName(match.name);
+          try { localStorage.setItem('mp_pending_invite_gym_name', match.name); } catch {}
+        }
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [pendingInviteCode, pinDraft]);
 
   const persistDraftPin = () => {
     const clean = String(pinDraft || '').trim().toUpperCase();
@@ -81,13 +120,18 @@ export const WelcomeAuthGate = () => {
         <div className="p-6 sm:p-7 space-y-5">
           {/* Si llegó con link de invitación */}
           {pendingInviteCode ? (
-            <div className="p-4 rounded-2xl bg-red-600/15 border border-red-500/40 space-y-1.5">
+            <div className="p-4 rounded-2xl bg-red-600/15 border border-red-500/40 space-y-2">
               <div className="flex items-center gap-2 text-red-400 text-xs font-black uppercase tracking-wider">
                 <Building2 className="w-4 h-4 shrink-0" />
-                <span>Invitación de Gimnasio Detectada</span>
+                <span>Invitación de Gimnasio</span>
               </div>
+              {invitedGymName && (
+                <p className="text-base font-black text-white tracking-tight">
+                  Te invitaron a unirte a {invitedGymName}
+                </p>
+              )}
               <p className="text-xs text-slate-200 leading-relaxed">
-                Código de registro activo:{' '}
+                PIN de registro:{' '}
                 <strong className="font-mono text-white px-1.5 py-0.5 rounded bg-red-600/30 border border-red-500/40">
                   {pendingInviteCode}
                 </strong>
@@ -109,6 +153,12 @@ export const WelcomeAuthGate = () => {
                 placeholder="Ej: UOH-6WZY (déjalo vacío para Plan Free)"
                 className="w-full px-4 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-white font-mono text-sm uppercase tracking-wider placeholder:font-sans placeholder:normal-case placeholder:tracking-normal placeholder:text-slate-500 focus:outline-none focus:border-red-500"
               />
+              {invitedGymName && pinDraft.trim().length >= 4 && (
+                <div className="px-3 py-2 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-xs text-emerald-300 flex items-center gap-2">
+                  <Building2 className="w-3.5 h-3.5 shrink-0" />
+                  <span>Gimnasio detectado: <strong className="text-white">{invitedGymName}</strong></span>
+                </div>
+              )}
             </div>
           )}
 

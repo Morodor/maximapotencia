@@ -25,10 +25,16 @@ export const JoinGymOnboardingModal = () => {
     clearPendingInvite,
     submitJoinRequestByPin,
     activateFreeSoloMode,
-    myPendingJoinRequests
+    myPendingJoinRequests,
+    registeredGyms
   } = useApp();
 
   const [pinInput, setPinInput] = useState('');
+  const matchedGymPreview = (() => {
+    const clean = String(pinInput || '').trim().toUpperCase().replace(/\s+/g, '');
+    if (clean.length < 4) return null;
+    return (registeredGyms || []).find(g => (g.inviteCode || '').trim().toUpperCase() === clean) || null;
+  })();
   const [noteInput, setNoteInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
@@ -211,6 +217,12 @@ export const JoinGymOnboardingModal = () => {
                     className="w-full px-4 py-3 rounded-xl bg-slate-900 border border-slate-700 text-white font-mono font-black text-base tracking-widest uppercase focus:outline-none focus:border-red-500"
                     required
                   />
+                  {matchedGymPreview && (
+                    <div className="mt-2 px-3 py-2 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-xs text-emerald-300 flex items-center gap-2">
+                      <Building2 className="w-3.5 h-3.5 shrink-0" />
+                      <span>Gimnasio: <strong className="text-white">{matchedGymPreview.name}</strong></span>
+                    </div>
+                  )}
                 </div>
 
                 <div>
