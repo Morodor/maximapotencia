@@ -2931,7 +2931,15 @@ export const AppProvider = ({ children }) => {
       const normEmail = (reqObj.email || '').toLowerCase().trim();
       const assignedGroup = groupId || reqObj.groupId || '';
 
-      // 1. Buscar o crear ficha de atleta en el gimnasio destino
+      // 1. Leer perfil global del usuario para heredar foto, avatar y apodo por defecto
+      const userRef = doc(registeredUsersRef, reqObj.uid);
+      const userSnap = await getDoc(userRef);
+      const prevUser = userSnap.exists() ? (userSnap.data() || {}) : {};
+      const defaultAvatarUrl = prevUser.avatarUrl || prevUser.photoURL || reqObj.photoURL || '';
+      const defaultAvatarType = prevUser.avatarType || (defaultAvatarUrl ? 'photo' : 'initials');
+      const defaultNickname = prevUser.nickname || '';
+
+      // 2. Buscar o crear ficha de atleta en el gimnasio destino
       const athSnap = await getDocs(targetGymRefs.athletesRef);
       const existingAth = athSnap.docs.find(d => {
         const ad = d.data() || {};
@@ -2951,6 +2959,8 @@ export const AppProvider = ({ children }) => {
         await updateDoc(doc(targetGymRefs.athletesRef, athleteId), {
           uid: reqObj.uid,
           email: normEmail || prevAth.email || '',
+          ...(!prevAth.avatarUrl && defaultAvatarUrl ? { avatarUrl: defaultAvatarUrl, avatarType: defaultAvatarType } : {}),
+          ...(!prevAth.nickname && defaultNickname ? { nickname: defaultNickname } : {}),
           ...(assignedGroup ? { groupIds: nextGroups } : {}),
           updatedAt: serverTimestamp()
         });
@@ -2959,10 +2969,11 @@ export const AppProvider = ({ children }) => {
           uid: reqObj.uid,
           email: normEmail,
           name: athleteName,
-          sex: 'M',
-          color: '#ef4444',
-          avatarType: reqObj.photoURL ? 'photo' : 'initials',
-          avatarUrl: reqObj.photoURL || '',
+          nickname: defaultNickname,
+          sex: prevUser.sex || 'M',
+          color: prevUser.color || '#ef4444',
+          avatarType: defaultAvatarType,
+          avatarUrl: defaultAvatarUrl,
           ...(assignedGroup ? { groupIds: [assignedGroup] } : { groupIds: [] }),
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp()
@@ -2970,10 +2981,7 @@ export const AppProvider = ({ children }) => {
         athleteId = createdAth.id;
       }
 
-      // 2. Actualizar registered_users/{uid} con la nueva membresía y desbloquear Plan Pro
-      const userRef = doc(registeredUsersRef, reqObj.uid);
-      const userSnap = await getDoc(userRef);
-      const prevUser = userSnap.exists() ? (userSnap.data() || {}) : {};
+      // 3. Actualizar registered_users/{uid} con la nueva membresía y desbloquear Plan Pro
       const nextMemberships = {
         ...(prevUser.gymMemberships && typeof prevUser.gymMemberships === 'object' ? prevUser.gymMemberships : {}),
         [targetGymId]: {
@@ -3436,13 +3444,18 @@ export const AppProvider = ({ children }) => {
             updatedAt: serverTimestamp()
           });
         } else if (role === 'athlete' && autoCreateAthlete) {
+          const regUserObj = registeredUsers.find(u => (uid && (u.uid === uid || u.id === uid)) || (targetEmail && (u.email || '').toLowerCase().trim() === targetEmail));
+          const inheritedAvatarUrl = regUserObj?.avatarUrl || regUserObj?.photoURL || '';
+          const inheritedAvatarType = regUserObj?.avatarType || (inheritedAvatarUrl ? 'photo' : 'initials');
           const newAthRef = await addDoc(targetGymRefs.athletesRef, {
             uid: uid || '',
             email: targetEmail,
             name: targetName,
-            sex: 'M',
-            color: color || '#ef4444',
-            avatarType: 'initials',
+            nickname: regUserObj?.nickname || '',
+            sex: regUserObj?.sex || 'M',
+            color: color || regUserObj?.color || '#ef4444',
+            avatarType: inheritedAvatarType,
+            avatarUrl: inheritedAvatarUrl,
             groupIds: assignedGroupIds || [],
             createdAt: serverTimestamp(),
             updatedAt: serverTimestamp()
@@ -3816,14 +3829,16 @@ export const AppProvider = ({ children }) => {
             const prevAthSnap = await getDoc(doc(getGymRefs(prevGId).athletesRef, prevMem.linkedAthleteId));
             if (prevAthSnap.exists()) {
               const bd = prevAthSnap.data() || {};
+              const resolvedAvUrl = bd.avatarUrl || bd.photoUrl || prevUserData.avatarUrl || prevUserData.photoURL || '';
               sourceBio = {
                 sex: bd.sex || prevUserData.sex || 'M',
                 weight: bd.weight || '',
                 height: bd.height || '',
                 dob: bd.dob || '',
                 position: bd.position || '',
-                photoUrl: bd.photoUrl || prevUserData.photoURL || '',
-                avatarType: bd.avatarType || 'initials',
+                nickname: bd.nickname || prevUserData.nickname || '',
+                avatarUrl: resolvedAvUrl,
+                avatarType: bd.avatarType || prevUserData.avatarType || (resolvedAvUrl ? 'photo' : 'initials'),
                 color: bd.color || prevUserData.color || '#ef4444'
               };
               break;
@@ -3861,6 +3876,10 @@ export const AppProvider = ({ children }) => {
           });
 
         if (wantsAthleteProfile) {
+          const fallbackAvatarUrl = sourceBio?.avatarUrl || prevUserData.avatarUrl || prevUserData.photoURL || '';
+          const fallbackAvatarType = sourceBio?.avatarType || prevUserData.avatarType || (fallbackAvatarUrl ? 'photo' : 'initials');
+          const fallbackNickname = sourceBio?.nickname || prevUserData.nickname || '';
+
           if (existingAthDoc) {
             resolvedAthleteId = existingAthDoc.id;
             const prevAth = existingAthDoc.data() || {};
@@ -3871,6 +3890,8 @@ export const AppProvider = ({ children }) => {
               ...(sourceBio && !prevAth.weight && sourceBio.weight ? { weight: sourceBio.weight } : {}),
               ...(sourceBio && !prevAth.height && sourceBio.height ? { height: sourceBio.height } : {}),
               ...(sourceBio && !prevAth.dob && sourceBio.dob ? { dob: sourceBio.dob } : {}),
+              ...(!prevAth.avatarUrl && fallbackAvatarUrl ? { avatarUrl: fallbackAvatarUrl, avatarType: fallbackAvatarType } : {}),
+              ...(!prevAth.nickname && fallbackNickname ? { nickname: fallbackNickname } : {}),
               updatedAt: serverTimestamp()
             });
           } else {
@@ -3878,14 +3899,15 @@ export const AppProvider = ({ children }) => {
               uid,
               email: targetEmail,
               name: targetName,
+              nickname: fallbackNickname,
               sex: sourceBio?.sex || prevUserData.sex || 'M',
               weight: sourceBio?.weight || '',
               height: sourceBio?.height || '',
               dob: sourceBio?.dob || '',
               position: sourceBio?.position || '',
-              photoUrl: sourceBio?.photoUrl || prevUserData.photoURL || '',
+              avatarUrl: fallbackAvatarUrl,
               color: sourceBio?.color || prevUserData.color || '#ef4444',
-              avatarType: sourceBio?.avatarType || 'initials',
+              avatarType: fallbackAvatarType,
               groupIds: [],
               createdAt: serverTimestamp(),
               updatedAt: serverTimestamp()
