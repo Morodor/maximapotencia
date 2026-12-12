@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useState, useEffect } from 'react';
 import { Building2, Crown, ChevronDown } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { DEFAULT_GYM_ID } from '../../config/firebase';
@@ -31,13 +31,29 @@ const bumpUsageCount = (gymId) => {
  * - Botones de acceso rápido para las sedes más utilizadas (siempre incluyendo la activa)
  */
 export const GymQuickSwitcher = ({
-  maxQuickButtons = 4,
+  maxQuickButtons = null,
+  maxMobileButtons = 4,
+  maxDesktopButtons = 6,
   label = null,
   className = ''
 }) => {
   const { allowedGyms, registeredGyms, activeGymId, switchGym, isSuperAdmin } = useApp();
   // Snapshot de uso solo al montar (no reordena botones en vivo al hacer clic)
   const [initialUsageMap] = useState(() => readUsageCounts());
+  const [isDesktop, setIsDesktop] = useState(() =>
+    typeof window !== 'undefined' ? window.matchMedia('(min-width: 768px)').matches : true
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mq = window.matchMedia('(min-width: 768px)');
+    const handler = (e) => setIsDesktop(e.matches);
+    setIsDesktop(mq.matches);
+    mq.addEventListener?.('change', handler);
+    return () => mq.removeEventListener?.('change', handler);
+  }, []);
+
+  const effectiveMaxButtons = maxQuickButtons ?? (isDesktop ? maxDesktopButtons : maxMobileButtons);
 
   // Construir lista estable y ordenada de sedes disponibles
   const gymList = useMemo(() => {
@@ -54,9 +70,9 @@ export const GymQuickSwitcher = ({
     });
   }, [allowedGyms, registeredGyms]);
 
-  // Seleccionar hasta maxQuickButtons sedes más usadas, pero SIEMPRE mostrarlas en orden fijo estable
+  // Seleccionar hasta effectiveMaxButtons sedes más usadas (6 en web/desktop, 4 en móvil), en orden fijo estable
   const quickGyms = useMemo(() => {
-    if (gymList.length <= maxQuickButtons) {
+    if (gymList.length <= effectiveMaxButtons) {
       return gymList;
     }
 
@@ -69,7 +85,7 @@ export const GymQuickSwitcher = ({
       return (a.name || a.id).localeCompare(b.name || b.id);
     });
 
-    const picked = byUsage.slice(0, maxQuickButtons);
+    const picked = byUsage.slice(0, effectiveMaxButtons);
     if (activeGymId && !picked.some(g => g.id === activeGymId)) {
       const activeObj = gymList.find(g => g.id === activeGymId);
       if (activeObj) {
@@ -83,7 +99,7 @@ export const GymQuickSwitcher = ({
       if (b.id === DEFAULT_GYM_ID) return 1;
       return (a.name || a.id).localeCompare(b.name || b.id);
     });
-  }, [gymList, initialUsageMap, maxQuickButtons, activeGymId]);
+  }, [gymList, initialUsageMap, effectiveMaxButtons, activeGymId]);
 
   if (gymList.length <= 1 && !isSuperAdmin) return null;
 
