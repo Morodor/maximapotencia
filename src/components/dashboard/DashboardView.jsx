@@ -265,7 +265,7 @@ export const DashboardView = () => {
     <div className="space-y-6 animate-in fade-in duration-200">
       {/* Selector Híbrido de Gimnasio (Desplegable + Botones Rápidos Más Usados) */}
       {(isSuperAdmin || allowedGyms.length > 1) && (
-        <GymQuickSwitcher maxQuickButtons={4} />
+        <GymQuickSwitcher />
       )}
 
       {/* 1. COMMAND BAR SUPERIOR: Filtro de Cuadrilla + Acciones Rápidas Compactas */}

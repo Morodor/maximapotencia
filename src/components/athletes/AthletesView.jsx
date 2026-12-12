@@ -122,7 +122,7 @@ export const AthletesView = () => {
     <div className="space-y-6 animate-in fade-in duration-150">
       {/* Selector Híbrido de Gimnasio (Desplegable + Botones Rápidos) */}
       {(isSuperAdmin || gymOptions.length > 1) && (
-        <GymQuickSwitcher maxQuickButtons={4} />
+        <GymQuickSwitcher />
       )}
 
       {/* Barra superior de búsqueda y botones */}

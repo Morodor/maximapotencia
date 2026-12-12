@@ -555,7 +555,7 @@ export const AdminView = ({ embeddedSection = null }) => {
       </div>
 
       {/* Selector Híbrido de Gimnasio (Desplegable + Botones Rápidos Más Usados) */}
-      <GymQuickSwitcher maxQuickButtons={4} label="Sede Activa en Supervisión • Super Admin" />
+      <GymQuickSwitcher label="Sede Activa en Supervisión • Super Admin" />
       </>
       )}
 

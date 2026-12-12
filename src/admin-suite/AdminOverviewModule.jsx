@@ -131,7 +131,7 @@ export const AdminOverviewModule = ({ onNavigate }) => {
   return (
     <div className="space-y-6 animate-in fade-in">
       {/* Selector Híbrido de Sede Activa (Orden fijo + Lista desplegable) */}
-      <GymQuickSwitcher maxQuickButtons={4} label="Sede Activa en Supervisión • Admin Suite" />
+      <GymQuickSwitcher label="Sede Activa en Supervisión • Admin Suite" />
 
       {/* KPIs Ejecutivos de Plataforma */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
