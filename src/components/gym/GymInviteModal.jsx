@@ -107,7 +107,7 @@ export const GymInviteModal = () => {
 
   return (
     <div className="fixed inset-0 z-[120] bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
-      <div className="w-full max-w-xl rounded-3xl bg-slate-900 border border-slate-800 shadow-2xl overflow-hidden my-auto">
+      <div className="w-full max-w-xl h-[82dvh] sm:h-[660px] max-h-[90dvh] rounded-3xl bg-slate-900 border border-slate-800 shadow-2xl overflow-hidden flex flex-col">
         <div className="p-5 border-b border-slate-800 flex items-center justify-between gap-3 bg-slate-950/60">
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-10 h-10 rounded-2xl bg-red-600/20 border border-red-500/40 text-red-500 flex items-center justify-center shrink-0">
@@ -128,7 +128,7 @@ export const GymInviteModal = () => {
           </button>
         </div>
 
-        <div className="p-5 space-y-5 max-h-[80vh] overflow-y-auto custom-scrollbar">
+        <div className="p-5 space-y-5 flex-1 overflow-y-auto custom-scrollbar">
           {/* PIN grande + regenerar */}
           <div className="p-4 rounded-2xl bg-slate-950 border border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>

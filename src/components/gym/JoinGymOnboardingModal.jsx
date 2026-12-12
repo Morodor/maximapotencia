@@ -101,7 +101,7 @@ export const JoinGymOnboardingModal = () => {
 
   return (
     <div className="fixed inset-0 z-[120] bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
-      <div className="w-full max-w-xl rounded-3xl bg-slate-900 border border-slate-800 shadow-2xl overflow-hidden my-auto">
+      <div className="w-full max-w-xl h-[82dvh] sm:h-[620px] max-h-[90dvh] rounded-3xl bg-slate-900 border border-slate-800 shadow-2xl overflow-hidden flex flex-col">
         {/* Cabecera */}
         <div className="p-5 sm:p-6 border-b border-slate-800 flex items-start justify-between gap-4 bg-slate-950/60">
           <div className="flex items-center gap-3">
@@ -131,7 +131,7 @@ export const JoinGymOnboardingModal = () => {
           )}
         </div>
 
-        <div className="p-5 sm:p-6 space-y-5">
+        <div className="p-5 sm:p-6 space-y-5 flex-1 overflow-y-auto custom-scrollbar">
           {submittedResult ? (
             <div className="space-y-4 text-center py-2">
               <div className="w-14 h-14 mx-auto rounded-2xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 flex items-center justify-center">

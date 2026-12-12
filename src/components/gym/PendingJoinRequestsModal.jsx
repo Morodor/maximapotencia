@@ -47,7 +47,7 @@ export const PendingJoinRequestsModal = () => {
 
   return (
     <div className="fixed inset-0 z-[120] bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
-      <div className="w-full max-w-2xl rounded-3xl bg-slate-900 border border-slate-800 shadow-2xl overflow-hidden my-auto">
+      <div className="w-full max-w-2xl h-[82dvh] sm:h-[640px] max-h-[90dvh] rounded-3xl bg-slate-900 border border-slate-800 shadow-2xl overflow-hidden flex flex-col">
         <div className="p-5 border-b border-slate-800 flex items-center justify-between gap-3 bg-slate-950/60">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-2xl bg-amber-500/20 border border-amber-500/40 text-amber-400 flex items-center justify-center shrink-0">
@@ -72,7 +72,7 @@ export const PendingJoinRequestsModal = () => {
           </button>
         </div>
 
-        <div className="p-5 space-y-4 max-h-[78vh] overflow-y-auto custom-scrollbar">
+        <div className="p-5 space-y-4 flex-1 overflow-y-auto custom-scrollbar">
           {notifPermission !== 'granted' && notifPermission !== 'unsupported' && (
             <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="flex items-center gap-2.5 text-xs text-amber-200">

@@ -115,7 +115,7 @@ export const AthleteProfileModal = ({ athlete, isOpen, onClose, onGoToHistory })
 
   return (
     <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
-      <div className="bg-slate-900 border border-slate-800 rounded-3xl p-5 sm:p-7 w-full max-w-4xl shadow-2xl relative max-h-[93vh] overflow-y-auto custom-scrollbar animate-in fade-in zoom-in-95 duration-150">
+      <div className="bg-slate-900 border border-slate-800 rounded-3xl p-5 sm:p-7 w-full max-w-4xl h-[88dvh] sm:h-[760px] max-h-[92dvh] shadow-2xl relative overflow-y-auto custom-scrollbar animate-in fade-in zoom-in-95 duration-150">
         <button
           type="button"
           onClick={onClose}
