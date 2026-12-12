@@ -3229,21 +3229,21 @@ export const AppProvider = ({ children }) => {
         let resolvedAthleteName = cfg.linkedAthleteName || prevMems[gId]?.linkedAthleteName || '';
         const wantsAthleteProfile = Boolean(gymRole === 'athlete' || cfg.alsoAthlete);
 
-        if (wantsAthleteProfile || resolvedAthleteId) {
-          const athSnap = await getDocs(refs.athletesRef);
-          const existingAthDoc =
-            (resolvedAthleteId ? athSnap.docs.find(d => d.id === resolvedAthleteId) : null) ||
-            athSnap.docs.find(d => {
-              const dData = d.data() || {};
-              return (uid && dData.uid === uid) || (targetEmail && dData.email?.toLowerCase().trim() === targetEmail);
-            }) ||
-            athSnap.docs.find(d => {
-              const dData = d.data() || {};
-              if (dData.uid && dData.uid !== uid) return false;
-              const n = normNameStr(dData.name);
-              return Boolean(n && targetNormName && (n === targetNormName || n.startsWith(targetNormName) || targetNormName.startsWith(n)));
-            });
+        const athSnap = await getDocs(refs.athletesRef);
+        const existingAthDoc =
+          (resolvedAthleteId ? athSnap.docs.find(d => d.id === resolvedAthleteId) : null) ||
+          athSnap.docs.find(d => {
+            const dData = d.data() || {};
+            return (uid && dData.uid === uid) || (targetEmail && dData.email?.toLowerCase().trim() === targetEmail);
+          }) ||
+          athSnap.docs.find(d => {
+            const dData = d.data() || {};
+            if (dData.uid && dData.uid !== uid) return false;
+            const n = normNameStr(dData.name);
+            return Boolean(n && targetNormName && n === targetNormName);
+          });
 
+        if (wantsAthleteProfile) {
           if (existingAthDoc) {
             resolvedAthleteId = existingAthDoc.id;
             const prevAth = existingAthDoc.data() || {};
@@ -3256,7 +3256,7 @@ export const AppProvider = ({ children }) => {
               ...(sourceBio && !prevAth.dob && sourceBio.dob ? { dob: sourceBio.dob } : {}),
               updatedAt: serverTimestamp()
             });
-          } else if (wantsAthleteProfile) {
+          } else {
             const newAthRef = await addDoc(refs.athletesRef, {
               uid,
               email: targetEmail,
@@ -3275,11 +3275,15 @@ export const AppProvider = ({ children }) => {
             });
             resolvedAthleteId = newAthRef.id;
             resolvedAthleteName = targetName;
-          } else {
-            resolvedAthleteId = '';
-            resolvedAthleteName = '';
           }
           if (resolvedAthleteId) athleteGymCount++;
+        } else {
+          // Si se desmarcó "Mantener también ficha de Atleta", eliminar su ficha de atletas en esta sede
+          if (existingAthDoc) {
+            await deleteDoc(doc(refs.athletesRef, existingAthDoc.id));
+          }
+          resolvedAthleteId = '';
+          resolvedAthleteName = '';
         }
 
         // Sincronizar colección `coaches` en esa sede
@@ -3339,6 +3343,9 @@ export const AppProvider = ({ children }) => {
             return (uid && dData.uid === uid) || (targetEmail && dData.email?.toLowerCase().trim() === targetEmail);
           });
           if (oldDoc) await deleteDoc(doc(oldCoachesRef, oldDoc.id));
+          if (prevMems[oldGymId]?.linkedAthleteId) {
+            await deleteDoc(doc(getGymRefs(oldGymId).athletesRef, prevMems[oldGymId].linkedAthleteId)).catch(() => {});
+          }
         } catch (_) {}
       }
 
