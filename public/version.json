@@ -1,8 +1,8 @@
 {
-  "latestVersion": "2.6.0",
+  "latestVersion": "2.6.1",
   "releaseDate": "2026-12-12",
-  "downloadUrl": "https://github.com/Morodor/maximapotencia/releases/download/v2.6.0/Maxima_Potencia.apk",
-  "apkUrl": "https://github.com/Morodor/maximapotencia/releases/download/v2.6.0/Maxima_Potencia.apk",
+  "downloadUrl": "https://github.com/Morodor/maximapotencia/releases/download/v2.6.1/Maxima_Potencia.apk",
+  "apkUrl": "https://github.com/Morodor/maximapotencia/releases/download/v2.6.1/Maxima_Potencia.apk",
   "mandatory": false,
-  "releaseNotes": "• Planificación por Mesociclos & Bloques con auto-cálculo de kilos exactos según el 1RM vigente de cada atleta.\n• Wellness Diario (15s), Semáforo de Tendón Rotuliano / Hombro de Ataque, ACWR (7d/28d) y Control de Lesiones (Return to Play).\n• Diagnóstico de Transferencia Fuerza → Salto (Perfil F-V) y Detector Automático de Asimetrías Unilaterales (Izq vs Der) en Análisis y PDF 8D.\n• Biblioteca de 13 Estudios Científicos Peer-Reviewed en Guía & Ciencia.\n• Ajustes rediseñados en módulos desplegables (acordeón) para navegación rápida en móvil.\n• Nueva Admin Suite independiente (Resumen Ejecutivo, Dirección Deportiva Multi-Sede, RRHH Multi-Gimnasio, Finanzas Pro con Comprobantes PDF, Freeze y Catálogo de Planes) + rol independiente Admin de Comunidad."
+  "releaseNotes": "• Aislamiento estricto por sede para Admin de Comunidad en toda la Admin Suite (RRHH, Finanzas, Resumen y Dirección Deportiva filtrados exclusivamente a sus gimnasios asignados, preservando membresías en otros clubes).\n• Protección total de cuentas Super Admin y nueva Bitácora de Auditoría Administrativa (Activity Log) exclusiva para Super Admin.\n• Selector de Admin de Comunidad y rol Entrenador+Atleta reubicado directo en la primera pestaña Sedes & Roles."
 }

@@ -101,6 +101,8 @@ const renderTemplate = (tpl = '', vars = {}) =>
 
 export const AdminBillingModule = ({ onOpenUsers }) => {
   const {
+    isSuperAdmin,
+    allowedGyms,
     registeredUsers,
     registeredGyms,
     financeConfig,
@@ -147,6 +149,9 @@ export const AdminBillingModule = ({ onOpenUsers }) => {
   }, [financeConfig]);
 
   const allGyms = useMemo(() => {
+    if (!isSuperAdmin) {
+      return (allowedGyms || []).map(g => ({ id: g.id, name: g.name || g.id }));
+    }
     const map = new Map();
     const defReg = (registeredGyms || []).find(g => g.id === DEFAULT_GYM_ID);
     map.set(DEFAULT_GYM_ID, { id: DEFAULT_GYM_ID, name: defReg?.name || 'Gimnasio Principal (Máxima Potencia)' });
@@ -154,12 +159,19 @@ export const AdminBillingModule = ({ onOpenUsers }) => {
       if (g?.id && !map.has(g.id)) map.set(g.id, { id: g.id, name: g.name || g.id });
     });
     return Array.from(map.values());
-  }, [registeredGyms]);
+  }, [isSuperAdmin, allowedGyms, registeredGyms]);
 
   const defaultGrace = Number(financeConfig?.paymentConfig?.graceDaysDefault ?? 5);
 
   const accounts = useMemo(() => {
-    return (registeredUsers || []).map(u => {
+    const allowedSet = isSuperAdmin ? null : new Set(allGyms.map(g => g.id));
+    return (registeredUsers || [])
+      .filter(u => {
+        if (!allowedSet) return true;
+        const gIds = Object.keys(u.gymMemberships || {});
+        return gIds.some(id => allowedSet.has(id)) || allowedSet.has(u.assignedGymId);
+      })
+      .map(u => {
       const uid = u.uid || u.id;
       const billing = u.billing || {};
       const status = getEffectiveStatus(billing, u.role, defaultGrace);

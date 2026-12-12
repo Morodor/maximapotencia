@@ -85,6 +85,7 @@ const computeEffectivePaymentStatus = (billing = {}, role = 'pending') => {
 export const UsersHRDashboard = () => {
   const {
     isSuperAdmin,
+    allowedGyms,
     registeredUsers,
     registeredGyms,
     financeConfig,
@@ -132,8 +133,11 @@ export const UsersHRDashboard = () => {
     paymentMethod: 'Transferencia'
   });
 
-  // Lista completa de sedes (siempre incluye DEFAULT_GYM_ID)
+  // Lista de sedes administrables (Super Admin: todas; Admin de Comunidad: solo sus sedes asignadas)
   const allGyms = useMemo(() => {
+    if (!isSuperAdmin) {
+      return (allowedGyms || []).map(g => ({ id: g.id, name: g.name || g.id }));
+    }
     const map = new Map();
     const defReg = (registeredGyms || []).find(g => g.id === DEFAULT_GYM_ID);
     map.set(DEFAULT_GYM_ID, {
@@ -146,11 +150,18 @@ export const UsersHRDashboard = () => {
       }
     });
     return Array.from(map.values());
-  }, [registeredGyms]);
+  }, [isSuperAdmin, allowedGyms, registeredGyms]);
 
-  // Normalizar usuarios con sus sedes completas y estado de pago efectivo
+  // Normalizar usuarios con sus sedes completas y estado de pago efectivo (aislado por sede para Admin Comunidad)
   const enrichedUsers = useMemo(() => {
-    return (registeredUsers || []).map(u => {
+    const allowedSet = isSuperAdmin ? null : new Set(allGyms.map(g => g.id));
+    return (registeredUsers || [])
+      .filter(u => {
+        if (!allowedSet) return true;
+        const gIds = Object.keys(u.gymMemberships || {});
+        return gIds.some(id => allowedSet.has(id)) || allowedSet.has(u.assignedGymId);
+      })
+      .map(u => {
       const uid = u.uid || u.id;
       const rawMems = u.gymMemberships || {};
       const memEntries = Object.entries(rawMems)
@@ -690,14 +701,16 @@ export const UsersHRDashboard = () => {
                     </div>
 
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => openHRModal(u, 'gyms')}
-                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-amber-300 text-xs font-bold transition-colors"
-                      >
-                        <SlidersHorizontal className="w-3.5 h-3.5" />
-                        <span>Sedes & RRHH</span>
-                      </button>
+                      {(isSuperAdmin || u.role !== 'super_admin') && (
+                        <button
+                          type="button"
+                          onClick={() => openHRModal(u, 'gyms')}
+                          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-amber-300 text-xs font-bold transition-colors"
+                        >
+                          <SlidersHorizontal className="w-3.5 h-3.5" />
+                          <span>Sedes & RRHH</span>
+                        </button>
+                      )}
 
                       {Number(u.billing?.monthlyFee) > 0 && (
                         <button
@@ -722,7 +735,7 @@ export const UsersHRDashboard = () => {
                         </button>
                       )}
 
-                      {u.role !== 'super_admin' && (
+                      {u.role !== 'super_admin' && isSuperAdmin && (
                         <button
                           type="button"
                           onClick={() => {
@@ -858,14 +871,16 @@ export const UsersHRDashboard = () => {
                         Activa cada sede, elige su rol (Head Coach, Entrenador, Asistente o Atleta) y marca si también es Atleta para compartir sus PRs.
                       </p>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => setShowNewGymInput(!showNewGymInput)}
-                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-amber-300 text-xs font-bold"
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                      <span>Nueva Sede</span>
-                    </button>
+                    {isSuperAdmin && (
+                      <button
+                        type="button"
+                        onClick={() => setShowNewGymInput(!showNewGymInput)}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-amber-300 text-xs font-bold"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>Nueva Sede</span>
+                      </button>
+                    )}
                   </div>
 
                   {showNewGymInput && (

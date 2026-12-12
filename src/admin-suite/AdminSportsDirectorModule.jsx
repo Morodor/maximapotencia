@@ -17,13 +17,16 @@ import {
 } from 'lucide-react';
 
 export const AdminSportsDirectorModule = () => {
-  const { registeredGyms } = useApp();
+  const { isSuperAdmin, allowedGyms, registeredGyms } = useApp();
   const [loading, setLoading] = useState(true);
   const [networkRows, setNetworkRows] = useState([]);
   const [gymSummaries, setGymSummaries] = useState([]);
   const [rankMetric, setRankMetric] = useState('overall8d'); // 'overall8d' | 'cmj' | 'squat' | 'clean' | 'snatch'
 
   const allGyms = useMemo(() => {
+    if (!isSuperAdmin) {
+      return (allowedGyms || []).map(g => ({ id: g.id, name: g.name || g.id }));
+    }
     const map = new Map();
     const defReg = (registeredGyms || []).find(g => g.id === DEFAULT_GYM_ID);
     map.set(DEFAULT_GYM_ID, {
@@ -34,7 +37,7 @@ export const AdminSportsDirectorModule = () => {
       if (g?.id && !map.has(g.id)) map.set(g.id, { id: g.id, name: g.name || g.id });
     });
     return Array.from(map.values());
-  }, [registeredGyms]);
+  }, [isSuperAdmin, allowedGyms, registeredGyms]);
 
   const loadNetworkData = useCallback(async () => {
     setLoading(true);

@@ -37,10 +37,15 @@ const getEffectivePayStatus = (billing = {}, role = 'pending') => {
 };
 
 export const AdminOverviewModule = ({ onNavigate }) => {
-  const { registeredUsers, registeredGyms, athletes, rmRecords, powerRecords, sessions, currentAppVersion, appUpdateInfo } = useApp();
+  const { isSuperAdmin, allowedGyms, registeredUsers, registeredGyms, athletes, rmRecords, powerRecords, sessions, currentAppVersion, appUpdateInfo } = useApp();
 
   const stats = useMemo(() => {
-    const users = registeredUsers || [];
+    const allowedSet = isSuperAdmin ? null : new Set((allowedGyms || []).map(g => g.id));
+    const users = (registeredUsers || []).filter(u => {
+      if (!allowedSet) return true;
+      const gIds = Object.keys(u.gymMemberships || {});
+      return gIds.some(id => allowedSet.has(id)) || allowedSet.has(u.assignedGymId);
+    });
     const pendingUsers = users.filter(u => u.role === 'pending');
     const multiGymUsers = users.filter(u => Object.keys(u.gymMemberships || {}).length >= 2);
     const overdueUsers = users.filter(u => getEffectivePayStatus(u.billing, u.role) === 'overdue');
@@ -55,7 +60,9 @@ export const AdminOverviewModule = ({ onNavigate }) => {
       .filter(u => (u.billing?.currency || 'CLP') === 'CLP' && Number(u.billing?.monthlyFee) > 0)
       .reduce((s, u) => s + Number(u.billing.monthlyFee), 0);
 
-    const gymsCount = Math.max(1, (registeredGyms || []).length || 1);
+    const gymsCount = isSuperAdmin
+      ? Math.max(1, (registeredGyms || []).length || 1)
+      : Math.max(1, (allowedGyms || []).length || 1);
 
     return {
       totalUsers: users.length,
@@ -68,7 +75,7 @@ export const AdminOverviewModule = ({ onNavigate }) => {
       overdueCLP,
       gymsCount
     };
-  }, [registeredUsers, registeredGyms]);
+  }, [isSuperAdmin, allowedGyms, registeredUsers, registeredGyms]);
 
   const quickModules = [
     {
@@ -101,7 +108,7 @@ export const AdminOverviewModule = ({ onNavigate }) => {
       desc: 'Publicación de nuevas versiones, enlaces de APK y notas de lanzamiento.',
       icon: Rocket,
       accent: 'text-red-400 bg-red-500/15 border-red-500/30',
-      badge: `v${currentAppVersion || '2.6.0'}`
+      badge: `v${currentAppVersion || '2.6.1'}`
     },
     {
       id: 'broadcast',
@@ -242,7 +249,7 @@ export const AdminOverviewModule = ({ onNavigate }) => {
           Módulos de Administración
         </h3>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
-          {quickModules.map(mod => {
+          {quickModules.filter(m => isSuperAdmin || ['users', 'billing'].includes(m.id)).map(mod => {
             const Icon = mod.icon;
             return (
               <button
@@ -281,7 +288,7 @@ export const AdminOverviewModule = ({ onNavigate }) => {
           <span>Sesiones registradas en sede actual: <strong className="text-white">{sessions.length}</strong></span>
         </div>
         <span className="font-mono text-[11px] text-slate-500">
-          Máxima Potencia Admin Suite • v{currentAppVersion || '2.6.0'}
+          Máxima Potencia Admin Suite • v{currentAppVersion || '2.6.1'}
         </span>
       </div>
     </div>

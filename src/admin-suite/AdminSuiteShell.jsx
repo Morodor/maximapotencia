@@ -18,25 +18,29 @@ import {
   ShieldAlert,
   Menu,
   X,
-  Trophy
+  Trophy,
+  ClipboardList
 } from 'lucide-react';
 
 const ADMIN_NAV_SECTIONS = [
   {
     group: 'Gestión Ejecutiva',
+    superOnly: false,
     items: [
-      { id: 'overview', label: 'Resumen Ejecutivo', shortLabel: 'Resumen', icon: LayoutDashboard, subtitle: 'Panorama global de sedes, usuarios, cobros y alertas.' },
-      { id: 'sports', label: 'Dirección Deportiva', shortLabel: 'Scouting', icon: Trophy, subtitle: 'Benchmarking multi-sede, Top 10 global y alertas de estancamiento o lesiones.' },
-      { id: 'users', label: 'RRHH & Usuarios', shortLabel: 'RRHH', icon: Users, subtitle: 'Asignación multi-sede, roles por gimnasio, fichas RRHH y sincronización de PRs.' },
+      { id: 'overview', label: 'Resumen Ejecutivo', shortLabel: 'Resumen', icon: LayoutDashboard, subtitle: 'Panorama de sedes, usuarios, cobros y alertas.' },
+      { id: 'sports', label: 'Dirección Deportiva', shortLabel: 'Scouting', icon: Trophy, subtitle: 'Benchmarking de sedes, Top 10 y alertas de estancamiento o lesiones.' },
+      { id: 'users', label: 'RRHH & Usuarios', shortLabel: 'RRHH', icon: Users, subtitle: 'Asignación de sedes, roles, fichas RRHH y sincronización de PRs.' },
       { id: 'billing', label: 'Finanzas & Cobros', shortLabel: 'Finanzas', icon: CreditCard, subtitle: 'Control de mensualidades, pagos, vencimientos y reportes contables.' },
-      { id: 'gyms', label: 'Gimnasios & Sedes', shortLabel: 'Sedes', icon: Building2, subtitle: 'Creación y administración de clubes y bases de datos por sede.' }
+      { id: 'gyms', label: 'Gimnasios & Sedes', shortLabel: 'Sedes', icon: Building2, subtitle: 'Administración de clubes y bases de datos por sede.', superOnly: true }
     ]
   },
   {
     group: 'Plataforma & Sistema',
+    superOnly: true,
     items: [
       { id: 'release', label: 'Versiones & OTA', shortLabel: 'OTA', icon: Rocket, subtitle: 'Publicación de versiones, APK Android y notas de actualización.' },
       { id: 'broadcast', label: 'Comunicados', shortLabel: 'Avisos', icon: Megaphone, subtitle: 'Anuncios globales visibles para entrenadores y atletas.' },
+      { id: 'audit', label: 'Auditoría Admin', shortLabel: 'Auditoría', icon: ClipboardList, subtitle: 'Bitácora de acciones realizadas por Super Admin y Admins de Comunidad.' },
       { id: 'telemetry', label: 'Respaldos & Datos', shortLabel: 'Datos', icon: Database, subtitle: 'Exportación total JSON y métricas de almacenamiento en la nube.' }
     ]
   }
@@ -50,6 +54,8 @@ export const AdminSuiteShell = () => {
     canAccessAdminSuite,
     setCurrentPanel,
     registeredUsers,
+    allowedGyms,
+    adminAuditLogs = [],
     currentUser,
     currentAppVersion
   } = useApp();
@@ -57,12 +63,30 @@ export const AdminSuiteShell = () => {
   const [activeModule, setActiveModule] = useState('overview');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
+  const visibleSections = useMemo(() => {
+    return ADMIN_NAV_SECTIONS
+      .filter(sec => isSuperAdmin || !sec.superOnly)
+      .map(sec => ({
+        ...sec,
+        items: sec.items.filter(it => isSuperAdmin || !it.superOnly)
+      }));
+  }, [isSuperAdmin]);
+
+  const visibleItems = useMemo(() => visibleSections.flatMap(s => s.items), [visibleSections]);
+
+  const allowedGymIdSet = useMemo(() => new Set((allowedGyms || []).map(g => g.id)), [allowedGyms]);
+
   const pendingCount = useMemo(
-    () => (registeredUsers || []).filter(u => u.role === 'pending').length,
-    [registeredUsers]
+    () => (registeredUsers || []).filter(u => {
+      if (u.role !== 'pending') return false;
+      if (isSuperAdmin) return true;
+      const gIds = Object.keys(u.gymMemberships || {});
+      return gIds.some(id => allowedGymIdSet.has(id)) || allowedGymIdSet.has(u.assignedGymId);
+    }).length,
+    [registeredUsers, isSuperAdmin, allowedGymIdSet]
   );
 
-  const activeMeta = ALL_ADMIN_ITEMS.find(i => i.id === activeModule) || ALL_ADMIN_ITEMS[0];
+  const activeMeta = visibleItems.find(i => i.id === activeModule) || visibleItems[0] || ALL_ADMIN_ITEMS[0];
 
   const handleExitSuite = () => {
     if (typeof window !== 'undefined' && window.location.pathname === '/admin') {
@@ -113,7 +137,7 @@ export const AdminSuiteShell = () => {
                 <Crown className="w-3.5 h-3.5 text-amber-400 shrink-0" />
               </div>
               <span className="text-[10px] font-mono text-amber-400 font-semibold block leading-tight">
-                Management • v{currentAppVersion || '2.6.0'}
+                Management • v{currentAppVersion || '2.6.1'}
               </span>
             </div>
           </div>
@@ -132,7 +156,7 @@ export const AdminSuiteShell = () => {
 
           {/* Menú Modular */}
           <nav className="flex-1 overflow-y-auto custom-scrollbar p-2.5 space-y-4">
-            {ADMIN_NAV_SECTIONS.map(sec => (
+            {visibleSections.map(sec => (
               <div key={sec.group} className="space-y-1">
                 <p className="px-2.5 text-[10px] font-black uppercase tracking-wider text-slate-500">
                   {sec.group}
@@ -186,9 +210,13 @@ export const AdminSuiteShell = () => {
         <header className="flex items-center justify-between gap-3 pb-4 mb-5 border-b border-slate-800/80">
           <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/35 text-amber-300 text-[10px] font-black uppercase tracking-wider">
+              <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-black uppercase tracking-wider ${
+                isSuperAdmin
+                  ? 'bg-amber-500/15 border-amber-500/35 text-amber-300'
+                  : 'bg-purple-500/15 border-purple-500/35 text-purple-300'
+              }`}>
                 <Crown className="w-3 h-3" />
-                Admin Suite
+                {isSuperAdmin ? 'Super Admin Suite' : `Admin Comunidad (${(allowedGyms || []).length} sede${(allowedGyms || []).length === 1 ? '' : 's'})`}
               </span>
             </div>
             <h2 className="text-xl sm:text-2xl font-black text-white tracking-tight mt-1 truncate">
@@ -223,7 +251,45 @@ export const AdminSuiteShell = () => {
           {activeModule === 'sports' && <AdminSportsDirectorModule />}
           {activeModule === 'users' && <UsersHRDashboard />}
           {activeModule === 'billing' && <AdminBillingModule onOpenUsers={() => setActiveModule('users')} />}
-          {['gyms', 'release', 'broadcast', 'telemetry'].includes(activeModule) && (
+          {activeModule === 'audit' && isSuperAdmin && (
+            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3 animate-in fade-in">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-sm font-black text-white">Bitácora de Auditoría Administrativa</h3>
+                  <p className="text-xs text-slate-400">Registro automático de cambios en RRHH, sedes, cobros, anulaciones y congelamientos.</p>
+                </div>
+                <span className="px-2.5 py-1 rounded-full bg-slate-950 border border-slate-800 text-[11px] font-mono text-slate-300">
+                  {adminAuditLogs.length} eventos
+                </span>
+              </div>
+              {adminAuditLogs.length === 0 ? (
+                <p className="text-xs text-slate-500 italic py-4">Aún no hay eventos registrados en la bitácora.</p>
+              ) : (
+                <div className="space-y-2">
+                  {adminAuditLogs.map(log => (
+                    <div key={log.id} className="bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30 text-[10px] font-bold">
+                            {log.category}
+                          </span>
+                          <span className="font-bold text-white">{log.actorName || log.actorEmail}</span>
+                          <span className={`text-[9px] font-mono uppercase px-1.5 py-0.5 rounded ${
+                            log.actorRole === 'super_admin' ? 'bg-amber-500/20 text-amber-300' : 'bg-purple-500/20 text-purple-300'
+                          }`}>
+                            {log.actorRole === 'super_admin' ? 'Super Admin' : 'Admin Comunidad'}
+                          </span>
+                        </div>
+                        <p className="text-slate-300 mt-1">{log.detail}</p>
+                      </div>
+                      <span className="font-mono text-[10px] text-slate-500 shrink-0">{log.date}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+          {isSuperAdmin && ['gyms', 'release', 'broadcast', 'telemetry'].includes(activeModule) && (
             <AdminView embeddedSection={activeModule} />
           )}
         </div>
@@ -291,7 +357,7 @@ export const AdminSuiteShell = () => {
             </div>
 
             <div className="flex-1 overflow-y-auto space-y-4">
-              {ADMIN_NAV_SECTIONS.map(sec => (
+              {visibleSections.map(sec => (
                 <div key={sec.group} className="space-y-1">
                   <p className="px-2 text-[10px] font-black uppercase tracking-wider text-slate-500">
                     {sec.group}

@@ -21,6 +21,7 @@ import {
   updateProfile,
   registeredUsersRef,
   registeredGymsRef,
+  adminAuditLogsRef,
   getDoc,
   getDocs,
   onSnapshot,
@@ -400,6 +401,20 @@ export const AppProvider = ({ children }) => {
     }
   };
   const [financeConfig, setFinanceConfig] = useState(DEFAULT_FINANCE_CONFIG);
+  const [adminAuditLogs, setAdminAuditLogs] = useState([]);
+
+  const logAdminAction = (category, detail) => {
+    if (!currentUser) return;
+    addDoc(adminAuditLogsRef, {
+      category,
+      detail,
+      actorEmail: currentUser.email || 'admin',
+      actorName: currentUserProfile?.displayName || currentUser.displayName || currentUser.email || 'Admin',
+      actorRole: isSuperAdmin ? 'super_admin' : 'community_admin',
+      date: new Date().toISOString().slice(0, 16).replace('T', ' '),
+      createdAt: serverTimestamp()
+    }).catch(() => {});
+  };
 
   // Claves de Almacenamiento Local para Modo Invitado
   const GUEST_STORAGE_KEYS = {
@@ -2319,6 +2334,7 @@ export const AppProvider = ({ children }) => {
 
     let unsubUsers = null;
     let unsubFinance = null;
+    let unsubAudit = null;
     if (canAccessAdminSuite) {
       unsubUsers = onSnapshot(registeredUsersRef, (snap) => {
         const list = snap.docs.map(d => ({ id: d.id, ...d.data() }));
@@ -2335,13 +2351,21 @@ export const AppProvider = ({ children }) => {
           });
         }
       }, (err) => console.warn('Aviso cargando configuración financiera:', err));
+
+      if (isSuperAdmin) {
+        unsubAudit = onSnapshot(query(adminAuditLogsRef, orderBy('createdAt', 'desc'), limit(60)), (snap) => {
+          setAdminAuditLogs(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+        }, () => {});
+      }
     } else {
       setRegisteredUsers([]);
+      setAdminAuditLogs([]);
     }
 
     return () => {
       if (unsubUsers) unsubUsers();
       if (unsubFinance) unsubFinance();
+      if (unsubAudit) unsubAudit();
       unsubGyms();
     };
   }, [currentUser, canAccessAdminSuite, isSuperAdmin]);
@@ -3139,9 +3163,31 @@ export const AppProvider = ({ children }) => {
       const prevUserData = userSnap.exists() ? (userSnap.data() || {}) : {};
       const prevMems = prevUserData.gymMemberships || {};
 
+      // Protección: un Admin de Comunidad jamás puede modificar a un Super Admin
+      const isTargetSuper = prevUserData.role === 'super_admin' || SUPER_ADMIN_EMAILS.includes(targetEmail);
+      if (!isSuperAdmin && isTargetSuper) {
+        showNotification('No tienes permisos para modificar una cuenta Super Admin.', true);
+        return false;
+      }
+
+      // Aislamiento estricto por sede para Admin de Comunidad: solo edita sus sedes permitidas y preserva las demás intactas
+      const manageableGymSet = isSuperAdmin
+        ? null
+        : new Set((allowedGyms || []).map(g => g.id));
+
       const nextMems = {};
-      const selectedGymIds = Object.keys(memberships).filter(gId => memberships[gId]?.enabled);
-      let athleteGymCount = 0;
+      if (manageableGymSet) {
+        Object.entries(prevMems).forEach(([gId, mem]) => {
+          if (!manageableGymSet.has(gId)) {
+            nextMems[gId] = mem;
+          }
+        });
+      }
+
+      const selectedGymIds = Object.keys(memberships).filter(
+        gId => memberships[gId]?.enabled && (!manageableGymSet || manageableGymSet.has(gId))
+      );
+      let athleteGymCount = Object.values(nextMems).filter(m => m?.linkedAthleteId).length;
 
       // 0. Recolectar datos biométricos base del usuario si ya tiene ficha de atleta en alguna sede (para copiar al agregar nuevas sedes)
       const normNameStr = (s = '') => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
@@ -3280,8 +3326,10 @@ export const AppProvider = ({ children }) => {
         };
       }
 
-      // 2. Remover de `coaches` en sedes que fueron desmarcadas
-      const removedGymIds = Object.keys(prevMems).filter(gId => !selectedGymIds.includes(gId));
+      // 2. Remover de `coaches` solo en sedes administrables que fueron desmarcadas
+      const removedGymIds = Object.keys(prevMems).filter(
+        gId => !selectedGymIds.includes(gId) && (!manageableGymSet || manageableGymSet.has(gId))
+      );
       for (const oldGymId of removedGymIds) {
         try {
           const oldCoachesRef = getGymRefs(oldGymId).coachesRef;
@@ -3330,7 +3378,9 @@ export const AppProvider = ({ children }) => {
         phone: hrData.phone !== undefined ? hrData.phone : (prevUserData.phone || ''),
         rutOrDni: hrData.rutOrDni !== undefined ? hrData.rutOrDni : (prevUserData.rutOrDni || ''),
         hrNotes: hrData.hrNotes !== undefined ? hrData.hrNotes : (prevUserData.hrNotes || ''),
-        isCommunityAdmin: hrData.isCommunityAdmin !== undefined ? Boolean(hrData.isCommunityAdmin) : Boolean(prevUserData.isCommunityAdmin),
+        isCommunityAdmin: isSuperAdmin
+          ? (hrData.isCommunityAdmin !== undefined ? Boolean(hrData.isCommunityAdmin) : Boolean(prevUserData.isCommunityAdmin))
+          : Boolean(prevUserData.isCommunityAdmin),
         billing: {
           ...(prevUserData.billing || {}),
           ...(hrData.billing || {})
@@ -3350,7 +3400,8 @@ export const AppProvider = ({ children }) => {
         await syncAthleteRecordsAcrossGyms(uid, true);
       }
 
-      showNotification(`Ficha RRHH y ${selectedGymIds.length} sede(s) guardadas para ${targetName}.`);
+      logAdminAction('RRHH & Sedes', `Actualizó ficha y ${Object.keys(nextMems).length} sede(s) de ${targetName} (${targetEmail})`);
+      showNotification(`Ficha RRHH y ${Object.keys(nextMems).length} sede(s) guardadas para ${targetName}.`);
       return true;
     } catch (e) {
       console.error('Error guardando ficha RRHH y membresías:', e);
@@ -3477,6 +3528,7 @@ export const AppProvider = ({ children }) => {
         updatedAt: serverTimestamp()
       }, { merge: true });
 
+      logAdminAction('Finanzas', `${nextPendingBalance > 0 ? 'Abono' : 'Pago'} ${folio} de $${paidAmount.toLocaleString('es-CL')} para ${prev.displayName || prev.email}`);
       showNotification(
         nextPendingBalance > 0
           ? `Abono registrado (${folio}). Saldo pendiente: $${nextPendingBalance.toLocaleString('es-CL')}.`
@@ -3508,6 +3560,7 @@ export const AppProvider = ({ children }) => {
         billing: { ...prevBilling, paymentHistory: nextHistory },
         updatedAt: serverTimestamp()
       }, { merge: true });
+      logAdminAction('Finanzas', `Anuló pago ${paymentId} de ${prev.displayName || prev.email} (${reason})`);
       showNotification('Pago anulado correctamente (excluido de la caja).');
       return true;
     } catch (e) {
@@ -3562,6 +3615,7 @@ export const AppProvider = ({ children }) => {
         updatedAt: serverTimestamp()
       }, { merge: true });
 
+      logAdminAction('Finanzas', `Congeló plan (${addDays} días) de ${prev.displayName || prev.email}: ${reason}`);
       showNotification('Plan congelado ' + addDays + ' días. Nuevo vencimiento: ' + nextDueStr + '.');
       return true;
     } catch (e) {
@@ -4005,6 +4059,7 @@ export const AppProvider = ({ children }) => {
       freezeUserPlan,
       financeConfig,
       saveFinanceConfig,
+      adminAuditLogs,
       syncAthleteRecordsAcrossGyms,
       createOrUpdateGym,
       createMyGym,

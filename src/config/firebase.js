@@ -114,6 +114,7 @@ export const appUpdateDocRef = defaultRefs.appUpdateDocRef;
 // Registro global de usuarios y gimnasios (bajo DEFAULT_GYM_ID para compatibilidad de reglas Firestore)
 export const registeredUsersRef = collection(db, `gyms/${DEFAULT_GYM_ID}/registered_users`);
 export const registeredGymsRef = collection(db, `gyms/${DEFAULT_GYM_ID}/registered_gyms`);
+export const adminAuditLogsRef = collection(db, `gyms/${DEFAULT_GYM_ID}/admin_audit_logs`);
 
 export { 
   collection, 

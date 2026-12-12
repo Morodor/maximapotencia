@@ -123,7 +123,7 @@ const MainContent = () => {
 
         {/* Footer */}
         <footer className="no-print mt-12 pt-6 border-t border-slate-900 text-center text-xs text-slate-600">
-          <p>Máxima Potencia v{currentAppVersion || '2.6.0'} • Plataforma de Rendimiento Deportivo y Fuerza</p>
+          <p>Máxima Potencia v{currentAppVersion || '2.6.1'} • Plataforma de Rendimiento Deportivo y Fuerza</p>
         </footer>
       </main>
 
