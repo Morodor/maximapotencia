@@ -3,7 +3,7 @@ import { Capacitor } from '@capacitor/core';
 import { useApp } from '../../context/AppContext';
 import { navItems } from './Sidebar';
 import { hapticTap } from '../../utils/feedback';
-import { DEFAULT_APK_URL } from '../../utils/updateManager';
+import { DEFAULT_APK_URL, triggerLatestApkDownload } from '../../utils/updateManager';
 import { UserAvatar } from '../common/UserAvatar';
 import { 
   LayoutDashboard, 
@@ -25,9 +25,9 @@ export const MobileNav = () => {
   const { currentPanel, setCurrentPanel, currentUser, currentUserProfile, currentCoach, setIsAuthModalOpen, isGuestMode, isSuperAdmin, canAccessAdminSuite, appUpdateInfo, currentAppVersion } = useApp();
   const [isOpen, setIsOpen] = useState(false);
   const isNative = Capacitor.isNativePlatform();
-  const apkDownloadUrl = appUpdateInfo?.downloadUrl || appUpdateInfo?.apkUrl || DEFAULT_APK_URL;
+  const apkDownloadUrl = DEFAULT_APK_URL;
   const webAppUrl = 'https://maximapotencia.web.app';
-  const shareMessage = `🔥 *Máxima Potencia Pro*\n📲 *Descargar App Android (.apk):* ${apkDownloadUrl}\n🌐 *Acceso Web:* ${webAppUrl}`;
+  const shareMessage = `Máxima Potencia Pro\nDescargar App Android (.apk): ${apkDownloadUrl}\nAcceso Web: ${webAppUrl}`;
 
   const handleShareApp = async () => {
     hapticTap();
@@ -284,13 +284,13 @@ export const MobileNav = () => {
               </button>
 
               {!isNative && (
-                <a
-                  href={apkDownloadUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  download="Maxima_Potencia.apk"
-                  onClick={() => hapticTap()}
-                  className="p-3.5 rounded-2xl bg-gradient-to-r from-emerald-950/70 to-slate-900 border border-emerald-500/40 flex items-center justify-between gap-3 shadow-md active:scale-98 transition-all"
+                <button
+                  type="button"
+                  onClick={() => {
+                    hapticTap();
+                    triggerLatestApkDownload();
+                  }}
+                  className="w-full p-3.5 rounded-2xl bg-gradient-to-r from-emerald-950/70 to-slate-900 border border-emerald-500/40 flex items-center justify-between gap-3 shadow-md active:scale-98 transition-all cursor-pointer"
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <div className="w-9 h-9 rounded-xl bg-emerald-500/20 border border-emerald-500/40 text-emerald-400 flex items-center justify-center shrink-0">
@@ -301,7 +301,7 @@ export const MobileNav = () => {
                         Descargar App Android (.apk)
                       </p>
                       <p className="text-[10px] text-emerald-300/90 truncate">
-                        Instalar v{appUpdateInfo?.latestVersion || currentAppVersion} en tu teléfono
+                        Instalar última versión en tu teléfono
                       </p>
                     </div>
                   </div>
@@ -309,7 +309,7 @@ export const MobileNav = () => {
                     <Download className="w-3.5 h-3.5" />
                     <span>Bajar</span>
                   </span>
-                </a>
+                </button>
               )}
             </div>
           </div>

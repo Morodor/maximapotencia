@@ -3,7 +3,12 @@ import { Capacitor, registerPlugin } from '@capacitor/core';
 
 export const CURRENT_APP_VERSION = "2.6.1";
 export const APP_BUILD_DATE = "2026-12-12";
-export const DEFAULT_APK_URL = "https://github.com/Morodor/maximapotencia/releases/latest/download/Maxima_Potencia.apk";
+export const DEFAULT_APK_URL = "https://maximapotencia.web.app/descargar";
+
+export const triggerLatestApkDownload = () => {
+  if (typeof window === 'undefined') return;
+  window.location.assign(DEFAULT_APK_URL);
+};
 
 export const ApkInstaller = registerPlugin('ApkInstaller');
 

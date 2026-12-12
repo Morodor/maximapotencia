@@ -1,7 +1,7 @@
 import React from 'react';
 import { Capacitor } from '@capacitor/core';
 import { useApp } from '../../context/AppContext';
-import { DEFAULT_APK_URL } from '../../utils/updateManager';
+import { DEFAULT_APK_URL, triggerLatestApkDownload } from '../../utils/updateManager';
 import { UserAvatar } from '../common/UserAvatar';
 import { 
   LayoutDashboard, 
@@ -163,20 +163,18 @@ export const Sidebar = () => {
         {/* Footer: Descarga APK (solo en Web) + YouTube */}
         <div className="p-1.5 border-t border-slate-700/50 shrink-0 space-y-1">
           {!isNative && (
-            <a
-              href={apkDownloadUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              download="Maxima_Potencia.apk"
-              className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs font-bold bg-emerald-600/15 hover:bg-emerald-600/25 text-emerald-300 border border-emerald-500/30 transition-colors"
-              title="Descargar instalador oficial para teléfonos y tablets Android"
+            <button
+              type="button"
+              onClick={triggerLatestApkDownload}
+              className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs font-bold bg-emerald-600/15 hover:bg-emerald-600/25 text-emerald-300 border border-emerald-500/30 transition-colors cursor-pointer"
+              title="Descargar última versión oficial para Android"
             >
               <span className="flex items-center gap-2 min-w-0">
                 <Smartphone className="w-4 h-4 text-emerald-400 shrink-0" />
                 <span className="truncate">App Android (.apk)</span>
               </span>
               <Download className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-            </a>
+            </button>
           )}
 
           <a

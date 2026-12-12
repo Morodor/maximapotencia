@@ -35,7 +35,7 @@ import {
 import { CoachManagementModal } from '../coaches/CoachManagementModal';
 import { GoogleIcon } from '../auth/AuthModal';
 import { UserAvatar } from '../common/UserAvatar';
-import { DEFAULT_APK_URL, CURRENT_APP_VERSION, reloadWebApp } from '../../utils/updateManager';
+import { DEFAULT_APK_URL, CURRENT_APP_VERSION, reloadWebApp, triggerLatestApkDownload } from '../../utils/updateManager';
 import { getSuiteConfig, saveSuiteConfig, checkSpeedTrackerInstalled, launchSpeedTracker } from '../../utils/suiteLauncher';
 import { CUSTOM_THEME_PRESETS, suggestHarmonizedSurface } from '../../utils/customThemeEngine';
 
@@ -1329,10 +1329,10 @@ export const SettingsView = () => {
         {/* Tarjeta Oficial para Compartir y Descargar la App (Visible en Web y Móvil) */}
         {(() => {
           const isNative = Capacitor.isNativePlatform();
-          const apkUrl = appUpdateInfo?.downloadUrl || appUpdateInfo?.apkUrl || DEFAULT_APK_URL;
+          const apkUrl = DEFAULT_APK_URL;
           const webUrl = 'https://maximapotencia.web.app';
           const latestVer = appUpdateInfo?.latestVersion || currentAppVersion;
-          const waShareText = `🔥 *Máxima Potencia Pro v${latestVer}*\n📲 *Descargar App Android (.apk):* ${apkUrl}\n🌐 *Versión Web:* ${webUrl}`;
+          const waShareText = `Máxima Potencia Pro v${latestVer}\nDescargar App Android (.apk): ${apkUrl}\nVersión Web: ${webUrl}`;
 
           return (
             <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-emerald-950/35 via-slate-950/80 to-slate-900 border border-emerald-500/35 space-y-3">
@@ -1358,16 +1358,14 @@ export const SettingsView = () => {
 
                 <div className="flex flex-wrap items-center gap-2 shrink-0">
                   {!isNative && (
-                    <a
-                      href={apkUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      download="Maxima_Potencia.apk"
-                      className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold shadow-lg shadow-emerald-950/40 transition-all active:scale-95"
+                    <button
+                      type="button"
+                      onClick={triggerLatestApkDownload}
+                      className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold shadow-lg shadow-emerald-950/40 transition-all active:scale-95 cursor-pointer"
                     >
                       <Download className="w-4 h-4" />
                       <span>Descargar APK</span>
-                    </a>
+                    </button>
                   )}
 
                   <button

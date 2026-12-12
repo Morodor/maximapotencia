@@ -41,6 +41,18 @@
           ]
         }
       ],
+      "redirects": [
+        {
+          "source": "/descargar",
+          "destination": "https://github.com/Morodor/maximapotencia/releases/latest/download/Maxima_Potencia.apk",
+          "type": 302
+        },
+        {
+          "source": "/apk",
+          "destination": "https://github.com/Morodor/maximapotencia/releases/latest/download/Maxima_Potencia.apk",
+          "type": 302
+        }
+      ],
       "rewrites": [
         {
           "source": "**",
@@ -87,6 +99,18 @@
               "value": "*"
             }
           ]
+        }
+      ],
+      "redirects": [
+        {
+          "source": "/descargar",
+          "destination": "https://github.com/Morodor/maximapotencia/releases/latest/download/Maxima_Potencia.apk",
+          "type": 302
+        },
+        {
+          "source": "/apk",
+          "destination": "https://github.com/Morodor/maximapotencia/releases/latest/download/Maxima_Potencia.apk",
+          "type": 302
         }
       ],
       "rewrites": [
