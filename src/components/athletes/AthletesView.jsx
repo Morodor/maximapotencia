@@ -126,8 +126,8 @@ export const AthletesView = () => {
       )}
 
       {/* Barra superior de búsqueda y botones */}
-      <div className="flex flex-col sm:flex-row justify-between items-center gap-4">
-        <div className="relative w-full sm:w-80">
+      <div className="flex flex-col lg:flex-row justify-between items-stretch lg:items-center gap-3">
+        <div className="relative w-full lg:w-80">
           <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
           <input
             type="text"
@@ -138,14 +138,14 @@ export const AthletesView = () => {
           />
         </div>
 
-        <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
+        <div className="grid grid-cols-2 sm:flex sm:flex-wrap sm:items-center gap-2 w-full lg:w-auto sm:justify-end">
           {selectedGroupFilter !== 'all' && (
             <button
               onClick={() => setReportGroup(groups.find(g => g.id === selectedGroupFilter))}
-              className="flex-1 sm:flex-none flex items-center justify-center gap-2 bg-gradient-to-r from-amber-600 to-amber-700 hover:from-amber-500 hover:to-amber-600 text-white font-bold text-sm px-4 py-2.5 rounded-xl shadow-lg shadow-amber-950/40 transition-all"
+              className="col-span-2 sm:col-span-1 flex items-center justify-center gap-1.5 bg-gradient-to-r from-amber-600 to-amber-700 hover:from-amber-500 hover:to-amber-600 text-white font-bold text-xs px-3 py-2 sm:py-2.5 rounded-xl shadow-lg shadow-amber-950/40 transition-all whitespace-nowrap"
               title="Generar informe oficial de esta cuadrilla"
             >
-              <Trophy className="w-4 h-4" />
+              <Trophy className="w-3.5 h-3.5 shrink-0" />
               <span>Informe Cuadrilla</span>
             </button>
           )}
@@ -153,10 +153,10 @@ export const AthletesView = () => {
           {canInviteInActiveGym && (
             <button
               onClick={() => setIsInviteModalOpen(true)}
-              className="flex-1 sm:flex-none flex items-center justify-center gap-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 hover:text-white font-semibold text-sm px-4 py-2.5 rounded-xl transition-colors"
+              className="flex items-center justify-center gap-1.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 hover:text-white font-bold text-xs px-3 py-2 sm:py-2.5 rounded-xl transition-colors whitespace-nowrap"
               title="Generar PIN y enlace de invitación para esta sede"
             >
-              <KeyRound className="w-4 h-4 text-amber-400" />
+              <KeyRound className="w-3.5 h-3.5 text-amber-400 shrink-0" />
               <span>Invitar Sede</span>
             </button>
           )}
@@ -164,14 +164,14 @@ export const AthletesView = () => {
           {canInviteInActiveGym && (
             <button
               onClick={() => setIsPendingRequestsModalOpen(true)}
-              className={`flex-1 sm:flex-none flex items-center justify-center gap-2 border font-semibold text-sm px-4 py-2.5 rounded-xl transition-colors ${
+              className={`flex items-center justify-center gap-1.5 border font-bold text-xs px-3 py-2 sm:py-2.5 rounded-xl transition-colors whitespace-nowrap ${
                 coachPendingJoinRequests.length > 0
                   ? 'bg-amber-500/20 hover:bg-amber-500/30 border-amber-500/50 text-amber-300'
                   : 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-300 hover:text-white'
               }`}
               title="Revisar solicitudes de ingreso de nuevos atletas"
             >
-              <Bell className="w-4 h-4" />
+              <Bell className="w-3.5 h-3.5 shrink-0" />
               <span>Solicitudes ({coachPendingJoinRequests.length})</span>
             </button>
           )}
@@ -179,10 +179,10 @@ export const AthletesView = () => {
           {!isFreeSoloPlan && (
             <button
               onClick={() => setIsGroupModalOpen(true)}
-              className="flex-1 sm:flex-none flex items-center justify-center gap-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 hover:text-white font-semibold text-sm px-4 py-2.5 rounded-xl transition-colors"
+              className="flex items-center justify-center gap-1.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 hover:text-white font-bold text-xs px-3 py-2 sm:py-2.5 rounded-xl transition-colors whitespace-nowrap"
               title="Administrar grupos de trabajo"
             >
-              <Layers className="w-4 h-4 text-red-500" />
+              <Layers className="w-3.5 h-3.5 text-red-500 shrink-0" />
               <span>Grupos ({groups.length})</span>
             </button>
           )}
@@ -190,9 +190,9 @@ export const AthletesView = () => {
           {isFreeSoloPlan ? (
             <button
               onClick={() => setIsJoinModalOpen(true)}
-              className="flex-1 sm:flex-none flex items-center justify-center gap-2 bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-sm px-5 py-2.5 rounded-xl transition-colors"
+              className="col-span-2 sm:col-span-1 flex items-center justify-center gap-1.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs px-3.5 py-2 sm:py-2.5 rounded-xl transition-colors whitespace-nowrap"
             >
-              <KeyRound className="w-4 h-4" />
+              <KeyRound className="w-3.5 h-3.5 shrink-0" />
               <span>Unirme a un Gimnasio</span>
             </button>
           ) : (
@@ -201,9 +201,9 @@ export const AthletesView = () => {
                 setAthleteToEdit(null);
                 setIsModalOpen(true);
               }}
-              className="flex-1 sm:flex-none flex items-center justify-center gap-2 bg-red-600 hover:bg-red-700 text-white font-semibold text-sm px-5 py-2.5 rounded-xl shadow-lg shadow-red-900/30 transition-colors"
+              className="flex items-center justify-center gap-1.5 bg-red-600 hover:bg-red-700 text-white font-bold text-xs px-3 py-2 sm:py-2.5 rounded-xl shadow-lg shadow-red-900/30 transition-colors whitespace-nowrap"
             >
-              <UserPlus className="w-4 h-4" />
+              <UserPlus className="w-3.5 h-3.5 shrink-0" />
               <span>Añadir Atleta</span>
             </button>
           )}
