@@ -1223,6 +1223,82 @@ export const AppProvider = ({ children }) => {
     };
   };
 
+  // Sincronización bidireccional entre la pestaña Atletas y gymMemberships[activeGymId] en registered_users
+  const syncUserMembershipForAthlete = async ({ uid, email, athleteId, athleteName, linked }) => {
+    try {
+      let targetUid = String(uid || '').trim();
+      if (!targetUid && email) {
+        const normEmail = String(email).trim().toLowerCase();
+        const found = registeredUsers.find(u => (u.email || '').trim().toLowerCase() === normEmail);
+        if (found?.uid || found?.id) targetUid = found.uid || found.id;
+      }
+      if (!targetUid) return;
+
+      const userRef = doc(registeredUsersRef, targetUid);
+      const userSnap = await getDoc(userRef);
+      if (!userSnap.exists()) return;
+      const prev = userSnap.data() || {};
+      const existingMemberships = prev.gymMemberships && typeof prev.gymMemberships === 'object'
+        ? { ...prev.gymMemberships }
+        : {};
+
+      const activeGymName =
+        activeGymId === DEFAULT_GYM_ID
+          ? 'Gimnasio Principal (Máxima Potencia)'
+          : (registeredGyms.find(g => g.id === activeGymId)?.name ||
+            existingMemberships[activeGymId]?.gymName ||
+            activeGymId);
+
+      if (linked) {
+        const curMem = existingMemberships[activeGymId] || {};
+        existingMemberships[activeGymId] = {
+          ...curMem,
+          gymId: activeGymId,
+          gymName: activeGymName,
+          role: curMem.role || 'athlete',
+          alsoAthlete: true,
+          linkedAthleteId: athleteId || curMem.linkedAthleteId || '',
+          linkedAthleteName: athleteName || curMem.linkedAthleteName || '',
+          updatedAt: new Date().toISOString()
+        };
+
+        await setDoc(userRef, {
+          linkedAthleteId: athleteId || prev.linkedAthleteId || '',
+          linkedAthleteName: athleteName || prev.linkedAthleteName || '',
+          linkedGymId: activeGymId,
+          gymMemberships: existingMemberships,
+          updatedAt: serverTimestamp()
+        }, { merge: true });
+
+        const linkedGymCount = Object.values(existingMemberships).filter(m => m && m.linkedAthleteId).length;
+        if (linkedGymCount >= 2 && typeof syncAthleteRecordsAcrossGyms === 'function') {
+          syncAthleteRecordsAcrossGyms(targetUid, true).catch(() => {});
+        }
+      } else {
+        const curMem = existingMemberships[activeGymId];
+        if (curMem) {
+          existingMemberships[activeGymId] = {
+            ...curMem,
+            alsoAthlete: false,
+            linkedAthleteId: '',
+            linkedAthleteName: '',
+            updatedAt: new Date().toISOString()
+          };
+        }
+        const updatePayload = {
+          ...(curMem ? { gymMemberships: existingMemberships } : {}),
+          ...(prev.linkedAthleteId === athleteId ? { linkedAthleteId: '', linkedAthleteName: '' } : {}),
+          updatedAt: serverTimestamp()
+        };
+        if (curMem || prev.linkedAthleteId === athleteId) {
+          await setDoc(userRef, updatePayload, { merge: true });
+        }
+      }
+    } catch (err) {
+      console.warn('Error sincronizando gymMemberships desde Atletas:', err);
+    }
+  };
+
   const addAthlete = async (data) => {
     if (!currentUser && !isGuestMode) {
       showNotification('🔒 Debes iniciar sesión para registrar datos, o activar el Modo Invitado para guardar solo en este dispositivo.', true);
@@ -1261,13 +1337,14 @@ export const AppProvider = ({ children }) => {
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp()
       });
-      if (enrichedData.uid) {
-        setDoc(doc(registeredUsersRef, enrichedData.uid), {
-          linkedAthleteId: createdRef.id,
-          linkedAthleteName: enrichedData.name || '',
-          linkedGymId: activeGymId,
-          updatedAt: serverTimestamp()
-        }, { merge: true }).catch(() => {});
+      if (enrichedData.uid || enrichedData.email) {
+        syncUserMembershipForAthlete({
+          uid: enrichedData.uid,
+          email: enrichedData.email,
+          athleteId: createdRef.id,
+          athleteName: enrichedData.name || '',
+          linked: true
+        }).catch(() => {});
       }
       showNotification('Atleta añadido con éxito en la nube.');
       return true;
@@ -1310,13 +1387,23 @@ export const AppProvider = ({ children }) => {
         ...enrichedData,
         updatedAt: serverTimestamp()
       });
-      if (enrichedData.uid) {
-        setDoc(doc(registeredUsersRef, enrichedData.uid), {
-          linkedAthleteId: id,
-          linkedAthleteName: enrichedData.name || existingAth?.name || '',
-          linkedGymId: activeGymId,
-          updatedAt: serverTimestamp()
-        }, { merge: true }).catch(() => {});
+      if (existingAth?.uid && existingAth.uid !== enrichedData.uid) {
+        syncUserMembershipForAthlete({
+          uid: existingAth.uid,
+          email: existingAth.email,
+          athleteId: id,
+          athleteName: existingAth.name || '',
+          linked: false
+        }).catch(() => {});
+      }
+      if (enrichedData.uid || enrichedData.email) {
+        syncUserMembershipForAthlete({
+          uid: enrichedData.uid,
+          email: enrichedData.email,
+          athleteId: id,
+          athleteName: enrichedData.name || existingAth?.name || '',
+          linked: true
+        }).catch(() => {});
       }
       showNotification('Atleta actualizado.');
       return true;
@@ -1379,12 +1466,22 @@ export const AppProvider = ({ children }) => {
     }
 
     try {
+      const targetAth = athletes.find(a => a.id === id) || null;
       const batch = writeBatch(db);
       batch.delete(doc(athletesRef, id));
       // Borrar registros asociados
       rmRecords.filter(r => r.userId === id).forEach(r => batch.delete(doc(rmRecordsRef, r.id)));
       powerRecords.filter(r => r.userId === id).forEach(r => batch.delete(doc(powerRecordsRef, r.id)));
       await batch.commit();
+      if (targetAth?.uid || targetAth?.email) {
+        await syncUserMembershipForAthlete({
+          uid: targetAth.uid,
+          email: targetAth.email,
+          athleteId: id,
+          athleteName: targetAth.name || '',
+          linked: false
+        });
+      }
       showNotification('Atleta y sus registros eliminados.');
       return true;
     } catch (e) {
