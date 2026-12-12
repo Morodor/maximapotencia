@@ -1,8 +1,8 @@
 {
-  "latestVersion": "2.6.2",
+  "latestVersion": "2.6.3",
   "releaseDate": "2026-12-12",
   "downloadUrl": "https://maximapotencia.web.app/descargar",
   "apkUrl": "https://maximapotencia.web.app/descargar",
   "mandatory": false,
-  "releaseNotes": "• Sistema de PIN y enlaces de invitación por sede (con selector de grupo, aprobación por entrenador, alertas en tiempo real y modo Entrenar por mi cuenta / Plan Free).\n• Sincronización bidireccional completa entre Atletas y Admin Suite (altas, bajas, foto de perfil y apodo exportados automáticamente a nuevas sedes, editables luego por sede).\n• Hasta 6 accesos rápidos de gimnasios en Web/Escritorio (4 en móvil) con orden fijo y estable.\n• Modales con tamaño fijo sin saltos al cambiar pestañas (Web y Móvil).\n• Enlace oficial propio maximapotencia.web.app/descargar que siempre entrega la última versión sin exponer el repositorio."
+  "releaseNotes": "• Selector global de gimnasio en la barra superior (anclado a la derecha junto al usuario en web y compacto en móvil), disponible en todas las pestañas.\n• Privacidad reforzada y pantalla directa de Bienvenida/Registro: visitantes sin sesión nunca ven datos de otros clubes y las invitaciones muestran el nombre oficial del gimnasio junto al PIN.\n• Permisos por atleta en 1RM, Potencia/VBT e Historial: cada atleta ve los registros de su gimnasio pero solo puede registrar o eliminar sus propias marcas.\n• Botones de gestión de Atletas ordenados en grilla 2x2 compacta en móvil."
 }
