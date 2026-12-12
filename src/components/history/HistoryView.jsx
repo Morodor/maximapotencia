@@ -4,7 +4,20 @@ import { History, Filter, Download, Trash2, ArrowLeft, ArrowRight } from 'lucide
 import { parseLocalDate, toLocalISODate } from '../../utils/dateUtils';
 
 export const HistoryView = () => {
-  const { athletes, rmRecords, powerRecords, deleteRMRecord, deletePowerRecord } = useApp();
+  const {
+    athletes,
+    rmRecords,
+    powerRecords,
+    deleteRMRecord,
+    deletePowerRecord,
+    isSuperAdmin,
+    canInviteInActiveGym,
+    isFreeSoloPlan,
+    linkedAthlete
+  } = useApp();
+
+  const isStaffInActiveGym = Boolean(isSuperAdmin || canInviteInActiveGym || isFreeSoloPlan);
+  const canEditRecord = (athleteId) => isStaffInActiveGym || Boolean(linkedAthlete && linkedAthlete.id === athleteId);
 
   const [athleteFilter, setAthleteFilter] = useState('');
   const [exerciseFilter, setExerciseFilter] = useState('');
@@ -183,13 +196,15 @@ export const HistoryView = () => {
                       {r.value}
                     </td>
                     <td className="py-3.5 px-5 text-right">
-                      <button
-                        onClick={() => handleDelete(r)}
-                        className="p-1.5 text-slate-500 hover:text-red-400 rounded-lg hover:bg-slate-800 transition-colors"
-                        title="Eliminar registro"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
+                      {canEditRecord(r.userId) && (
+                        <button
+                          onClick={() => handleDelete(r)}
+                          className="p-1.5 text-slate-500 hover:text-red-400 rounded-lg hover:bg-slate-800 transition-colors"
+                          title="Eliminar registro"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      )}
                     </td>
                   </tr>
                 ))

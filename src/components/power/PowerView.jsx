@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useApp } from '../../context/AppContext';
 import { Zap, Save, Trash2, Award, Camera, Edit3, History, ArrowRight, Sparkles } from 'lucide-react';
 import { getVelocityZone } from '../../utils/vbtAnalysis';
@@ -6,12 +6,35 @@ import { BarbellCameraTracker } from './BarbellCameraTracker';
 import { SpeedTrackerModal } from './SpeedTrackerModal';
 
 export const PowerView = () => {
-  const { athletes, exercises, powerRecords, addPowerRecord, deletePowerRecord, setCurrentPanel } = useApp();
+  const {
+    athletes,
+    exercises,
+    powerRecords,
+    addPowerRecord,
+    deletePowerRecord,
+    setCurrentPanel,
+    isSuperAdmin,
+    canInviteInActiveGym,
+    isFreeSoloPlan,
+    linkedAthlete
+  } = useApp();
+
+  const isStaffInActiveGym = Boolean(isSuperAdmin || canInviteInActiveGym || isFreeSoloPlan);
+  const selectableAthletes = isStaffInActiveGym
+    ? athletes
+    : (linkedAthlete ? athletes.filter(a => a.id === linkedAthlete.id) : []);
+  const canEditRecord = (athleteId) => isStaffInActiveGym || Boolean(linkedAthlete && linkedAthlete.id === athleteId);
 
   const [activeTab, setActiveTab] = useState('camera'); // 'camera' | 'manual' | 'history'
 
   // Estados de Registro Manual
   const [selectedAthlete, setSelectedAthlete] = useState('');
+
+  useEffect(() => {
+    if (!isStaffInActiveGym && linkedAthlete?.id) {
+      setSelectedAthlete(linkedAthlete.id);
+    }
+  }, [isStaffInActiveGym, linkedAthlete?.id]);
   const [selectedCategory, setSelectedCategory] = useState('Balístico Explosivo');
   const [selectedExercise, setSelectedExercise] = useState('');
   const [distance, setDistance] = useState('');
@@ -187,10 +210,14 @@ export const PowerView = () => {
                   required
                   value={selectedAthlete}
                   onChange={e => setSelectedAthlete(e.target.value)}
-                  className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3.5 py-2.5 text-white focus:outline-none focus:ring-2 focus:ring-red-500 text-sm"
+                  disabled={!isStaffInActiveGym && selectableAthletes.length === 1}
+                  className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3.5 py-2.5 text-white focus:outline-none focus:ring-2 focus:ring-red-500 text-sm disabled:opacity-80"
                 >
-                  <option value="">-- Selecciona un atleta --</option>
-                  {athletes.map(a => (
+                  {isStaffInActiveGym && <option value="">-- Selecciona un atleta --</option>}
+                  {selectableAthletes.length === 0 && !isStaffInActiveGym && (
+                    <option value="">Sin ficha de atleta vinculada en esta sede</option>
+                  )}
+                  {selectableAthletes.map(a => (
                     <option key={a.id} value={a.id}>{a.name}</option>
                   ))}
                 </select>
@@ -351,13 +378,15 @@ export const PowerView = () => {
                       <span className="text-sm font-bold font-mono text-amber-400">
                         {metrics.join(' • ')}
                       </span>
-                      <button
-                        onClick={() => deletePowerRecord(p.id)}
-                        className="p-1.5 text-slate-500 hover:text-red-400 hover:bg-slate-700/50 rounded-lg transition-colors"
-                        title="Eliminar"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
+                      {canEditRecord(p.userId) && (
+                        <button
+                          onClick={() => deletePowerRecord(p.id)}
+                          className="p-1.5 text-slate-500 hover:text-red-400 hover:bg-slate-700/50 rounded-lg transition-colors"
+                          title="Eliminar"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      )}
                     </div>
                   </div>
                 );
@@ -420,13 +449,15 @@ export const PowerView = () => {
                       </td>
                       <td className="py-3 px-3 text-slate-400 italic max-w-xs truncate">{p.notes || '-'}</td>
                       <td className="py-3 px-3 text-right">
-                        <button
-                          onClick={() => deletePowerRecord(p.id)}
-                          className="p-1.5 text-slate-500 hover:text-red-400 rounded-lg hover:bg-slate-800"
-                          title="Eliminar"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
+                        {canEditRecord(p.userId) && (
+                          <button
+                            onClick={() => deletePowerRecord(p.id)}
+                            className="p-1.5 text-slate-500 hover:text-red-400 rounded-lg hover:bg-slate-800"
+                            title="Eliminar"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        )}
                       </td>
                     </tr>
                   ))

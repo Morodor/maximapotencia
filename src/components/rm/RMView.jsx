@@ -1,14 +1,36 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useApp } from '../../context/AppContext';
 import { Calculator, Save, TrendingUp, Award, Trash2, Share2 } from 'lucide-react';
 import { PlateVisualizer } from '../common/PlateVisualizer';
 import { PRShareCardModal } from '../common/PRShareCardModal';
 
 export const RMView = () => {
-  const { athletes, exercises, rmRecords, addRMRecord, deleteRMRecord } = useApp();
+  const {
+    athletes,
+    exercises,
+    rmRecords,
+    addRMRecord,
+    deleteRMRecord,
+    isSuperAdmin,
+    canInviteInActiveGym,
+    isFreeSoloPlan,
+    linkedAthlete
+  } = useApp();
   const [sharePRData, setSharePRData] = useState(null);
 
+  const isStaffInActiveGym = Boolean(isSuperAdmin || canInviteInActiveGym || isFreeSoloPlan);
+  const selectableAthletes = isStaffInActiveGym
+    ? athletes
+    : (linkedAthlete ? athletes.filter(a => a.id === linkedAthlete.id) : []);
+  const canEditRecord = (athleteId) => isStaffInActiveGym || Boolean(linkedAthlete && linkedAthlete.id === athleteId);
+
   const [selectedAthlete, setSelectedAthlete] = useState('');
+
+  useEffect(() => {
+    if (!isStaffInActiveGym && linkedAthlete?.id) {
+      setSelectedAthlete(linkedAthlete.id);
+    }
+  }, [isStaffInActiveGym, linkedAthlete?.id]);
   const [selectedExercise, setSelectedExercise] = useState('');
   const [calcWeight, setCalcWeight] = useState('');
   const [calcReps, setCalcReps] = useState('');
@@ -87,10 +109,14 @@ export const RMView = () => {
               required
               value={selectedAthlete}
               onChange={e => setSelectedAthlete(e.target.value)}
-              className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3.5 py-2.5 text-white focus:outline-none focus:ring-2 focus:ring-red-500 text-sm"
+              disabled={!isStaffInActiveGym && selectableAthletes.length === 1}
+              className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3.5 py-2.5 text-white focus:outline-none focus:ring-2 focus:ring-red-500 text-sm disabled:opacity-80"
             >
-              <option value="">-- Selecciona un atleta --</option>
-              {athletes.map(a => (
+              {isStaffInActiveGym && <option value="">-- Selecciona un atleta --</option>}
+              {selectableAthletes.length === 0 && !isStaffInActiveGym && (
+                <option value="">Sin ficha de atleta vinculada en esta sede</option>
+              )}
+              {selectableAthletes.map(a => (
                 <option key={a.id} value={a.id}>{a.name}</option>
               ))}
             </select>
@@ -235,13 +261,15 @@ export const RMView = () => {
                   >
                     <Share2 className="w-4 h-4" />
                   </button>
-                  <button
-                    onClick={() => deleteRMRecord(r.id)}
-                    className="p-1.5 text-slate-500 hover:text-red-400 hover:bg-slate-700/50 rounded-lg transition-colors"
-                    title="Eliminar"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
+                  {canEditRecord(r.userId) && (
+                    <button
+                      onClick={() => deleteRMRecord(r.id)}
+                      className="p-1.5 text-slate-500 hover:text-red-400 hover:bg-slate-700/50 rounded-lg transition-colors"
+                      title="Eliminar"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  )}
                 </div>
               </div>
             ))
