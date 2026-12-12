@@ -31,6 +31,7 @@ const bumpUsageCount = (gymId) => {
  * - Botones de acceso rápido para las sedes más utilizadas (siempre incluyendo la activa)
  */
 export const GymQuickSwitcher = ({
+  variant = 'full',
   maxQuickButtons = null,
   maxMobileButtons = 4,
   maxDesktopButtons = 6,
@@ -108,6 +109,55 @@ export const GymQuickSwitcher = ({
     bumpUsageCount(gymId);
     switchGym(gymId);
   };
+
+  // Variante compacta para el Header global (visible en todas las pestañas, entre el título y el usuario)
+  if (variant === 'header') {
+    return (
+      <div className={`w-full md:w-auto min-w-0 ${className}`}>
+        <div
+          className={`relative flex items-center gap-2.5 rounded-2xl px-3 py-2 border shadow-sm transition-colors ${
+            isSuperAdmin
+              ? 'bg-gradient-to-r from-amber-950/40 via-slate-900/95 to-slate-900/95 border-amber-500/35 hover:border-amber-400/60'
+              : 'bg-slate-900/95 border-slate-700/80 hover:border-sky-500/50'
+          }`}
+        >
+          <div
+            className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 border ${
+              isSuperAdmin
+                ? 'bg-amber-500/15 border-amber-500/35 text-amber-400'
+                : 'bg-sky-500/15 border-sky-500/35 text-sky-400'
+            }`}
+          >
+            {isSuperAdmin ? <Crown className="w-4 h-4" /> : <Building2 className="w-4 h-4" />}
+          </div>
+          <div className="flex-1 min-w-0">
+            <span
+              className={`block text-[9px] font-black uppercase tracking-wider leading-none ${
+                isSuperAdmin ? 'text-amber-400/90' : 'text-sky-400/90'
+              }`}
+            >
+              Sede Activa ({gymList.length})
+            </span>
+            <div className="relative mt-0.5 flex items-center">
+              <select
+                value={activeGymId}
+                onChange={(e) => handleSelectGym(e.target.value)}
+                aria-label="Cambiar de gimnasio"
+                className="w-full md:min-w-[165px] md:max-w-[240px] appearance-none bg-transparent text-xs font-extrabold text-white pr-5 py-0.5 focus:outline-none cursor-pointer truncate"
+              >
+                {gymList.map((g) => (
+                  <option key={g.id} value={g.id} className="bg-slate-900 text-white">
+                    {g.name}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown className="w-3.5 h-3.5 text-slate-400 pointer-events-none absolute right-0 top-1/2 -translate-y-1/2" />
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   const titleText =
     label || (isSuperAdmin ? 'Sedes Frecuentes • Super Admin' : 'Mis Gimnasios Asignados');

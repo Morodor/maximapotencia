@@ -6,6 +6,7 @@ import { CoachSwitcherModal } from '../coaches/CoachSwitcherModal';
 import { CoachManagementModal } from '../coaches/CoachManagementModal';
 import { AuthModal } from '../auth/AuthModal';
 import { UserAvatar } from '../common/UserAvatar';
+import { GymQuickSwitcher } from '../common/GymQuickSwitcher';
 
 export const Header = () => {
   const { 
@@ -35,38 +36,43 @@ export const Header = () => {
 
   return (
     <>
-      <header className="no-print flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-8 pb-4 border-b border-slate-800/80">
-        <div>
-          <div className="flex items-center gap-3">
-            <h2 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
-              {currentItem.name}
-            </h2>
-            {/* Live Sync Status Pill */}
-            {currentUser ? (
-              <span className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-[11px] font-semibold text-emerald-400">
-                <span className="relative flex h-2 w-2">
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                  <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+      <header className="no-print flex flex-col gap-3 md:flex-row md:items-center md:justify-between mb-6 sm:mb-8 pb-4 border-b border-slate-800/80">
+        <div className="flex flex-col sm:flex-row sm:items-center gap-3 md:gap-4 min-w-0">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <h2 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
+                {currentItem.name}
+              </h2>
+              {/* Live Sync Status Pill */}
+              {currentUser ? (
+                <span className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-[11px] font-semibold text-emerald-400">
+                  <span className="relative flex h-2 w-2">
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                    <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+                  </span>
+                  <span>Nube Activa</span>
                 </span>
-                <span>Nube Activa</span>
-              </span>
-            ) : isGuestMode ? (
-              <span className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-500/10 border border-amber-500/25 text-[11px] font-semibold text-amber-400">
-                <span className="w-1.5 h-1.5 rounded-full bg-amber-400"></span>
-                <span>Modo Invitado (Local)</span>
-              </span>
-            ) : (
-              <span className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-800/80 border border-slate-700 text-[11px] font-semibold text-slate-400">
-                <span>🔒 Solo Lectura</span>
-              </span>
-            )}
+              ) : isGuestMode ? (
+                <span className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-500/10 border border-amber-500/25 text-[11px] font-semibold text-amber-400">
+                  <span className="w-1.5 h-1.5 rounded-full bg-amber-400"></span>
+                  <span>Modo Invitado (Local)</span>
+                </span>
+              ) : (
+                <span className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-800/80 border border-slate-700 text-[11px] font-semibold text-slate-400">
+                  <span>Solo Lectura</span>
+                </span>
+              )}
+            </div>
+            <p className="text-slate-400 mt-0.5 text-xs sm:text-sm font-medium">
+              {currentItem.subtitle}
+            </p>
           </div>
-          <p className="text-slate-400 mt-1 text-sm font-medium">
-            {currentItem.subtitle}
-          </p>
+
+          {/* Selector Global de Gimnasio (presente en todas las pestañas, entre el título y el usuario) */}
+          <GymQuickSwitcher variant="header" className="hidden md:block shrink-0" />
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 shrink-0">
           {/* Píldora de Actualización Disponible */}
           {hasUpdateAvailable && (
             <button
@@ -177,6 +183,9 @@ export const Header = () => {
             </button>
           )}
         </div>
+
+        {/* Selector Global de Gimnasio en Móvil (barra compacta y ordenada debajo de la cabecera) */}
+        <GymQuickSwitcher variant="header" className="md:hidden" />
       </header>
 
       {/* Modal Autenticación Firebase */}

@@ -263,11 +263,6 @@ export const DashboardView = () => {
 
   return (
     <div className="space-y-6 animate-in fade-in duration-200">
-      {/* Selector Híbrido de Gimnasio (Desplegable + Botones Rápidos Más Usados) */}
-      {(isSuperAdmin || allowedGyms.length > 1) && (
-        <GymQuickSwitcher />
-      )}
-
       {/* 1. COMMAND BAR SUPERIOR: Filtro de Cuadrilla + Acciones Rápidas Compactas */}
       <section className="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 shadow-xl space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">

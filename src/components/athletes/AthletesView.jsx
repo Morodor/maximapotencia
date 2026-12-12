@@ -120,11 +120,6 @@ export const AthletesView = () => {
 
   return (
     <div className="space-y-6 animate-in fade-in duration-150">
-      {/* Selector Híbrido de Gimnasio (Desplegable + Botones Rápidos) */}
-      {(isSuperAdmin || gymOptions.length > 1) && (
-        <GymQuickSwitcher />
-      )}
-
       {/* Barra superior de búsqueda y botones */}
       <div className="flex flex-col lg:flex-row justify-between items-stretch lg:items-center gap-3">
         <div className="relative w-full lg:w-80">
