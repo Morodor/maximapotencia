@@ -67,12 +67,11 @@ export const Header = () => {
               {currentItem.subtitle}
             </p>
           </div>
-
-          {/* Selector Global de Gimnasio (presente en todas las pestañas, entre el título y el usuario) */}
-          <GymQuickSwitcher variant="header" className="hidden md:block shrink-0" />
         </div>
 
         <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 shrink-0">
+          {/* Selector Global de Gimnasio alineado a la derecha junto al usuario (posición fija en todas las pestañas) */}
+          <GymQuickSwitcher variant="header" className="hidden md:block shrink-0" />
           {/* Píldora de Actualización Disponible */}
           {hasUpdateAvailable && (
             <button
