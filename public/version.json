@@ -1,8 +1,8 @@
 {
-  "latestVersion": "2.6.1",
+  "latestVersion": "2.6.2",
   "releaseDate": "2026-12-12",
-  "downloadUrl": "https://github.com/Morodor/maximapotencia/releases/download/v2.6.1/Maxima_Potencia.apk",
-  "apkUrl": "https://github.com/Morodor/maximapotencia/releases/download/v2.6.1/Maxima_Potencia.apk",
+  "downloadUrl": "https://maximapotencia.web.app/descargar",
+  "apkUrl": "https://maximapotencia.web.app/descargar",
   "mandatory": false,
-  "releaseNotes": "• Aislamiento estricto por sede para Admin de Comunidad en toda la Admin Suite (RRHH, Finanzas, Resumen y Dirección Deportiva filtrados exclusivamente a sus gimnasios asignados, preservando membresías en otros clubes).\n• Protección total de cuentas Super Admin y nueva Bitácora de Auditoría Administrativa (Activity Log) exclusiva para Super Admin.\n• Selector de Admin de Comunidad y rol Entrenador+Atleta reubicado directo en la primera pestaña Sedes & Roles."
+  "releaseNotes": "• Sistema de PIN y enlaces de invitación por sede (con selector de grupo, aprobación por entrenador, alertas en tiempo real y modo Entrenar por mi cuenta / Plan Free).\n• Sincronización bidireccional completa entre Atletas y Admin Suite (altas, bajas, foto de perfil y apodo exportados automáticamente a nuevas sedes, editables luego por sede).\n• Hasta 6 accesos rápidos de gimnasios en Web/Escritorio (4 en móvil) con orden fijo y estable.\n• Modales con tamaño fijo sin saltos al cambiar pestañas (Web y Móvil).\n• Enlace oficial propio maximapotencia.web.app/descargar que siempre entrega la última versión sin exponer el repositorio."
 }
