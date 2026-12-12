@@ -1,5 +1,5 @@
-import React, { useMemo, useState, useEffect } from 'react';
-import { Building2, Crown, ChevronDown } from 'lucide-react';
+import React, { useMemo, useState, useEffect, useRef } from 'react';
+import { Building2, Crown, ChevronDown, Check, Search } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { DEFAULT_GYM_ID } from '../../config/firebase';
 
@@ -44,6 +44,32 @@ export const GymQuickSwitcher = ({
   const [isDesktop, setIsDesktop] = useState(() =>
     typeof window !== 'undefined' ? window.matchMedia('(min-width: 768px)').matches : true
   );
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const dropdownRef = useRef(null);
+
+  useEffect(() => {
+    if (!isMenuOpen) {
+      setSearchQuery('');
+      return;
+    }
+    const handleOutside = (e) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(e.target)) {
+        setIsMenuOpen(false);
+      }
+    };
+    const handleEsc = (e) => {
+      if (e.key === 'Escape') setIsMenuOpen(false);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('touchstart', handleOutside);
+    document.addEventListener('keydown', handleEsc);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('touchstart', handleOutside);
+      document.removeEventListener('keydown', handleEsc);
+    };
+  }, [isMenuOpen]);
 
   useEffect(() => {
     if (typeof window === 'undefined' || !window.matchMedia) return;
@@ -105,20 +131,119 @@ export const GymQuickSwitcher = ({
   if (gymList.length <= 1 && !isSuperAdmin) return null;
 
   const handleSelectGym = (gymId) => {
+    setIsMenuOpen(false);
     if (!gymId || gymId === activeGymId) return;
     bumpUsageCount(gymId);
     switchGym(gymId);
   };
 
-  // Variante compacta para el Header global (visible en todas las pestañas, entre el título y el usuario)
+  const activeGymObj = gymList.find(g => g.id === activeGymId) || gymList[0];
+  const filteredGyms = searchQuery.trim()
+    ? gymList.filter(g => (g.name || '').toLowerCase().includes(searchQuery.trim().toLowerCase()))
+    : gymList;
+
+  const renderDropdownPanel = (alignRight = true) => (
+    <div
+      className={`absolute top-full mt-2 z-[90] w-full sm:w-72 rounded-2xl bg-slate-900/98 backdrop-blur-xl border border-slate-700/80 shadow-2xl shadow-black/70 overflow-hidden animate-in fade-in zoom-in-95 duration-150 ${
+        alignRight ? 'right-0' : 'left-0'
+      }`}
+    >
+      <div className="px-3.5 py-2.5 border-b border-slate-800/90 flex items-center justify-between bg-slate-950/60">
+        <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">
+          Cambiar de Gimnasio
+        </span>
+        <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-slate-800 text-slate-300">
+          {gymList.length} {gymList.length === 1 ? 'sede' : 'sedes'}
+        </span>
+      </div>
+
+      {gymList.length >= 6 && (
+        <div className="p-2 border-b border-slate-800/80 bg-slate-950/30">
+          <div className="relative">
+            <Search className="w-3.5 h-3.5 text-slate-500 absolute left-2.5 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Buscar sede..."
+              autoFocus
+              className="w-full bg-slate-950 border border-slate-700/80 rounded-xl pl-8 pr-3 py-1.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-amber-500/60"
+            />
+          </div>
+        </div>
+      )}
+
+      <div className="p-1.5 max-h-72 overflow-y-auto custom-scrollbar space-y-1">
+        {filteredGyms.length === 0 ? (
+          <p className="text-xs text-slate-500 text-center py-4">Sin resultados</p>
+        ) : (
+          filteredGyms.map((g) => {
+            const isAct = g.id === activeGymId;
+            return (
+              <button
+                key={g.id}
+                type="button"
+                onClick={() => handleSelectGym(g.id)}
+                className={`w-full flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl text-left transition-all cursor-pointer ${
+                  isAct
+                    ? isSuperAdmin
+                      ? 'bg-amber-500/15 border border-amber-500/40 text-white'
+                      : 'bg-sky-500/15 border border-sky-500/40 text-white'
+                    : 'border border-transparent text-slate-300 hover:bg-slate-800/80 hover:text-white'
+                }`}
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div
+                    className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 border ${
+                      isAct
+                        ? isSuperAdmin
+                          ? 'bg-amber-500 text-slate-950 border-amber-400'
+                          : 'bg-sky-500 text-slate-950 border-sky-400'
+                        : 'bg-slate-800/90 text-slate-400 border-slate-700/80'
+                    }`}
+                  >
+                    <Building2 className="w-3.5 h-3.5" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className={`text-xs truncate ${isAct ? 'font-extrabold text-white' : 'font-semibold'}`}>
+                      {g.name}
+                    </p>
+                    {g.id === DEFAULT_GYM_ID && (
+                      <span className="text-[10px] text-slate-500 block leading-tight">Sede Principal</span>
+                    )}
+                  </div>
+                </div>
+                {isAct && (
+                  <span className="flex items-center gap-1 shrink-0">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                    <Check className={`w-4 h-4 ${isSuperAdmin ? 'text-amber-400' : 'text-sky-400'}`} />
+                  </span>
+                )}
+              </button>
+            );
+          })
+        )}
+      </div>
+    </div>
+  );
+
+  // Variante compacta para el Header global (visible en todas las pestañas, anclada junto al usuario)
   if (variant === 'header') {
     return (
-      <div className={`w-full md:w-auto min-w-0 ${className}`}>
-        <div
-          className={`relative flex items-center gap-2.5 rounded-2xl px-3 py-2 border shadow-sm transition-colors ${
-            isSuperAdmin
-              ? 'bg-gradient-to-r from-amber-950/40 via-slate-900/95 to-slate-900/95 border-amber-500/35 hover:border-amber-400/60'
-              : 'bg-slate-900/95 border-slate-700/80 hover:border-sky-500/50'
+      <div ref={dropdownRef} className={`relative w-full md:w-auto min-w-0 ${className}`}>
+        <button
+          type="button"
+          onClick={() => setIsMenuOpen(prev => !prev)}
+          aria-expanded={isMenuOpen}
+          aria-label="Cambiar de gimnasio"
+          className={`w-full md:w-auto flex items-center gap-2.5 rounded-2xl px-3 py-2 border shadow-sm transition-all cursor-pointer text-left active:scale-[0.99] ${
+            isMenuOpen
+              ? isSuperAdmin
+                ? 'bg-amber-950/45 border-amber-400/70 ring-2 ring-amber-500/20'
+                : 'bg-slate-800/95 border-sky-400/70 ring-2 ring-sky-500/20'
+              : isSuperAdmin
+                ? 'bg-gradient-to-r from-amber-950/40 via-slate-900/95 to-slate-900/95 border-amber-500/35 hover:border-amber-400/60'
+                : 'bg-slate-900/95 border-slate-700/80 hover:border-sky-500/50'
           }`}
         >
           <div
@@ -130,7 +255,7 @@ export const GymQuickSwitcher = ({
           >
             {isSuperAdmin ? <Crown className="w-4 h-4" /> : <Building2 className="w-4 h-4" />}
           </div>
-          <div className="flex-1 min-w-0">
+          <div className="flex-1 min-w-0 md:min-w-[145px] md:max-w-[215px]">
             <span
               className={`block text-[9px] font-black uppercase tracking-wider leading-none ${
                 isSuperAdmin ? 'text-amber-400/90' : 'text-sky-400/90'
@@ -138,23 +263,18 @@ export const GymQuickSwitcher = ({
             >
               Sede Activa ({gymList.length})
             </span>
-            <div className="relative mt-0.5 flex items-center">
-              <select
-                value={activeGymId}
-                onChange={(e) => handleSelectGym(e.target.value)}
-                aria-label="Cambiar de gimnasio"
-                className="w-full md:min-w-[165px] md:max-w-[240px] appearance-none bg-transparent text-xs font-extrabold text-white pr-5 py-0.5 focus:outline-none cursor-pointer truncate"
-              >
-                {gymList.map((g) => (
-                  <option key={g.id} value={g.id} className="bg-slate-900 text-white">
-                    {g.name}
-                  </option>
-                ))}
-              </select>
-              <ChevronDown className="w-3.5 h-3.5 text-slate-400 pointer-events-none absolute right-0 top-1/2 -translate-y-1/2" />
-            </div>
+            <p className="text-xs font-extrabold text-white truncate mt-1 leading-tight">
+              {activeGymObj?.name || 'Gimnasio'}
+            </p>
           </div>
-        </div>
+          <ChevronDown
+            className={`w-4 h-4 text-slate-400 shrink-0 transition-transform duration-200 ${
+              isMenuOpen ? 'rotate-180 text-white' : ''
+            }`}
+          />
+        </button>
+
+        {isMenuOpen && renderDropdownPanel(true)}
       </div>
     );
   }
@@ -186,26 +306,21 @@ export const GymQuickSwitcher = ({
           </span>
         </div>
 
-        {/* Selector desplegable con TODAS las sedes */}
-        <div className="relative w-full sm:w-64 shrink-0">
-          <Building2
-            className={`w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none ${
-              isSuperAdmin ? 'text-amber-400' : 'text-sky-400'
-            }`}
-          />
-          <select
-            value={activeGymId || DEFAULT_GYM_ID}
-            onChange={(e) => handleSelectGym(e.target.value)}
-            aria-label="Seleccionar gimnasio"
-            className="w-full appearance-none bg-slate-950 border border-slate-700/90 hover:border-amber-500/50 rounded-xl pl-8 pr-8 py-2 text-xs font-bold text-white focus:outline-none focus:ring-2 focus:ring-amber-500 transition-colors truncate"
+        {/* Selector desplegable personalizado con TODAS las sedes */}
+        <div ref={dropdownRef} className="relative w-full sm:w-64 shrink-0">
+          <button
+            type="button"
+            onClick={() => setIsMenuOpen(prev => !prev)}
+            aria-expanded={isMenuOpen}
+            className="w-full flex items-center justify-between gap-2 bg-slate-950 border border-slate-700/90 hover:border-amber-500/50 rounded-xl px-3 py-2 text-xs font-bold text-white transition-colors cursor-pointer"
           >
-            {gymList.map((gym) => (
-              <option key={gym.id} value={gym.id}>
-                {gym.name}
-              </option>
-            ))}
-          </select>
-          <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <span className="flex items-center gap-2 min-w-0">
+              <Building2 className={`w-3.5 h-3.5 shrink-0 ${isSuperAdmin ? 'text-amber-400' : 'text-sky-400'}`} />
+              <span className="truncate">{activeGymObj?.name || 'Seleccionar gimnasio'}</span>
+            </span>
+            <ChevronDown className={`w-3.5 h-3.5 text-slate-400 shrink-0 transition-transform duration-200 ${isMenuOpen ? 'rotate-180 text-white' : ''}`} />
+          </button>
+          {isMenuOpen && renderDropdownPanel(true)}
         </div>
       </div>
 
