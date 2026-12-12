@@ -115,6 +115,7 @@ export const appUpdateDocRef = defaultRefs.appUpdateDocRef;
 export const registeredUsersRef = collection(db, `gyms/${DEFAULT_GYM_ID}/registered_users`);
 export const registeredGymsRef = collection(db, `gyms/${DEFAULT_GYM_ID}/registered_gyms`);
 export const adminAuditLogsRef = collection(db, `gyms/${DEFAULT_GYM_ID}/admin_audit_logs`);
+export const joinRequestsRef = collection(db, `gyms/${DEFAULT_GYM_ID}/join_requests`);
 
 export { 
   collection, 

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { SessionEditor } from './SessionEditor';
 import { MesocyclePlanner } from './MesocyclePlanner';
+import { ProFeatureGate } from '../common/ProFeatureGate';
 import { parseLocalDate } from '../../utils/dateUtils';
 import { 
   CalendarPlus, 
@@ -27,7 +28,7 @@ const normalizeExerciseName = (ex) => {
 };
 
 export const SessionsView = () => {
-  const { sessions, deleteSession, athletes } = useApp();
+  const { sessions, deleteSession, athletes, isFreeSoloPlan } = useApp();
   const [isCreating, setIsCreating] = useState(false);
   const [editingSession, setEditingSession] = useState(null);
   const [duplicatingSession, setDuplicatingSession] = useState(null);
@@ -127,7 +128,20 @@ export const SessionsView = () => {
       </div>
 
       {viewMode === 'mesocycles' ? (
-        <MesocyclePlanner />
+        isFreeSoloPlan ? (
+          <ProFeatureGate
+            title="Planificador de Mesociclos & Auto-Cálculo de Kilos"
+            description="La programación por bloques de 4 a 8 semanas con cálculo automático de kilos según tu 1RM y rangos de velocidad VBT es exclusiva para atletas de clubes registrados."
+            features={[
+              'Bloques de Fuerza Base, Potencia VBT y Peaking',
+              'Cálculo automático de carga redondeado a discos',
+              'Asignación directa por entrenador a tu equipo',
+              'Seguimiento de progresión semanal por mesociclo'
+            ]}
+          />
+        ) : (
+          <MesocyclePlanner />
+        )
       ) : (
       <>
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">

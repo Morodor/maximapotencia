@@ -9,8 +9,11 @@ import { FloatingTimer } from './components/common/FloatingTimer';
 import { UpdateBanner } from './components/system/UpdateBanner';
 import { UpdateModal } from './components/system/UpdateModal';
 import { AnnouncementBanner } from './components/system/AnnouncementBanner';
+import { JoinGymOnboardingModal } from './components/gym/JoinGymOnboardingModal';
+import { GymInviteModal } from './components/gym/GymInviteModal';
+import { PendingJoinRequestsModal } from './components/gym/PendingJoinRequestsModal';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
-import { Loader2 } from 'lucide-react';
+import { Loader2, KeyRound, Bell, Clock } from 'lucide-react';
 
 // Carga perezosa (Code Splitting) para rendimiento móvil óptimo
 const DashboardView = lazy(() => import('./components/dashboard/DashboardView').then(m => ({ default: m.DashboardView })));
@@ -37,7 +40,22 @@ const ModuleFallback = () => (
 );
 
 const MainContent = () => {
-  const { currentPanel, setCurrentPanel, canAccessAdminSuite, isUpdateModalOpen, setIsUpdateModalOpen, currentAppVersion } = useApp();
+  const {
+    currentPanel,
+    setCurrentPanel,
+    canAccessAdminSuite,
+    isUpdateModalOpen,
+    setIsUpdateModalOpen,
+    currentAppVersion,
+    currentUser,
+    setIsAuthModalOpen,
+    pendingInviteCode,
+    isFreeSoloPlan,
+    myPendingJoinRequests,
+    coachPendingJoinRequests,
+    setIsJoinModalOpen,
+    setIsPendingRequestsModalOpen
+  } = useApp();
 
   // Permitir entrada directa vía URL /admin para Super Admin y Admins de Comunidad
   useEffect(() => {
@@ -56,6 +74,9 @@ const MainContent = () => {
           </Suspense>
         </ErrorBoundary>
         <Notification />
+        <GymInviteModal />
+        <PendingJoinRequestsModal />
+        <JoinGymOnboardingModal />
         <UpdateModal
           isOpen={isUpdateModalOpen}
           onClose={() => setIsUpdateModalOpen(false)}
@@ -111,6 +132,74 @@ const MainContent = () => {
         {/* Banner de Comunicado Comunitario */}
         <AnnouncementBanner />
 
+        {/* Banner: Invitación recibida antes de iniciar sesión */}
+        {!currentUser && pendingInviteCode && (
+          <div className="mb-3 rounded-2xl bg-red-600/15 border border-red-500/40 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <div className="flex items-center gap-2.5 text-xs text-red-100">
+              <KeyRound className="w-4 h-4 text-red-400 shrink-0" />
+              <span>
+                Tienes una invitación de gimnasio activa (PIN <strong className="font-mono text-white">{pendingInviteCode}</strong>). Inicia sesión para enviar tu solicitud al entrenador.
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setIsAuthModalOpen(true)}
+              className="px-3.5 py-1.5 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-black uppercase tracking-wider shrink-0 cursor-pointer"
+            >
+              Iniciar Sesión
+            </button>
+          </div>
+        )}
+
+        {/* Banner: Coach/Admin con solicitudes pendientes de aprobación */}
+        {currentUser && coachPendingJoinRequests.length > 0 && (
+          <div className="mb-3 rounded-2xl bg-amber-500/15 border border-amber-500/40 px-4 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <div className="flex items-center gap-2.5 text-xs text-amber-100">
+              <Bell className="w-4 h-4 text-amber-400 shrink-0" />
+              <span>
+                Tienes <strong>{coachPendingJoinRequests.length}</strong> {coachPendingJoinRequests.length === 1 ? 'nueva solicitud de atleta pendiente' : 'nuevas solicitudes de atletas pendientes'} de aprobación.
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setIsPendingRequestsModalOpen(true)}
+              className="px-3.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black uppercase tracking-wider shrink-0 cursor-pointer"
+            >
+              Revisar Solicitudes
+            </button>
+          </div>
+        )}
+
+        {/* Banner: Plan Free / Solicitud pendiente de atleta */}
+        {currentUser && isFreeSoloPlan && (
+          <div className="mb-3 rounded-2xl bg-slate-900 border border-slate-700/80 px-4 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <div className="flex items-center gap-2.5 text-xs text-slate-300">
+              {myPendingJoinRequests.length > 0 ? (
+                <>
+                  <Clock className="w-4 h-4 text-blue-400 shrink-0" />
+                  <span>
+                    Plan Free · Tu solicitud para <strong className="text-white">{myPendingJoinRequests[0].gymName}</strong> está pendiente de aprobación.
+                  </span>
+                </>
+              ) : (
+                <>
+                  <KeyRound className="w-4 h-4 text-amber-400 shrink-0" />
+                  <span>
+                    <strong className="text-white">Versión Free activa</strong> (uso individual). Si entrenas en un club, ingresa el PIN de tu entrenador para desbloquear funciones Pro.
+                  </span>
+                </>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => setIsJoinModalOpen(true)}
+              className="px-3.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white text-xs font-bold shrink-0 cursor-pointer"
+            >
+              Ingresar PIN de Gimnasio
+            </button>
+          </div>
+        )}
+
         <Header />
         
         <div className="flex-1 min-w-0 w-full max-w-full">
@@ -144,6 +233,11 @@ const MainContent = () => {
         isOpen={isUpdateModalOpen}
         onClose={() => setIsUpdateModalOpen(false)}
       />
+
+      {/* Modales de Onboarding, PIN de Invitación y Aprobación de Atletas */}
+      <JoinGymOnboardingModal />
+      <GymInviteModal />
+      <PendingJoinRequestsModal />
     </div>
   );
 };

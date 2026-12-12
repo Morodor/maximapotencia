@@ -43,9 +43,10 @@ import {
 } from '../../utils/vbtAnalysis';
 import { computeAthletePerformance } from '../../utils/athleteMetrics';
 import { computeUnilateralAsymmetries, computeForceJumpTransferProfile } from '../../utils/sportsScienceEngine';
+import { ProFeatureGate } from '../common/ProFeatureGate';
 
 export const AnalysisView = () => {
-  const { athletes, groups, getAthleteGroups, rmRecords, powerRecords, exercises } = useApp();
+  const { athletes, groups, getAthleteGroups, rmRecords, powerRecords, exercises, isFreeSoloPlan } = useApp();
 
   const [selectedProfile, setSelectedProfile] = useState('carga-velocidad'); // 'carga-velocidad' | 'salto-potencia' | 'progreso-historico' | 'comparacion-records'
   const [selectedAthleteId, setSelectedAthleteId] = useState(athletes[0]?.id || '');
@@ -262,6 +263,21 @@ export const AnalysisView = () => {
   const harmanPower = useMemo(() => calculateHarmanPeakPower(bestCMJ, athleteWeight), [bestCMJ, athleteWeight]);
   const relSayersPower = athleteWeight > 0 && sayersPower > 0 ? (sayersPower / athleteWeight).toFixed(1) : '-';
   const elasticityIndex = useMemo(() => calculateElasticityIndex(bestCMJ, bestSJ), [bestCMJ, bestSJ]);
+
+  if (isFreeSoloPlan) {
+    return (
+      <ProFeatureGate
+        title="Centro de Análisis Avanzado 8D & Perfil F-V"
+        description="El análisis biomecánico completo, comparativas multi-ejercicio, perfil de transferencia Fuerza-Salto y detector de asimetrías unilaterales están disponibles para atletas vinculados a un club."
+        features={[
+          'Perfil Carga-Velocidad (VBT) y zonas de potencia',
+          'Diagnóstico de Transferencia Fuerza a Salto (Ley de Hill)',
+          'Detector Automático de Asimetrías Unilaterales (Izq vs Der)',
+          'Comparador histórico de progresión 1RM y Rankings'
+        ]}
+      />
+    );
+  }
 
   return (
     <div className="space-y-6 animate-in fade-in duration-150">

@@ -22,6 +22,7 @@ import {
   registeredUsersRef,
   registeredGymsRef,
   adminAuditLogsRef,
+  joinRequestsRef,
   getDoc,
   getDocs,
   onSnapshot,
@@ -373,7 +374,41 @@ export const AppProvider = ({ children }) => {
   const [currentUserProfile, setCurrentUserProfile] = useState(null);
   const [registeredUsers, setRegisteredUsers] = useState([]);
   const [registeredGyms, setRegisteredGyms] = useState([]);
+  const [joinRequests, setJoinRequests] = useState([]);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
+  const [isJoinModalOpen, setIsJoinModalOpen] = useState(false);
+  const [isInviteModalOpen, setIsInviteModalOpen] = useState(false);
+  const [isPendingRequestsModalOpen, setIsPendingRequestsModalOpen] = useState(false);
+  const [pendingInviteCode, setPendingInviteCode] = useState(() => {
+    try {
+      if (typeof window !== 'undefined') {
+        const params = new URLSearchParams(window.location.search || '');
+        const fromUrl = (params.get('invite') || params.get('pin') || '').trim().toUpperCase();
+        if (fromUrl) {
+          localStorage.setItem('mp_pending_invite_code', fromUrl);
+          const grp = (params.get('group') || '').trim();
+          if (grp) localStorage.setItem('mp_pending_invite_group', grp);
+          return fromUrl;
+        }
+      }
+      return (localStorage.getItem('mp_pending_invite_code') || '').trim().toUpperCase();
+    } catch {
+      return '';
+    }
+  });
+  const [pendingInviteGroup, setPendingInviteGroup] = useState(() => {
+    try {
+      if (typeof window !== 'undefined') {
+        const params = new URLSearchParams(window.location.search || '');
+        const grp = (params.get('group') || '').trim();
+        if (grp) return grp;
+      }
+      return (localStorage.getItem('mp_pending_invite_group') || '').trim();
+    } catch {
+      return '';
+    }
+  });
+  const seenJoinRequestIdsRef = React.useRef(null);
 
   // Configuración Financiera Global (Planes, Datos de Cobro y Plantillas WhatsApp)
   const DEFAULT_FINANCE_CONFIG = {
@@ -562,7 +597,9 @@ export const AppProvider = ({ children }) => {
               color: isSuper ? '#ef4444' : '#3b82f6',
               provider: user.providerData?.[0]?.providerId || 'google',
               role: isSuper ? 'super_admin' : 'pending',
-              assignedGymId: DEFAULT_GYM_ID,
+              assignedGymId: isSuper ? DEFAULT_GYM_ID : '',
+              accountTier: isSuper ? 'pro' : 'unassigned',
+              onboardingCompleted: isSuper ? true : false,
               status: 'active',
               createdAt: serverTimestamp(),
               lastLoginAt: serverTimestamp()
@@ -575,7 +612,7 @@ export const AppProvider = ({ children }) => {
               photoURL: existingData.photoURL || user.photoURL || '',
               googlePhotoURL: user.photoURL || existingData.googlePhotoURL || '',
               lastLoginAt: serverTimestamp(),
-              ...(isSuper ? { role: 'super_admin', status: 'active' } : {})
+              ...(isSuper ? { role: 'super_admin', status: 'active', accountTier: 'pro', onboardingCompleted: true } : {})
             }, { merge: true });
           }
 
@@ -592,10 +629,22 @@ export const AppProvider = ({ children }) => {
                   ...(data.linkedGymId ? [data.linkedGymId] : [])
                 ]);
                 const curGym = getActiveGymId();
-                const fallbackGym = data.assignedGymId || memKeys[0] || DEFAULT_GYM_ID;
-                if (allowedIds.size > 0 && !allowedIds.has(curGym)) {
-                  setActiveGymId(fallbackGym);
-                  setActiveGymIdState(fallbackGym);
+                if (allowedIds.size > 0) {
+                  const realMem = memKeys.find(k => k && !k.startsWith('personal_'));
+                  const fallbackGym = (data.assignedGymId && !data.assignedGymId.startsWith('personal_'))
+                    ? data.assignedGymId
+                    : (realMem || data.assignedGymId || memKeys[0]);
+                  if (fallbackGym && !allowedIds.has(curGym)) {
+                    setActiveGymId(fallbackGym);
+                    setActiveGymIdState(fallbackGym);
+                  }
+                } else {
+                  // Usuario nuevo sin sede asignada: aislar en espacio personal hasta que ingrese PIN o elija Plan Free
+                  const soloGymId = `personal_${user.uid}`;
+                  if (curGym !== soloGymId) {
+                    setActiveGymId(soloGymId);
+                    setActiveGymIdState(soloGymId);
+                  }
                 }
               }
             }
@@ -2522,7 +2571,12 @@ export const AppProvider = ({ children }) => {
     });
 
     if (map.size === 0) {
-      map.set(DEFAULT_GYM_ID, defaultGymObj);
+      if (currentUser && !isSuperAdmin) {
+        const soloId = `personal_${currentUser.uid}`;
+        map.set(soloId, { id: soloId, name: 'Mi Espacio Personal (Plan Free)', isPersonal: true, memberRole: 'athlete' });
+      } else {
+        map.set(DEFAULT_GYM_ID, defaultGymObj);
+      }
     }
 
     return Array.from(map.values());
@@ -2532,6 +2586,472 @@ export const AppProvider = ({ children }) => {
   const activeGymMembership = currentUserProfile?.gymMemberships?.[activeGymId] || null;
   const effectiveProfileRole = activeGymMembership?.role || currentUserProfile?.role || 'pending';
   const effectiveLinkedAthleteId = activeGymMembership?.linkedAthleteId || currentUserProfile?.linkedAthleteId || '';
+
+  // Detección de membresía de club vs Plan Free (Entrenar por mi cuenta) y Onboarding obligatorio para nuevos usuarios
+  const hasClubMembership = (() => {
+    if (isSuperAdmin || isCommunityAdmin) return true;
+    const mems = currentUserProfile?.gymMemberships || {};
+    const hasRealMem = Object.keys(mems).some(gId => gId && !gId.startsWith('personal_'));
+    const assigned = currentUserProfile?.assignedGymId || '';
+    const hasRealAssigned = Boolean(assigned && !assigned.startsWith('personal_'));
+    const linkedG = currentUserProfile?.linkedGymId || '';
+    const hasRealLinked = Boolean(linkedG && !linkedG.startsWith('personal_'));
+    const ownsGym = Boolean(currentUser && registeredGyms.some(g => g.ownerUid === currentUser.uid));
+    return hasRealMem || hasRealAssigned || hasRealLinked || ownsGym;
+  })();
+
+  const isFreeSoloPlan = Boolean(
+    currentUser &&
+    !isGuestMode &&
+    !hasClubMembership &&
+    (currentUserProfile?.accountTier === 'free_solo' || activeGymId.startsWith('personal_'))
+  );
+
+  const needsOnboarding = Boolean(
+    currentUser &&
+    !isSuperAdmin &&
+    currentUserProfile &&
+    !hasClubMembership &&
+    currentUserProfile.onboardingCompleted === false
+  );
+
+  // Sedes donde el usuario actual tiene rol de entrenador o administrador (puede aprobar solicitudes e invitar)
+  const coachableGymIds = (() => {
+    const ids = new Set();
+    if (isSuperAdmin) {
+      ids.add(DEFAULT_GYM_ID);
+      registeredGyms.forEach(g => { if (g.id) ids.add(g.id); });
+      return ids;
+    }
+    if (!currentUser || !currentUserProfile) return ids;
+    const mems = currentUserProfile.gymMemberships || {};
+    Object.entries(mems).forEach(([gId, mem]) => {
+      if (['coach', 'head_coach', 'admin', 'super_admin'].includes(mem?.role)) {
+        ids.add(gId);
+      }
+    });
+    registeredGyms.forEach(g => {
+      if (g.ownerUid === currentUser.uid) ids.add(g.id);
+    });
+    if (['coach', 'head_coach', 'admin'].includes(currentUserProfile.role) && currentUserProfile.assignedGymId && !currentUserProfile.assignedGymId.startsWith('personal_')) {
+      ids.add(currentUserProfile.assignedGymId);
+    }
+    return ids;
+  })();
+
+  const canInviteInActiveGym = Boolean(
+    currentUser && !activeGymId.startsWith('personal_') && (isSuperAdmin || coachableGymIds.has(activeGymId))
+  );
+
+  const myPendingJoinRequests = joinRequests.filter(r => currentUser && r.uid === currentUser.uid && r.status === 'pending');
+  const coachPendingJoinRequests = joinRequests.filter(r => r.status === 'pending' && (isSuperAdmin || coachableGymIds.has(r.gymId)));
+
+  // Sonido sutil de alerta para nuevas solicitudes de atletas
+  const playRequestAlertChime = () => {
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      const now = ctx.currentTime;
+      [660, 880].forEach((freq, idx) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, now + idx * 0.12);
+        gain.gain.setValueAtTime(0.001, now + idx * 0.12);
+        gain.gain.exponentialRampToValueAtTime(0.12, now + idx * 0.12 + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.12 + 0.24);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + idx * 0.12);
+        osc.stop(now + idx * 0.12 + 0.25);
+      });
+    } catch {}
+  };
+
+  // Escuchar solicitudes de ingreso en tiempo real y notificar al entrenador/admin
+  useEffect(() => {
+    if (!currentUser) {
+      setJoinRequests([]);
+      seenJoinRequestIdsRef.current = null;
+      return;
+    }
+    const unsub = onSnapshot(joinRequestsRef, (snap) => {
+      const list = snap.docs
+        .map(d => ({ id: d.id, ...d.data() }))
+        .sort((a, b) => (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0));
+      setJoinRequests(list);
+
+      const pendingForMe = list.filter(r => r.status === 'pending' && (isSuperAdmin || coachableGymIds.has(r.gymId)));
+      if (seenJoinRequestIdsRef.current === null) {
+        seenJoinRequestIdsRef.current = new Set(pendingForMe.map(r => r.id));
+      } else {
+        const newlyArrived = pendingForMe.filter(r => !seenJoinRequestIdsRef.current.has(r.id));
+        if (newlyArrived.length > 0) {
+          newlyArrived.forEach(r => seenJoinRequestIdsRef.current.add(r.id));
+          const latest = newlyArrived[0];
+          playRequestAlertChime();
+          showNotification(`Nueva solicitud de atleta: ${latest.displayName || latest.email} quiere unirse a ${latest.gymName || 'tu sede'}.`);
+          if (typeof window !== 'undefined' && 'Notification' in window && window.Notification.permission === 'granted') {
+            try {
+              new window.Notification('Nueva solicitud en Máxima Potencia', {
+                body: `${latest.displayName || latest.email} solicitó unirse a ${latest.gymName || 'tu gimnasio'}.`,
+                icon: '/favicon.png'
+              });
+            } catch {}
+          }
+        }
+      }
+    }, (err) => console.warn('Aviso al escuchar solicitudes de ingreso:', err));
+    return () => unsub();
+  }, [currentUser, isSuperAdmin, registeredGyms.length, currentUserProfile?.role, JSON.stringify(Object.keys(currentUserProfile?.gymMemberships || {}))]);
+
+  // Si llegó un link ?invite=CODE y el usuario ya está autenticado (y no en onboarding), abrir modal de ingreso
+  useEffect(() => {
+    if (currentUser && pendingInviteCode && !needsOnboarding) {
+      setIsJoinModalOpen(true);
+    }
+  }, [currentUser, pendingInviteCode, needsOnboarding]);
+
+  const clearPendingInvite = () => {
+    setPendingInviteCode('');
+    setPendingInviteGroup('');
+    try {
+      localStorage.removeItem('mp_pending_invite_code');
+      localStorage.removeItem('mp_pending_invite_group');
+      if (typeof window !== 'undefined' && window.location.search.includes('invite=')) {
+        const url = new URL(window.location.href);
+        url.searchParams.delete('invite');
+        url.searchParams.delete('pin');
+        url.searchParams.delete('group');
+        window.history.replaceState({}, '', url.pathname + url.search + url.hash);
+      }
+    } catch {}
+  };
+
+  const buildRandomInviteCode = (gymName = 'GYM') => {
+    const cleanPrefix = String(gymName || 'GYM')
+      .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-zA-Z0-9]/g, '')
+      .toUpperCase()
+      .slice(0, 3) || 'GYM';
+    const alphabet = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+    let suffix = '';
+    for (let i = 0; i < 4; i++) {
+      suffix += alphabet[Math.floor(Math.random() * alphabet.length)];
+    }
+    return `${cleanPrefix}-${suffix}`;
+  };
+
+  const ensureGymInviteCode = async (targetGymId = activeGymId) => {
+    if (!targetGymId || targetGymId.startsWith('personal_')) return null;
+    const gymObj = registeredGyms.find(g => g.id === targetGymId);
+    if (gymObj?.inviteCode) return gymObj.inviteCode;
+    const gymName = gymObj?.name || (targetGymId === DEFAULT_GYM_ID ? 'Gimnasio Principal' : targetGymId);
+    const code = buildRandomInviteCode(gymName);
+    try {
+      await setDoc(doc(registeredGymsRef, targetGymId), {
+        id: targetGymId,
+        name: gymName,
+        inviteCode: code,
+        inviteEnabled: true,
+        updatedAt: serverTimestamp()
+      }, { merge: true });
+      return code;
+    } catch (e) {
+      console.error(e);
+      showNotification('Error al generar PIN de invitación: ' + e.message, true);
+      return null;
+    }
+  };
+
+  const regenerateGymInviteCode = async (targetGymId = activeGymId) => {
+    if (!targetGymId || targetGymId.startsWith('personal_')) return null;
+    const gymObj = registeredGyms.find(g => g.id === targetGymId);
+    const gymName = gymObj?.name || (targetGymId === DEFAULT_GYM_ID ? 'Gimnasio Principal' : targetGymId);
+    const code = buildRandomInviteCode(gymName);
+    try {
+      await setDoc(doc(registeredGymsRef, targetGymId), {
+        inviteCode: code,
+        inviteEnabled: true,
+        updatedAt: serverTimestamp()
+      }, { merge: true });
+      showNotification(`Nuevo PIN generado para ${gymName}: ${code}`);
+      logAdminAction('Invitación', `Regeneró PIN de acceso para ${gymName} (${code})`);
+      return code;
+    } catch (e) {
+      console.error(e);
+      showNotification('Error al regenerar PIN: ' + e.message, true);
+      return null;
+    }
+  };
+
+  const updateGymInviteSettings = async (targetGymId = activeGymId, { notificationEmail, notificationWhatsapp, inviteEnabled } = {}) => {
+    if (!targetGymId || targetGymId.startsWith('personal_')) return false;
+    try {
+      await setDoc(doc(registeredGymsRef, targetGymId), {
+        ...(notificationEmail !== undefined ? { notificationEmail: String(notificationEmail).trim() } : {}),
+        ...(notificationWhatsapp !== undefined ? { notificationWhatsapp: String(notificationWhatsapp).trim() } : {}),
+        ...(inviteEnabled !== undefined ? { inviteEnabled: Boolean(inviteEnabled) } : {}),
+        updatedAt: serverTimestamp()
+      }, { merge: true });
+      showNotification('Configuración de invitaciones y alertas guardada.');
+      return true;
+    } catch (e) {
+      console.error(e);
+      showNotification('Error al guardar configuración de invitación: ' + e.message, true);
+      return false;
+    }
+  };
+
+  const activateFreeSoloMode = async () => {
+    if (!currentUser) return false;
+    try {
+      const soloGymId = `personal_${currentUser.uid}`;
+      const soloRefs = getGymRefs(soloGymId);
+      const existingAths = await getDocs(soloRefs.athletesRef).catch(() => null);
+      let myAthId = '';
+      if (existingAths && !existingAths.empty) {
+        myAthId = existingAths.docs[0].id;
+      } else {
+        const created = await addDoc(soloRefs.athletesRef, {
+          uid: currentUser.uid,
+          email: (currentUser.email || '').toLowerCase().trim(),
+          name: currentUserProfile?.displayName || currentUser.displayName || (currentUser.email || '').split('@')[0] || 'Mi Perfil',
+          sex: 'M',
+          color: currentUserProfile?.color || '#3b82f6',
+          avatarType: currentUser.photoURL ? 'photo' : 'initials',
+          avatarUrl: currentUser.photoURL || '',
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        });
+        myAthId = created.id;
+      }
+
+      await setDoc(doc(registeredUsersRef, currentUser.uid), {
+        assignedGymId: soloGymId,
+        assignedGymName: 'Mi Espacio Personal (Plan Free)',
+        accountTier: 'free_solo',
+        onboardingCompleted: true,
+        role: currentUserProfile?.role === 'pending' || !currentUserProfile?.role ? 'athlete' : currentUserProfile.role,
+        linkedAthleteId: myAthId,
+        updatedAt: serverTimestamp()
+      }, { merge: true });
+
+      setActiveGymId(soloGymId);
+      setActiveGymIdState(soloGymId);
+      clearPendingInvite();
+      showNotification('Espacio Personal (Plan Free) activado. Puedes ingresar un PIN de gimnasio cuando quieras.');
+      return true;
+    } catch (e) {
+      console.error(e);
+      showNotification('Error al activar Plan Free: ' + e.message, true);
+      return false;
+    }
+  };
+
+  const submitJoinRequestByPin = async ({ code, groupId = '', note = '' }) => {
+    if (!currentUser) {
+      setIsAuthModalOpen(true);
+      return { ok: false, error: 'Debes iniciar sesión primero.' };
+    }
+    const cleanCode = String(code || '').trim().toUpperCase().replace(/\s+/g, '');
+    if (!cleanCode) return { ok: false, error: 'Ingresa un PIN válido.' };
+
+    try {
+      // Buscar gimnasio en memoria o directamente en Firestore por si aún no sincronizó
+      let targetGym = registeredGyms.find(g => (g.inviteCode || '').trim().toUpperCase() === cleanCode);
+      if (!targetGym) {
+        const snap = await getDocs(registeredGymsRef);
+        const allGyms = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        targetGym = allGyms.find(g => (g.inviteCode || '').trim().toUpperCase() === cleanCode);
+      }
+
+      if (!targetGym) {
+        return { ok: false, error: 'No encontramos ningún gimnasio con ese PIN. Verifica el código con tu entrenador.' };
+      }
+      if (targetGym.inviteEnabled === false) {
+        return { ok: false, error: `Las invitaciones para ${targetGym.name} están pausadas temporalmente.` };
+      }
+
+      // Verificar si ya pertenece a ese gimnasio
+      const existingMems = currentUserProfile?.gymMemberships || {};
+      if (existingMems[targetGym.id] || currentUserProfile?.assignedGymId === targetGym.id) {
+        clearPendingInvite();
+        return { ok: false, error: `Ya formas parte de ${targetGym.name}.` };
+      }
+
+      // Verificar si ya tiene solicitud pendiente para esa sede
+      const alreadyPending = joinRequests.find(
+        r => r.uid === currentUser.uid && r.gymId === targetGym.id && r.status === 'pending'
+      );
+      if (alreadyPending) {
+        clearPendingInvite();
+        return { ok: true, alreadyPending: true, gym: targetGym, request: alreadyPending };
+      }
+
+      const payload = {
+        uid: currentUser.uid,
+        email: (currentUser.email || '').toLowerCase().trim(),
+        displayName: currentUserProfile?.displayName || currentUser.displayName || (currentUser.email || '').split('@')[0] || 'Atleta',
+        photoURL: currentUserProfile?.photoURL || currentUser.photoURL || '',
+        gymId: targetGym.id,
+        gymName: targetGym.name || targetGym.id,
+        inviteCode: cleanCode,
+        groupId: groupId || pendingInviteGroup || '',
+        note: String(note || '').trim(),
+        status: 'pending',
+        createdAt: serverTimestamp(),
+        resolvedAt: null,
+        resolvedBy: ''
+      };
+
+      const createdRef = await addDoc(joinRequestsRef, payload);
+      clearPendingInvite();
+
+      // Si era usuario nuevo sin onboarding, dejarlo operando en su espacio Free mientras el entrenador aprueba
+      if (!hasClubMembership && currentUserProfile?.onboardingCompleted === false) {
+        await activateFreeSoloMode();
+      }
+
+      showNotification(`Solicitud enviada a ${targetGym.name}. Quedarás activo en cuanto el entrenador la apruebe.`);
+      return { ok: true, gym: targetGym, request: { id: createdRef.id, ...payload } };
+    } catch (e) {
+      console.error(e);
+      return { ok: false, error: 'Error al enviar la solicitud: ' + e.message };
+    }
+  };
+
+  const approveJoinRequest = async (reqObj, { groupId = '' } = {}) => {
+    if (!reqObj || !reqObj.id) return false;
+    try {
+      const targetGymId = reqObj.gymId;
+      const targetGymName = reqObj.gymName || registeredGyms.find(g => g.id === targetGymId)?.name || targetGymId;
+      const targetGymRefs = getGymRefs(targetGymId);
+      const normEmail = (reqObj.email || '').toLowerCase().trim();
+      const assignedGroup = groupId || reqObj.groupId || '';
+
+      // 1. Buscar o crear ficha de atleta en el gimnasio destino
+      const athSnap = await getDocs(targetGymRefs.athletesRef);
+      const existingAth = athSnap.docs.find(d => {
+        const ad = d.data() || {};
+        return (reqObj.uid && ad.uid === reqObj.uid) || (normEmail && (ad.email || '').toLowerCase().trim() === normEmail);
+      });
+
+      let athleteId = '';
+      let athleteName = reqObj.displayName || normEmail.split('@')[0] || 'Atleta';
+
+      if (existingAth) {
+        athleteId = existingAth.id;
+        const prevAth = existingAth.data() || {};
+        athleteName = prevAth.name || athleteName;
+        const nextGroups = assignedGroup
+          ? Array.from(new Set([...(Array.isArray(prevAth.groupIds) ? prevAth.groupIds : []), assignedGroup]))
+          : (prevAth.groupIds || []);
+        await updateDoc(doc(targetGymRefs.athletesRef, athleteId), {
+          uid: reqObj.uid,
+          email: normEmail || prevAth.email || '',
+          ...(assignedGroup ? { groupIds: nextGroups } : {}),
+          updatedAt: serverTimestamp()
+        });
+      } else {
+        const createdAth = await addDoc(targetGymRefs.athletesRef, {
+          uid: reqObj.uid,
+          email: normEmail,
+          name: athleteName,
+          sex: 'M',
+          color: '#ef4444',
+          avatarType: reqObj.photoURL ? 'photo' : 'initials',
+          avatarUrl: reqObj.photoURL || '',
+          ...(assignedGroup ? { groupIds: [assignedGroup] } : { groupIds: [] }),
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        });
+        athleteId = createdAth.id;
+      }
+
+      // 2. Actualizar registered_users/{uid} con la nueva membresía y desbloquear Plan Pro
+      const userRef = doc(registeredUsersRef, reqObj.uid);
+      const userSnap = await getDoc(userRef);
+      const prevUser = userSnap.exists() ? (userSnap.data() || {}) : {};
+      const nextMemberships = {
+        ...(prevUser.gymMemberships && typeof prevUser.gymMemberships === 'object' ? prevUser.gymMemberships : {}),
+        [targetGymId]: {
+          gymId: targetGymId,
+          gymName: targetGymName,
+          role: 'athlete',
+          alsoAthlete: true,
+          linkedAthleteId: athleteId,
+          linkedAthleteName: athleteName,
+          updatedAt: new Date().toISOString()
+        }
+      };
+
+      const shouldSwitchPrimary = !prevUser.assignedGymId || prevUser.assignedGymId.startsWith('personal_');
+      await setDoc(userRef, {
+        gymMemberships: nextMemberships,
+        accountTier: 'pro',
+        onboardingCompleted: true,
+        role: !prevUser.role || prevUser.role === 'pending' ? 'athlete' : prevUser.role,
+        ...(shouldSwitchPrimary ? { assignedGymId: targetGymId, assignedGymName: targetGymName, linkedGymId: targetGymId } : {}),
+        linkedAthleteId: athleteId,
+        linkedAthleteName: athleteName,
+        updatedAt: serverTimestamp()
+      }, { merge: true });
+
+      // 3. Marcar solicitud como aprobada
+      await updateDoc(doc(joinRequestsRef, reqObj.id), {
+        status: 'approved',
+        approvedGroupId: assignedGroup,
+        resolvedAt: serverTimestamp(),
+        resolvedBy: currentUser?.email || 'coach'
+      });
+
+      const linkedCount = Object.values(nextMemberships).filter(m => m && m.linkedAthleteId).length;
+      if (linkedCount >= 2) {
+        syncAthleteRecordsAcrossGyms(reqObj.uid, true).catch(() => {});
+      }
+
+      logAdminAction('Aprobación Atleta', `Aprobó a ${athleteName} (${normEmail}) en ${targetGymName}`);
+      showNotification(`${athleteName} fue aprobado y añadido a ${targetGymName}.`);
+      return true;
+    } catch (e) {
+      console.error(e);
+      showNotification('Error al aprobar solicitud: ' + e.message, true);
+      return false;
+    }
+  };
+
+  const rejectJoinRequest = async (reqObj, reason = '') => {
+    if (!reqObj || !reqObj.id) return false;
+    try {
+      await updateDoc(doc(joinRequestsRef, reqObj.id), {
+        status: 'rejected',
+        rejectReason: String(reason || '').trim(),
+        resolvedAt: serverTimestamp(),
+        resolvedBy: currentUser?.email || 'coach'
+      });
+      logAdminAction('Solicitud Rechazada', `Rechazó ingreso de ${reqObj.displayName || reqObj.email} en ${reqObj.gymName}`);
+      showNotification(`Solicitud de ${reqObj.displayName || reqObj.email} rechazada.`);
+      return true;
+    } catch (e) {
+      console.error(e);
+      showNotification('Error al rechazar solicitud: ' + e.message, true);
+      return false;
+    }
+  };
+
+  const requestBrowserNotificationPermission = async () => {
+    if (typeof window === 'undefined' || !('Notification' in window)) {
+      showNotification('Este navegador no soporta notificaciones del sistema.', true);
+      return 'unsupported';
+    }
+    const perm = await window.Notification.requestPermission();
+    if (perm === 'granted') {
+      showNotification('Alertas en dispositivo activadas. Te avisaremos apenas un atleta solicite ingreso.');
+    }
+    return perm;
+  };
 
   // Auto-vincular ficha legacy de Bayron Quezada sin correo cuando inicia sesión el Super Admin
   useEffect(() => {
@@ -4181,7 +4701,31 @@ export const AppProvider = ({ children }) => {
       toggleGuestMode,
       canRegister,
       migrateGuestDataToCloud,
-      recordAthleteWeighIn
+      recordAthleteWeighIn,
+      hasClubMembership,
+      isFreeSoloPlan,
+      needsOnboarding,
+      canInviteInActiveGym,
+      joinRequests,
+      myPendingJoinRequests,
+      coachPendingJoinRequests,
+      pendingInviteCode,
+      pendingInviteGroup,
+      clearPendingInvite,
+      isJoinModalOpen,
+      setIsJoinModalOpen,
+      isInviteModalOpen,
+      setIsInviteModalOpen,
+      isPendingRequestsModalOpen,
+      setIsPendingRequestsModalOpen,
+      ensureGymInviteCode,
+      regenerateGymInviteCode,
+      updateGymInviteSettings,
+      activateFreeSoloMode,
+      submitJoinRequestByPin,
+      approveJoinRequest,
+      rejectJoinRequest,
+      requestBrowserNotificationPermission
     }}>
       {children}
     </AppContext.Provider>

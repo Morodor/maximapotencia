@@ -9,6 +9,7 @@ import { GroupReportModal } from '../reports/GroupReportModal';
 import { WellnessClinicalModal } from './WellnessClinicalModal';
 import { UserAvatar } from '../common/UserAvatar';
 import { GymQuickSwitcher } from '../common/GymQuickSwitcher';
+import { ProFeatureGate } from '../common/ProFeatureGate';
 import { computeAthletePerformance } from '../../utils/athleteMetrics';
 import { 
   Search, 
@@ -24,7 +25,9 @@ import {
   Building2,
   Crown,
   Link2,
-  HeartPulse
+  HeartPulse,
+  KeyRound,
+  Bell
 } from 'lucide-react';
 
 export const AthletesView = () => {
@@ -40,7 +43,13 @@ export const AthletesView = () => {
     registeredGyms = [],
     activeGymId,
     switchGym,
-    hasAccessToAthlete
+    hasAccessToAthlete,
+    isFreeSoloPlan,
+    canInviteInActiveGym,
+    coachPendingJoinRequests,
+    setIsInviteModalOpen,
+    setIsPendingRequestsModalOpen,
+    setIsJoinModalOpen
   } = useApp();
   
   const [searchTerm, setSearchTerm] = useState('');
@@ -141,27 +150,73 @@ export const AthletesView = () => {
             </button>
           )}
 
-          <button
-            onClick={() => setIsGroupModalOpen(true)}
-            className="flex-1 sm:flex-none flex items-center justify-center gap-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 hover:text-white font-semibold text-sm px-4 py-2.5 rounded-xl transition-colors"
-            title="Administrar grupos de trabajo"
-          >
-            <Layers className="w-4 h-4 text-red-500" />
-            <span>Grupos ({groups.length})</span>
-          </button>
+          {canInviteInActiveGym && (
+            <button
+              onClick={() => setIsInviteModalOpen(true)}
+              className="flex-1 sm:flex-none flex items-center justify-center gap-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 hover:text-white font-semibold text-sm px-4 py-2.5 rounded-xl transition-colors"
+              title="Generar PIN y enlace de invitación para esta sede"
+            >
+              <KeyRound className="w-4 h-4 text-amber-400" />
+              <span>Invitar Sede</span>
+            </button>
+          )}
 
-          <button
-            onClick={() => {
-              setAthleteToEdit(null);
-              setIsModalOpen(true);
-            }}
-            className="flex-1 sm:flex-none flex items-center justify-center gap-2 bg-red-600 hover:bg-red-700 text-white font-semibold text-sm px-5 py-2.5 rounded-xl shadow-lg shadow-red-900/30 transition-colors"
-          >
-            <UserPlus className="w-4 h-4" />
-            <span>Añadir Atleta</span>
-          </button>
+          {canInviteInActiveGym && (
+            <button
+              onClick={() => setIsPendingRequestsModalOpen(true)}
+              className={`flex-1 sm:flex-none flex items-center justify-center gap-2 border font-semibold text-sm px-4 py-2.5 rounded-xl transition-colors ${
+                coachPendingJoinRequests.length > 0
+                  ? 'bg-amber-500/20 hover:bg-amber-500/30 border-amber-500/50 text-amber-300'
+                  : 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-300 hover:text-white'
+              }`}
+              title="Revisar solicitudes de ingreso de nuevos atletas"
+            >
+              <Bell className="w-4 h-4" />
+              <span>Solicitudes ({coachPendingJoinRequests.length})</span>
+            </button>
+          )}
+
+          {!isFreeSoloPlan && (
+            <button
+              onClick={() => setIsGroupModalOpen(true)}
+              className="flex-1 sm:flex-none flex items-center justify-center gap-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 hover:text-white font-semibold text-sm px-4 py-2.5 rounded-xl transition-colors"
+              title="Administrar grupos de trabajo"
+            >
+              <Layers className="w-4 h-4 text-red-500" />
+              <span>Grupos ({groups.length})</span>
+            </button>
+          )}
+
+          {isFreeSoloPlan ? (
+            <button
+              onClick={() => setIsJoinModalOpen(true)}
+              className="flex-1 sm:flex-none flex items-center justify-center gap-2 bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-sm px-5 py-2.5 rounded-xl transition-colors"
+            >
+              <KeyRound className="w-4 h-4" />
+              <span>Unirme a un Gimnasio</span>
+            </button>
+          ) : (
+            <button
+              onClick={() => {
+                setAthleteToEdit(null);
+                setIsModalOpen(true);
+              }}
+              className="flex-1 sm:flex-none flex items-center justify-center gap-2 bg-red-600 hover:bg-red-700 text-white font-semibold text-sm px-5 py-2.5 rounded-xl shadow-lg shadow-red-900/30 transition-colors"
+            >
+              <UserPlus className="w-4 h-4" />
+              <span>Añadir Atleta</span>
+            </button>
+          )}
         </div>
       </div>
+
+      {isFreeSoloPlan && (
+        <ProFeatureGate
+          compact
+          title="Gestión Multi-Atleta, Grupos y Wellness/ACWR"
+          description="En Plan Free puedes administrar únicamente tu propia ficha personal. Ingresa el PIN de tu gimnasio para desbloquear funciones de equipo, informes PDF 8D y control de lesiones."
+        />
+      )}
 
       {/* Selector / Filtro por Grupos de Trabajo */}
       <div className="flex items-center gap-2 overflow-x-auto custom-scrollbar pb-1">
