@@ -819,11 +819,43 @@ export const UsersHRDashboard = () => {
               <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
               {modalTab === 'gyms' && (
                 <div className="space-y-4">
+                  {/* Bloque Rol Administrativo de Comunidad (visible de inmediato en Sedes & Roles) */}
+                  {liveModalUser?.role === 'super_admin' ? (
+                    <div className="p-3.5 rounded-2xl bg-amber-950/25 border border-amber-500/40 flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-2.5">
+                        <Shield className="w-4 h-4 text-amber-400 shrink-0" />
+                        <div>
+                          <p className="text-xs font-black text-amber-300">Super Admin (Control Total)</p>
+                          <p className="text-[11px] text-slate-400">
+                            Cuenta propietaria con acceso global. Abajo puedes activar tus sedes y rol deportivo (Entrenador + Atleta).
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                  ) : isSuperAdmin ? (
+                    <label className="flex items-start gap-3 p-3.5 rounded-2xl bg-purple-950/25 border border-purple-500/40 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(editHR.isCommunityAdmin)}
+                        onChange={(e) => setEditHR(prev => ({ ...prev, isCommunityAdmin: e.target.checked }))}
+                        className="mt-0.5 rounded border-purple-500/50 bg-slate-900 text-purple-500 focus:ring-purple-500"
+                      />
+                      <div>
+                        <span className="text-xs font-extrabold text-purple-200 block">
+                          Admin de Comunidad (Acceso a Admin Suite)
+                        </span>
+                        <span className="text-[11px] text-slate-400">
+                          Independiente de si abajo es Atleta o Entrenador: permite gestionar RRHH, Finanzas, Sedes y Dirección Deportiva.
+                        </span>
+                      </div>
+                    </label>
+                  ) : null}
+
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
-                      <p className="text-xs font-bold text-white">Asignación Multi-Gimnasio</p>
+                      <p className="text-xs font-bold text-white">Asignación Multi-Gimnasio (Entrenador / Atleta)</p>
                       <p className="text-[11px] text-slate-400">
-                        Activa todas las sedes donde trabaja o entrena. Los PRs de atletas multi-sede se sincronizan automáticamente.
+                        Activa cada sede, elige su rol (Head Coach, Entrenador, Asistente o Atleta) y marca si también es Atleta para compartir sus PRs.
                       </p>
                     </div>
                     <button
