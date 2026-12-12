@@ -22,7 +22,7 @@ import {
 } from 'lucide-react';
 
 export const MobileNav = () => {
-  const { currentPanel, setCurrentPanel, currentUser, currentUserProfile, currentCoach, setIsAuthModalOpen, isGuestMode, isSuperAdmin, appUpdateInfo, currentAppVersion } = useApp();
+  const { currentPanel, setCurrentPanel, currentUser, currentUserProfile, currentCoach, setIsAuthModalOpen, isGuestMode, isSuperAdmin, canAccessAdminSuite, appUpdateInfo, currentAppVersion } = useApp();
   const [isOpen, setIsOpen] = useState(false);
   const isNative = Capacitor.isNativePlatform();
   const apkDownloadUrl = appUpdateInfo?.downloadUrl || appUpdateInfo?.apkUrl || DEFAULT_APK_URL;
@@ -189,8 +189,8 @@ export const MobileNav = () => {
                 </span>
               </button>
 
-              {/* Botón Consola Super Admin (Solo visible para Super Admin) */}
-              {isSuperAdmin && (
+              {/* Botón Admin Suite (Super Admin y Admins de Comunidad) */}
+              {canAccessAdminSuite && (
                 <button
                   onClick={() => {
                     hapticTap();
@@ -209,12 +209,12 @@ export const MobileNav = () => {
                     <Crown className="w-4 h-4 fill-current" />
                   </div>
                   <span className="text-xs font-bold tracking-tight truncate w-full block">
-                    Super Admin
+                    Admin Suite
                   </span>
                   <span className={`text-[9px] mt-0.5 truncate w-full block font-bold ${
                     currentPanel === 'admin' ? 'text-slate-900/80' : 'text-amber-400/80'
                   }`}>
-                    Consola
+                    {isSuperAdmin ? 'Super Admin' : 'Admin'}
                   </span>
                 </button>
               )}

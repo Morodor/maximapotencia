@@ -39,6 +39,37 @@ import { DEFAULT_APK_URL, CURRENT_APP_VERSION, reloadWebApp } from '../../utils/
 import { getSuiteConfig, saveSuiteConfig, checkSpeedTrackerInstalled, launchSpeedTracker } from '../../utils/suiteLauncher';
 import { CUSTOM_THEME_PRESETS, suggestHarmonizedSurface } from '../../utils/customThemeEngine';
 
+const SettingsAccordion = ({ title, subtitle, icon: Icon, iconColor = 'text-red-500', badge = null, isOpen, onToggle, children }) => (
+  <div className="bg-slate-900 border border-slate-800 rounded-2xl shadow-xl overflow-hidden transition-all">
+    <button
+      type="button"
+      onClick={onToggle}
+      className="w-full px-5 py-4 sm:px-6 flex items-center justify-between gap-3 text-left hover:bg-slate-800/40 transition-colors"
+    >
+      <div className="flex items-center gap-3 min-w-0">
+        <div className="w-9 h-9 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-center shrink-0">
+          <Icon className={`w-4 h-4 ${iconColor}`} />
+        </div>
+        <div className="min-w-0">
+          <div className="flex items-center gap-2 flex-wrap">
+            <h3 className="text-sm sm:text-base font-extrabold text-white truncate">{title}</h3>
+            {badge}
+          </div>
+          {subtitle && <p className="text-[11px] text-slate-400 truncate mt-0.5">{subtitle}</p>}
+        </div>
+      </div>
+      <div className="p-1.5 rounded-lg bg-slate-950 border border-slate-800 text-slate-400 shrink-0">
+        {isOpen ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+      </div>
+    </button>
+    {isOpen && (
+      <div className="px-5 pb-6 pt-2 sm:px-6 lg:px-8 border-t border-slate-800/80 space-y-5 animate-in fade-in duration-150">
+        {children}
+      </div>
+    )}
+  </div>
+);
+
 export const SettingsView = () => {
   const { 
     athletes, 
@@ -75,6 +106,7 @@ export const SettingsView = () => {
     currentUser,
     currentUserProfile,
     isSuperAdmin,
+    canAccessAdminSuite,
     setCurrentPanel,
     setIsAuthModalOpen,
     logout,
@@ -87,6 +119,19 @@ export const SettingsView = () => {
   const [showNewGymForm, setShowNewGymForm] = useState(false);
   const [newGymName, setNewGymName] = useState('');
   const [newGymDesc, setNewGymDesc] = useState('');
+
+  // Control de módulos desplegables (Acordeón) para navegación compacta en móvil
+  const [openSections, setOpenSections] = useState({
+    account: true,
+    coaches: false,
+    profile: false,
+    theme: false,
+    updates: false,
+    suite: false,
+    gyms: false,
+    backup: false
+  });
+  const toggleSection = (key) => setOpenSections(prev => ({ ...prev, [key]: !prev[key] }));
 
   useEffect(() => {
     setInputGymId(activeGymId || '');
@@ -231,17 +276,20 @@ export const SettingsView = () => {
   };
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-150">
+    <div className="space-y-3.5 animate-in fade-in duration-150">
       {/* Sección 0: Cuenta de Usuario & Firebase Auth */}
-      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 lg:p-8 space-y-4 shadow-xl">
+      <SettingsAccordion
+        title="Cuenta & Sesión de Usuario"
+        subtitle={currentUser ? (currentUser.email || 'Sincronizado en la nube') : (isGuestMode ? 'Modo Invitado local' : 'Inicia sesión para respaldar en la nube')}
+        icon={User}
+        iconColor="text-red-500"
+        isOpen={openSections.account}
+        onToggle={() => toggleSection('account')}
+      >
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-800">
           <div>
-            <h3 className="text-xl font-bold text-white flex items-center gap-2">
-              <User className="w-5 h-5 text-red-500" />
-              <span>Cuenta & Sesión de Usuario</span>
-            </h3>
-            <p className="text-xs text-slate-400 mt-0.5">
-              Inicia sesión con tu correo electrónico para sincronizar y respaldar tu identidad de Coach / Admin en la nube de Firebase.
+            <p className="text-xs text-slate-400">
+              Inicia sesión con tu correo electrónico para sincronizar y respaldar tu identidad en la nube de Firebase.
             </p>
           </div>
 
@@ -374,10 +422,10 @@ export const SettingsView = () => {
             </div>
           </div>
         )}
-      </div>
+      </SettingsAccordion>
 
-      {/* Tarjeta Exclusiva de Acceso a Consola Super Admin */}
-      {isSuperAdmin && (
+      {/* Tarjeta Exclusiva de Acceso a Admin Suite */}
+      {canAccessAdminSuite && (
         <div className="bg-gradient-to-r from-amber-950/40 via-slate-900 to-slate-900 border border-amber-500/40 rounded-2xl p-6 shadow-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 animate-in fade-in">
           <div className="flex items-center gap-3.5 min-w-0">
             <div className="w-12 h-12 rounded-2xl bg-amber-500/20 border border-amber-500/40 text-amber-400 flex items-center justify-center font-black shadow-md shrink-0">
@@ -402,20 +450,24 @@ export const SettingsView = () => {
             className="w-full sm:w-auto flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs shadow-lg shadow-amber-950/40 transition-all active:scale-95 shrink-0"
           >
             <Crown className="w-4 h-4 fill-slate-950" />
-            <span>Abrir Consola Super Admin</span>
+            <span>Abrir Admin Suite</span>
           </button>
         </div>
       )}
 
-      {/* Sección 1: Equipo de Entrenadores y Jerarquía (RBAC) */}
-      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 lg:p-8 space-y-4 shadow-xl">
+      {/* Sección 1: Equipo de Entrenadores y Jerarquía (Solo Head Coach / Admin) */}
+      {(isHeadCoach || canAccessAdminSuite) && (
+      <SettingsAccordion
+        title="Jerarquía & Equipo de Entrenadores"
+        subtitle={`${coaches.length} entrenadores · ${groups.length} cuadrillas en sede activa`}
+        icon={Crown}
+        iconColor="text-amber-400"
+        isOpen={openSections.coaches}
+        onToggle={() => toggleSection('coaches')}
+      >
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-800">
           <div>
-            <h3 className="text-xl font-bold text-white flex items-center gap-2">
-              <Crown className="w-5 h-5 text-amber-400" />
-              <span>Jerarquía & Equipo de Entrenadores</span>
-            </h3>
-            <p className="text-xs text-slate-400 mt-0.5">
+            <p className="text-xs text-slate-400">
               Administra los rangos entre Head Coach y entrenadores encargados de cada cuadrilla.
             </p>
           </div>
@@ -469,10 +521,18 @@ export const SettingsView = () => {
             </p>
           </div>
         </div>
-      </div>
+      </SettingsAccordion>
+      )}
 
       {/* Sección 2: Suite de Perfil de Usuario */}
-      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 lg:p-8 space-y-4 shadow-xl">
+      <SettingsAccordion
+        title="Identidad & Perfil Deportivo"
+        subtitle={currentUserProfile?.displayName || currentCoach?.name || 'Personaliza tu avatar, apodo y especialidad'}
+        icon={ShieldCheck}
+        iconColor="text-emerald-400"
+        isOpen={openSections.profile}
+        onToggle={() => toggleSection('profile')}
+      >
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-center gap-4 min-w-0">
             <UserAvatar
@@ -575,10 +635,17 @@ export const SettingsView = () => {
             </button>
           </div>
         )}
-      </div>
+      </SettingsAccordion>
 
       {/* Sección: Paleta de Color y Personalización Visual */}
-      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 lg:p-8 space-y-6 shadow-xl">
+      <SettingsAccordion
+        title="Paleta de Color & Temas"
+        subtitle="Tema oscuro, claro, colores de acento y tema personalizado"
+        icon={Palette}
+        iconColor="text-red-500"
+        isOpen={openSections.theme}
+        onToggle={() => toggleSection('theme')}
+      >
         {(() => {
           const lightThemes = availableThemes?.filter(t => t.category === 'light') || [];
           const tintedThemes = availableThemes?.filter(t => t.category === 'tinted') || [];
@@ -1171,17 +1238,25 @@ export const SettingsView = () => {
             </>
           );
         })()}
-      </div>
+      </SettingsAccordion>
 
       {/* Sección 3: Centro de Actualizaciones del Sistema */}
-      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 lg:p-8 space-y-5 shadow-xl">
+      <SettingsAccordion
+        title="Actualizaciones & Compartir App"
+        subtitle={`Versión instalada v${currentAppVersion || CURRENT_APP_VERSION} Pro · Descarga APK y enlace web`}
+        icon={Rocket}
+        iconColor="text-red-500"
+        badge={hasUpdateAvailable ? (
+          <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
+            Nueva versión
+          </span>
+        ) : null}
+        isOpen={openSections.updates}
+        onToggle={() => toggleSection('updates')}
+      >
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-800">
           <div>
-            <h3 className="text-xl font-bold text-white flex items-center gap-2">
-              <Rocket className="w-5 h-5 text-red-500" />
-              <span>Actualizaciones del Sistema</span>
-            </h3>
-            <p className="text-xs text-slate-400 mt-0.5">
+            <p className="text-xs text-slate-400">
               Control de versiones oficiales de Máxima Potencia para Android y tablets.
             </p>
           </div>
@@ -1412,10 +1487,19 @@ export const SettingsView = () => {
             )}
           </div>
         )}
-      </div>
+      </SettingsAccordion>
 
-      {/* Sección 4: Ecosistema Suite Máxima Potencia (VBT Lab) */}
-      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 lg:p-8 space-y-5 shadow-xl">
+      {/* Sección 4: Ecosistema Suite Máxima Potencia (Solo Admin / Super Admin) */}
+      {canAccessAdminSuite && (
+      <SettingsAccordion
+        title="Ecosistema Suite VBT Lab (Técnico)"
+        subtitle="Configuración de Package Name y Deep Link (Solo Administración)"
+        icon={Zap}
+        iconColor="text-red-500"
+        badge={<span className="text-[10px] bg-red-500/20 text-red-300 border border-red-500/30 font-bold px-2 py-0.5 rounded-full">Admin</span>}
+        isOpen={openSections.suite}
+        onToggle={() => toggleSection('suite')}
+      >
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-2xl bg-red-600/20 border border-red-500/40 text-red-500 flex items-center justify-center font-bold">
@@ -1526,10 +1610,19 @@ export const SettingsView = () => {
             </button>
           </div>
         </form>
-      </div>
+      </SettingsAccordion>
+      )}
 
-      {/* Sección 5: Espacio de Trabajo / Gimnasio Multi-Tenancy */}
-      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 lg:p-8 space-y-4 shadow-xl">
+      {/* Sección 5: Espacio de Trabajo / Gimnasio Multi-Tenancy (Solo Admin o usuarios Multi-Sede) */}
+      {(canAccessAdminSuite || allowedGyms.length > 1) && (
+      <SettingsAccordion
+        title="Mis Gimnasios & Sedes"
+        subtitle="Cambiar de sede o crear un nuevo club"
+        icon={Building2}
+        iconColor="text-blue-400"
+        isOpen={openSections.gyms}
+        onToggle={() => toggleSection('gyms')}
+      >
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-2xl bg-blue-600/20 border border-blue-500/40 text-blue-400 flex items-center justify-center font-bold">
@@ -1699,14 +1792,19 @@ export const SettingsView = () => {
             </div>
           )}
         </div>
-      </div>
+      </SettingsAccordion>
+      )}
 
-      {/* Sección 6: Gestión de Datos y Backups */}
-      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 lg:p-8 space-y-4 shadow-xl">
-        <h3 className="text-xl font-bold text-white flex items-center gap-2">
-          <Database className="w-5 h-5 text-blue-400" />
-          <span>Copias de Seguridad (Backup Total)</span>
-        </h3>
+      {/* Sección 6: Gestión de Datos y Backups (Solo Head Coach / Admin) */}
+      {(isHeadCoach || canAccessAdminSuite) && (
+      <SettingsAccordion
+        title="Copias de Seguridad (Backup JSON)"
+        subtitle="Exporta un respaldo completo de atletas, 1RM, potencia y sesiones"
+        icon={Database}
+        iconColor="text-blue-400"
+        isOpen={openSections.backup}
+        onToggle={() => toggleSection('backup')}
+      >
         <p className="text-xs text-slate-400 leading-relaxed">
           Descarga un archivo JSON con todos los entrenadores, grupos de trabajo, atletas, registros de 1RM, potencia, sesiones y ejercicios.
         </p>
@@ -1720,7 +1818,8 @@ export const SettingsView = () => {
             <span>Descargar Copia de Seguridad JSON</span>
           </button>
         </div>
-      </div>
+      </SettingsAccordion>
+      )}
 
       {/* Modal de Gestión de Coaches */}
       <CoachManagementModal

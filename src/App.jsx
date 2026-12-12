@@ -37,14 +37,14 @@ const ModuleFallback = () => (
 );
 
 const MainContent = () => {
-  const { currentPanel, setCurrentPanel, isSuperAdmin, isUpdateModalOpen, setIsUpdateModalOpen, currentAppVersion } = useApp();
+  const { currentPanel, setCurrentPanel, canAccessAdminSuite, isUpdateModalOpen, setIsUpdateModalOpen, currentAppVersion } = useApp();
 
-  // Permitir entrada directa vía URL /admin para Super Admin
+  // Permitir entrada directa vía URL /admin para Super Admin y Admins de Comunidad
   useEffect(() => {
-    if (typeof window !== 'undefined' && isSuperAdmin && window.location.pathname === '/admin') {
+    if (typeof window !== 'undefined' && canAccessAdminSuite && window.location.pathname === '/admin') {
       setCurrentPanel('admin');
     }
-  }, [isSuperAdmin, setCurrentPanel]);
+  }, [canAccessAdminSuite, setCurrentPanel]);
 
   // Suite de Administración independiente (entorno completo con su propio menú y gestión)
   if (currentPanel === 'admin') {
@@ -123,7 +123,7 @@ const MainContent = () => {
 
         {/* Footer */}
         <footer className="no-print mt-12 pt-6 border-t border-slate-900 text-center text-xs text-slate-600">
-          <p>Máxima Potencia v{currentAppVersion || '2.5.17'} • Plataforma de Rendimiento Deportivo y Fuerza</p>
+          <p>Máxima Potencia v{currentAppVersion || '2.6.0'} • Plataforma de Rendimiento Deportivo y Fuerza</p>
         </footer>
       </main>
 

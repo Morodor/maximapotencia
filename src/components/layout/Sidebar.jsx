@@ -39,7 +39,7 @@ export const navItems = [
 ];
 
 export const Sidebar = () => {
-  const { currentPanel, setCurrentPanel, currentUser, currentUserProfile, currentCoach, setIsAuthModalOpen, isGuestMode, currentAppVersion, isSuperAdmin, appUpdateInfo } = useApp();
+  const { currentPanel, setCurrentPanel, currentUser, currentUserProfile, currentCoach, setIsAuthModalOpen, isGuestMode, currentAppVersion, isSuperAdmin, canAccessAdminSuite, appUpdateInfo } = useApp();
   const isNative = Capacitor.isNativePlatform();
   const apkDownloadUrl = appUpdateInfo?.downloadUrl || appUpdateInfo?.apkUrl || DEFAULT_APK_URL;
 
@@ -56,7 +56,7 @@ export const Sidebar = () => {
             />
             <div className="min-w-0">
               <h1 className="text-sm font-extrabold text-white tracking-tight leading-tight truncate">Máxima Potencia</h1>
-              <span className="text-[10px] font-mono text-red-400 font-semibold block leading-tight">v{currentAppVersion || '2.5.17'} Pro</span>
+              <span className="text-[10px] font-mono text-red-400 font-semibold block leading-tight">v{currentAppVersion || '2.6.0'} Pro</span>
             </div>
           </div>
         </div>
@@ -119,7 +119,7 @@ export const Sidebar = () => {
 
         {/* Navigation list */}
         <nav className="flex-1 min-h-0 flex flex-col gap-1 p-1.5 overflow-y-auto custom-scrollbar">
-          {isSuperAdmin && (
+          {canAccessAdminSuite && (
             <button
               onClick={() => setCurrentPanel('admin')}
               className={`w-full flex-1 min-h-[30px] flex items-center justify-between px-3 py-1 rounded-xl font-bold text-xs transition-all duration-150 border ${

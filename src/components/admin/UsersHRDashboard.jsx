@@ -84,6 +84,7 @@ const computeEffectivePaymentStatus = (billing = {}, role = 'pending') => {
 
 export const UsersHRDashboard = () => {
   const {
+    isSuperAdmin,
     registeredUsers,
     registeredGyms,
     financeConfig,
@@ -118,6 +119,7 @@ export const UsersHRDashboard = () => {
     phone: '',
     rutOrDni: '',
     accountStatus: 'active',
+    isCommunityAdmin: false,
     hrNotes: ''
   });
 
@@ -289,6 +291,7 @@ export const UsersHRDashboard = () => {
       phone: u.phone || '',
       rutOrDni: u.rutOrDni || '',
       accountStatus: u.status || 'active',
+      isCommunityAdmin: Boolean(u.isCommunityAdmin || u.role === 'super_admin'),
       hrNotes: u.hrNotes || ''
     });
 
@@ -610,6 +613,12 @@ export const UsersHRDashboard = () => {
                         <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border whitespace-nowrap ${roleMeta.cls}`}>
                           {roleMeta.label}
                         </span>
+                        {u.isCommunityAdmin && u.role !== 'super_admin' && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-500/20 text-purple-300 border border-purple-500/40 whitespace-nowrap">
+                            <Shield className="w-3 h-3" />
+                            Admin Comunidad
+                          </span>
+                        )}
                         {u.isMultiGym && (
                           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/35 whitespace-nowrap">
                             <Building2 className="w-3 h-3" />
@@ -1187,6 +1196,25 @@ export const UsersHRDashboard = () => {
                       </select>
                     </div>
                   </div>
+
+                  {isSuperAdmin && liveModalUser?.role !== 'super_admin' && (
+                    <label className="flex items-start gap-3 p-3.5 rounded-2xl bg-purple-950/20 border border-purple-500/35 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(editHR.isCommunityAdmin)}
+                        onChange={(e) => setEditHR(prev => ({ ...prev, isCommunityAdmin: e.target.checked }))}
+                        className="mt-0.5 rounded border-purple-500/50 bg-slate-900 text-purple-500 focus:ring-purple-500"
+                      />
+                      <div>
+                        <span className="text-xs font-extrabold text-purple-200 block">
+                          Designar como Admin de Comunidad (Acceso a Admin Suite)
+                        </span>
+                        <span className="text-[11px] text-slate-400">
+                          Independiente de si es Atleta o Entrenador: otorga acceso al panel de gestión (RRHH, Finanzas, Sedes y Dirección Deportiva).
+                        </span>
+                      </div>
+                    </label>
+                  )}
 
                   <div>
                     <label className="block text-[11px] font-bold text-slate-300 uppercase mb-1">Notas Privadas de RRHH / Administración</label>

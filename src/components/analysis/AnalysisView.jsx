@@ -41,6 +41,8 @@ import {
   calculateSubmaximal1RM,
   generateScientificDiagnostic
 } from '../../utils/vbtAnalysis';
+import { computeAthletePerformance } from '../../utils/athleteMetrics';
+import { computeUnilateralAsymmetries, computeForceJumpTransferProfile } from '../../utils/sportsScienceEngine';
 
 export const AnalysisView = () => {
   const { athletes, groups, getAthleteGroups, rmRecords, powerRecords, exercises } = useApp();
@@ -59,6 +61,26 @@ export const AnalysisView = () => {
     'Sentadilla (Squat)',
     'Sentadilla Anterior (Front Squat)'
   ]);
+
+  const activeAthleteForScience = useMemo(
+    () => athletes.find(a => a.id === selectedAthleteId) || athletes[0] || null,
+    [athletes, selectedAthleteId]
+  );
+
+  const sciencePerf = useMemo(
+    () => (activeAthleteForScience ? computeAthletePerformance(activeAthleteForScience, rmRecords, powerRecords) : null),
+    [activeAthleteForScience, rmRecords, powerRecords]
+  );
+
+  const transferProfile = useMemo(
+    () => (sciencePerf ? computeForceJumpTransferProfile(sciencePerf, activeAthleteForScience) : null),
+    [sciencePerf, activeAthleteForScience]
+  );
+
+  const unilateralAsymmetries = useMemo(
+    () => (activeAthleteForScience ? computeUnilateralAsymmetries(activeAthleteForScience.id, powerRecords) : { items: [], hasData: false }),
+    [activeAthleteForScience, powerRecords]
+  );
   const [compareExerciseToAdd, setCompareExerciseToAdd] = useState('');
   const [compareAthleteIds, setCompareAthleteIds] = useState(() => athletes.slice(0, 2).map(a => a.id));
 
@@ -859,6 +881,157 @@ export const AnalysisView = () => {
                 </div>
               </div>
             )}
+
+            {/* Diagnóstico de Transferencia Fuerza → Salto (Perfil F-V Aplicado) */}
+            {transferProfile && (
+              <div className="bg-slate-800/70 border border-slate-700/80 rounded-2xl p-5 space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Target className="w-4 h-4 text-amber-400 shrink-0" />
+                    <h4 className="text-sm font-black text-white">
+                      Diagnóstico de Transferencia Fuerza → Salto (Perfil F-V Aplicado)
+                    </h4>
+                  </div>
+                  <span className={`inline-flex items-center px-3 py-1 rounded-full text-xs font-black border whitespace-nowrap self-start sm:self-auto ${
+                    transferProfile.status === 'balanced'
+                      ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40'
+                      : transferProfile.status === 'force_deficit'
+                      ? 'bg-amber-500/15 text-amber-300 border-amber-500/40'
+                      : transferProfile.status === 'velocity_deficit'
+                      ? 'bg-sky-500/15 text-sky-300 border-sky-500/40'
+                      : 'bg-slate-900 text-slate-400 border-slate-700'
+                  }`}>
+                    {transferProfile.label}
+                  </span>
+                </div>
+
+                <p className="text-xs text-slate-300 leading-relaxed">{transferProfile.summary}</p>
+
+                {transferProfile.status !== 'insufficient_data' && (
+                  <>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <div className="bg-slate-900/90 border border-slate-800 rounded-xl p-3 space-y-1.5">
+                        <div className="flex items-center justify-between text-[11px]">
+                          <span className="text-slate-400 font-bold uppercase">Base Fuerza (Sentadilla)</span>
+                          <span className="font-mono font-black text-white">{transferProfile.forceScore}%</span>
+                        </div>
+                        <div className="h-2 rounded-full bg-slate-950 overflow-hidden">
+                          <div className="h-full bg-amber-500 rounded-full" style={{ width: `${Math.min(100, transferProfile.forceScore)}%` }} />
+                        </div>
+                        <p className="text-[10px] text-slate-500">{transferProfile.relSquat}x BW (ajustado edad)</p>
+                      </div>
+
+                      <div className="bg-slate-900/90 border border-slate-800 rounded-xl p-3 space-y-1.5">
+                        <div className="flex items-center justify-between text-[11px]">
+                          <span className="text-slate-400 font-bold uppercase">Salto Vertical (CMJ)</span>
+                          <span className="font-mono font-black text-emerald-400">{transferProfile.jumpScore}%</span>
+                        </div>
+                        <div className="h-2 rounded-full bg-slate-950 overflow-hidden">
+                          <div className="h-full bg-emerald-500 rounded-full" style={{ width: `${Math.min(100, transferProfile.jumpScore)}%` }} />
+                        </div>
+                        <p className="text-[10px] text-slate-500">{transferProfile.adjCMJ} cm (ajustado edad)</p>
+                      </div>
+
+                      <div className="bg-slate-900/90 border border-slate-800 rounded-xl p-3 space-y-1.5">
+                        <div className="flex items-center justify-between text-[11px]">
+                          <span className="text-slate-400 font-bold uppercase">Potencia DLP (Clean)</span>
+                          <span className="font-mono font-black text-sky-400">
+                            {transferProfile.dlpScore !== null ? `${transferProfile.dlpScore}%` : 'N/R'}
+                          </span>
+                        </div>
+                        <div className="h-2 rounded-full bg-slate-950 overflow-hidden">
+                          <div className="h-full bg-sky-500 rounded-full" style={{ width: `${Math.min(100, transferProfile.dlpScore || 0)}%` }} />
+                        </div>
+                        <p className="text-[10px] text-slate-500">
+                          {transferProfile.relClean > 0 ? `${transferProfile.relClean}x BW` : 'Sin registro Clean DLP'}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-3.5 space-y-1.5">
+                      <p className="text-[10px] font-black uppercase tracking-wider text-amber-400">Prescripción Aplicada</p>
+                      {transferProfile.recommendations.map((rec, i) => (
+                        <p key={i} className="text-xs text-slate-300 leading-relaxed">• {rec}</p>
+                      ))}
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
+
+            {/* Detector Automático de Asimetrías Unilaterales (Izq vs Der) */}
+            <div className="bg-slate-800/70 border border-slate-700/80 rounded-2xl p-5 space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <AlertTriangle className={`w-4 h-4 shrink-0 ${
+                    unilateralAsymmetries.overallStatus === 'risk'
+                      ? 'text-red-400'
+                      : unilateralAsymmetries.overallStatus === 'caution'
+                      ? 'text-amber-400'
+                      : 'text-emerald-400'
+                  }`} />
+                  <h4 className="text-sm font-black text-white">
+                    Detector de Asimetrías Unilaterales (Izquierda vs Derecha)
+                  </h4>
+                </div>
+                {unilateralAsymmetries.hasData && (
+                  <span className={`inline-flex items-center px-3 py-1 rounded-full text-xs font-black border whitespace-nowrap self-start sm:self-auto ${
+                    unilateralAsymmetries.overallStatus === 'risk'
+                      ? 'bg-red-500/15 text-red-300 border-red-500/40'
+                      : unilateralAsymmetries.overallStatus === 'caution'
+                      ? 'bg-amber-500/15 text-amber-300 border-amber-500/40'
+                      : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40'
+                  }`}>
+                    Máx. {unilateralAsymmetries.maxAsymmetryPct}%
+                  </span>
+                )}
+              </div>
+
+              {!unilateralAsymmetries.hasData ? (
+                <p className="text-xs text-slate-400 bg-slate-900/70 border border-slate-800 rounded-xl p-3.5">
+                  Registra pruebas unilaterales (<strong className="text-slate-200">Salto CMJ Pierna Derecha / Izquierda</strong>, <strong className="text-slate-200">Salto Horizontal Derecha / Izquierda</strong> o <strong className="text-slate-200">Lanzamiento Rotacional Derecha / Izquierda</strong>) en el módulo Potencia para activar la alerta científica de asimetría (&lt;10% Óptimo | 10–15% Precaución | ≥15% Riesgo).
+                </p>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {unilateralAsymmetries.items.map(item => (
+                    <div
+                      key={item.id}
+                      className={`p-4 rounded-xl border space-y-2.5 ${
+                        item.status === 'risk'
+                          ? 'bg-red-950/20 border-red-500/40'
+                          : item.status === 'caution'
+                          ? 'bg-amber-950/20 border-amber-500/40'
+                          : 'bg-slate-900/90 border-slate-800'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-extrabold text-white">{item.label}</span>
+                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-black border whitespace-nowrap ${
+                          item.status === 'risk'
+                            ? 'bg-red-500/20 text-red-300 border-red-500/40'
+                            : item.status === 'caution'
+                            ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
+                            : 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+                        }`}>
+                          {item.asymmetryPct}% · {item.statusLabel}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2 text-xs">
+                        <div className="bg-slate-950/80 border border-slate-800 rounded-lg p-2 text-center">
+                          <span className="text-[10px] text-slate-400 block">Izquierda</span>
+                          <span className="font-mono font-black text-white">{item.bestLeft} {item.unit}</span>
+                        </div>
+                        <div className="bg-slate-950/80 border border-slate-800 rounded-lg p-2 text-center">
+                          <span className="text-[10px] text-slate-400 block">Derecha</span>
+                          <span className="font-mono font-black text-white">{item.bestRight} {item.unit}</span>
+                        </div>
+                      </div>
+                      <p className="text-[11px] text-slate-300 leading-relaxed">{item.recommendation}</p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         )}
 

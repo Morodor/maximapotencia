@@ -6,6 +6,7 @@ import { generateAthletePdfReport, shareReportNative, sharePdfReport } from '../
 import { generateAthleteWhatsAppReport, openWhatsApp } from '../../utils/whatsappFormatter';
 import { UserAvatar } from '../common/UserAvatar';
 import { computeAthletePerformance } from '../../utils/athleteMetrics';
+import { computeUnilateralAsymmetries, computeForceJumpTransferProfile } from '../../utils/sportsScienceEngine';
 import { 
   X, 
   Download, 
@@ -42,6 +43,16 @@ export const AthleteReportModal = ({ athlete, isOpen, onClose }) => {
   const perf = useMemo(
     () => (liveAthlete ? computeAthletePerformance(liveAthlete, rmRecords, powerRecords) : null),
     [liveAthlete, rmRecords, powerRecords]
+  );
+
+  const transferProfile = useMemo(
+    () => (perf && liveAthlete ? computeForceJumpTransferProfile(perf, liveAthlete) : null),
+    [perf, liveAthlete]
+  );
+
+  const unilateralAsym = useMemo(
+    () => (liveAthlete ? computeUnilateralAsymmetries(liveAthlete.id, powerRecords) : { items: [], hasData: false }),
+    [liveAthlete, powerRecords]
   );
 
   useEffect(() => {
@@ -593,6 +604,42 @@ export const AthleteReportModal = ({ athlete, isOpen, onClose }) => {
                       ))}
                     </tbody>
                   </table>
+                </div>
+              </div>
+            )}
+
+            {/* Transferencia Fuerza -> Salto & Asimetrías Unilaterales (si existen datos) */}
+            {((transferProfile && transferProfile.status !== 'insufficient_data') || unilateralAsym.hasData) && (
+              <div className="py-4 border-b space-y-3" style={{ borderColor: paperColors.border }}>
+                <h3 className="text-xs font-black uppercase tracking-wider" style={{ color: paperColors.text }}>
+                  Transferencia Fuerza → Salto & Asimetrías Unilaterales
+                </h3>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                  {transferProfile && transferProfile.status !== 'insufficient_data' && (
+                    <div className="p-3 rounded-xl border" style={{ backgroundColor: paperColors.cardBg, borderColor: paperColors.border }}>
+                      <p className="text-[10px] font-black uppercase tracking-wider" style={{ color: paperColors.accent }}>
+                        Perfil F-V: {transferProfile.label}
+                      </p>
+                      <p className="mt-1 leading-snug" style={{ color: paperColors.text }}>
+                        Fuerza {transferProfile.forceScore}% vs Salto CMJ {transferProfile.jumpScore}%
+                        {transferProfile.dlpScore !== null ? ` · DLP ${transferProfile.dlpScore}%` : ''}. {transferProfile.summary}
+                      </p>
+                    </div>
+                  )}
+                  {unilateralAsym.hasData && (
+                    <div className="p-3 rounded-xl border" style={{ backgroundColor: paperColors.cardBg, borderColor: paperColors.border }}>
+                      <p className="text-[10px] font-black uppercase tracking-wider" style={{ color: unilateralAsym.overallStatus === 'risk' ? '#dc2626' : paperColors.emerald }}>
+                        Asimetría Bilateral Máx: {unilateralAsym.maxAsymmetryPct}%
+                      </p>
+                      <div className="mt-1 space-y-0.5" style={{ color: paperColors.text }}>
+                        {unilateralAsym.items.map(it => (
+                          <p key={it.id} className="leading-snug">
+                            • <strong>{it.label}:</strong> Izq {it.bestLeft} vs Der {it.bestRight} {it.unit} ({it.asymmetryPct}% — {it.statusLabel})
+                          </p>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
             )}

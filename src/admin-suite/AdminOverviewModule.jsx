@@ -101,7 +101,7 @@ export const AdminOverviewModule = ({ onNavigate }) => {
       desc: 'Publicación de nuevas versiones, enlaces de APK y notas de lanzamiento.',
       icon: Rocket,
       accent: 'text-red-400 bg-red-500/15 border-red-500/30',
-      badge: `v${currentAppVersion || '2.5.17'}`
+      badge: `v${currentAppVersion || '2.6.0'}`
     },
     {
       id: 'broadcast',
@@ -281,7 +281,7 @@ export const AdminOverviewModule = ({ onNavigate }) => {
           <span>Sesiones registradas en sede actual: <strong className="text-white">{sessions.length}</strong></span>
         </div>
         <span className="font-mono text-[11px] text-slate-500">
-          Máxima Potencia Admin Suite • v{currentAppVersion || '2.5.17'}
+          Máxima Potencia Admin Suite • v{currentAppVersion || '2.6.0'}
         </span>
       </div>
     </div>

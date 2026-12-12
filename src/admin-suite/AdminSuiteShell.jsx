@@ -2,6 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { useApp } from '../context/AppContext';
 import { AdminOverviewModule } from './AdminOverviewModule';
 import { AdminBillingModule } from './AdminBillingModule';
+import { AdminSportsDirectorModule } from './AdminSportsDirectorModule';
 import { UsersHRDashboard } from '../components/admin/UsersHRDashboard';
 import { AdminView } from '../components/admin/AdminView';
 import {
@@ -16,7 +17,8 @@ import {
   Crown,
   ShieldAlert,
   Menu,
-  X
+  X,
+  Trophy
 } from 'lucide-react';
 
 const ADMIN_NAV_SECTIONS = [
@@ -24,6 +26,7 @@ const ADMIN_NAV_SECTIONS = [
     group: 'Gestión Ejecutiva',
     items: [
       { id: 'overview', label: 'Resumen Ejecutivo', shortLabel: 'Resumen', icon: LayoutDashboard, subtitle: 'Panorama global de sedes, usuarios, cobros y alertas.' },
+      { id: 'sports', label: 'Dirección Deportiva', shortLabel: 'Scouting', icon: Trophy, subtitle: 'Benchmarking multi-sede, Top 10 global y alertas de estancamiento o lesiones.' },
       { id: 'users', label: 'RRHH & Usuarios', shortLabel: 'RRHH', icon: Users, subtitle: 'Asignación multi-sede, roles por gimnasio, fichas RRHH y sincronización de PRs.' },
       { id: 'billing', label: 'Finanzas & Cobros', shortLabel: 'Finanzas', icon: CreditCard, subtitle: 'Control de mensualidades, pagos, vencimientos y reportes contables.' },
       { id: 'gyms', label: 'Gimnasios & Sedes', shortLabel: 'Sedes', icon: Building2, subtitle: 'Creación y administración de clubes y bases de datos por sede.' }
@@ -44,6 +47,7 @@ const ALL_ADMIN_ITEMS = ADMIN_NAV_SECTIONS.flatMap(s => s.items);
 export const AdminSuiteShell = () => {
   const {
     isSuperAdmin,
+    canAccessAdminSuite,
     setCurrentPanel,
     registeredUsers,
     currentUser,
@@ -67,7 +71,7 @@ export const AdminSuiteShell = () => {
     setCurrentPanel('dashboard');
   };
 
-  if (!isSuperAdmin) {
+  if (!canAccessAdminSuite) {
     return (
       <div className="min-h-screen w-full bg-slate-950 text-slate-100 flex items-center justify-center p-6">
         <div className="max-w-md w-full bg-slate-900 border border-red-500/30 rounded-3xl p-8 text-center space-y-4 shadow-2xl">
@@ -109,7 +113,7 @@ export const AdminSuiteShell = () => {
                 <Crown className="w-3.5 h-3.5 text-amber-400 shrink-0" />
               </div>
               <span className="text-[10px] font-mono text-amber-400 font-semibold block leading-tight">
-                Management • v{currentAppVersion || '2.5.17'}
+                Management • v{currentAppVersion || '2.6.0'}
               </span>
             </div>
           </div>
@@ -216,6 +220,7 @@ export const AdminSuiteShell = () => {
         {/* Contenido del Módulo Activo */}
         <div className="flex-1 min-w-0">
           {activeModule === 'overview' && <AdminOverviewModule onNavigate={setActiveModule} />}
+          {activeModule === 'sports' && <AdminSportsDirectorModule />}
           {activeModule === 'users' && <UsersHRDashboard />}
           {activeModule === 'billing' && <AdminBillingModule onOpenUsers={() => setActiveModule('users')} />}
           {['gyms', 'release', 'broadcast', 'telemetry'].includes(activeModule) && (

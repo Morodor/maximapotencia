@@ -90,6 +90,8 @@ export const getGymRefs = (gymId = getActiveGymId()) => ({
   rmRecordsRef: collection(db, `gyms/${gymId}/rmRecords`),
   powerRecordsRef: collection(db, `gyms/${gymId}/powerRecords`),
   sessionsRef: collection(db, `gyms/${gymId}/sessions`),
+  wellnessLogsRef: collection(db, `gyms/${gymId}/wellnessLogs`),
+  mesocyclesRef: collection(db, `gyms/${gymId}/mesocycles`),
   exercisesDocRef: doc(db, `gyms/${gymId}/user_data/exercises`),
   profileDocRef: doc(db, `gyms/${gymId}/user_data/profile`),
   inventoryDocRef: doc(db, `gyms/${gymId}/user_data/inventory`),

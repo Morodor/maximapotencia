@@ -1,0 +1,454 @@
+import React, { useMemo, useState, useEffect } from 'react';
+import { useApp } from '../../context/AppContext';
+import { computeWellnessAndACWR } from '../../utils/sportsScienceEngine';
+import {
+  X,
+  Activity,
+  HeartPulse,
+  AlertTriangle,
+  CheckCircle2,
+  Plus,
+  Trash2,
+  Save,
+  ShieldAlert
+} from 'lucide-react';
+
+const INJURY_ZONES = [
+  'Rodilla / Tendón Rotuliano',
+  'Hombro de Ataque',
+  'Zona Lumbar / Espalda',
+  'Tobillo / Tendón de Aquiles',
+  'Muñeca / Mano',
+  'Cadera / Aductores',
+  'Isquiosural / Cuádriceps',
+  'Otra'
+];
+
+const RESTRICTION_PRESETS = [
+  'Sin saltos pliométricos / impacto',
+  'Sin ejercicios Overhead / Snatch',
+  'Sin sentadilla profunda (>90°)',
+  'Sin cargas axiales pesadas (>80%)',
+  'Solo isométricos / fuerza controlada'
+];
+
+export const WellnessClinicalModal = ({ athlete, isOpen, onClose }) => {
+  const { wellnessLogs, addWellnessLog, deleteWellnessLog, updateAthleteClinical } = useApp();
+  const [tab, setTab] = useState('wellness'); // 'wellness' | 'clinical'
+
+  // Check-in rápido Wellness + sRPE + Rodilla/Hombro
+  const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [sleep, setSleep] = useState(4);
+  const [fatigue, setFatigue] = useState(4);
+  const [stress, setStress] = useState(4);
+  const [doms, setDoms] = useState(4);
+  const [patellarPain, setPatellarPain] = useState(0);
+  const [shoulderPain, setShoulderPain] = useState(0);
+  const [sRpe, setSRpe] = useState(7);
+  const [durationMin, setDurationMin] = useState(75);
+  const [savingWellness, setSavingWellness] = useState(false);
+
+  // Ficha Clínica / Lesiones (Return to Play)
+  const [clinicalStatus, setClinicalStatus] = useState('active');
+  const [injuries, setInjuries] = useState([]);
+  const [restrictedExercises, setRestrictedExercises] = useState([]);
+  const [newInjury, setNewInjury] = useState({ zone: INJURY_ZONES[0], painLevel: 4, status: 'limited', notes: '' });
+  const [savingClinical, setSavingClinical] = useState(false);
+
+  useEffect(() => {
+    if (athlete && isOpen) {
+      setClinicalStatus(athlete.clinicalStatus || 'active');
+      setInjuries(Array.isArray(athlete.injuries) ? athlete.injuries : []);
+      setRestrictedExercises(Array.isArray(athlete.restrictedExercises) ? athlete.restrictedExercises : []);
+    }
+  }, [athlete, isOpen]);
+
+  const metrics = useMemo(
+    () => (athlete ? computeWellnessAndACWR(athlete.id, wellnessLogs) : null),
+    [athlete, wellnessLogs]
+  );
+
+  if (!isOpen || !athlete) return null;
+
+  const handleSaveWellness = async (e) => {
+    e.preventDefault();
+    setSavingWellness(true);
+    await addWellnessLog({
+      athleteId: athlete.id,
+      athleteName: athlete.name,
+      date,
+      sleep: Number(sleep),
+      fatigue: Number(fatigue),
+      stress: Number(stress),
+      doms: Number(doms),
+      patellarPain: Number(patellarPain),
+      shoulderPain: Number(shoulderPain),
+      sRpe: Number(sRpe),
+      durationMin: Number(durationMin)
+    });
+    setSavingWellness(false);
+  };
+
+  const handleAddInjury = () => {
+    const entry = {
+      id: `inj_${Date.now()}`,
+      date: new Date().toISOString().slice(0, 10),
+      ...newInjury,
+      painLevel: Number(newInjury.painLevel) || 0
+    };
+    setInjuries(prev => [entry, ...prev]);
+    if (clinicalStatus === 'active') {
+      setClinicalStatus(newInjury.status === 'rehab' ? 'rehab' : 'limited');
+    }
+    setNewInjury({ zone: INJURY_ZONES[0], painLevel: 4, status: 'limited', notes: '' });
+  };
+
+  const toggleRestriction = (label) => {
+    setRestrictedExercises(prev =>
+      prev.includes(label) ? prev.filter(x => x !== label) : [...prev, label]
+    );
+  };
+
+  const handleSaveClinical = async () => {
+    setSavingClinical(true);
+    const ok = await updateAthleteClinical(athlete.id, {
+      clinicalStatus,
+      injuries,
+      restrictedExercises
+    });
+    setSavingClinical(false);
+    if (ok) onClose();
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-sm">
+      <div className="bg-slate-900 border border-slate-700 rounded-3xl w-full max-w-2xl max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+        {/* Header */}
+        <div className="px-5 py-4 border-b border-slate-800 bg-slate-950/70 flex items-center justify-between gap-3 shrink-0">
+          <div className="min-w-0">
+            <h3 className="text-base font-black text-white truncate">
+              Wellness, ACWR & Salud Deportiva — {athlete.name}
+            </h3>
+            <p className="text-xs text-slate-400">
+              Semáforo de carga interna, tendón rotuliano, hombro de ataque y Return to Play
+            </p>
+          </div>
+          <button type="button" onClick={onClose} className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        {/* Pestañas */}
+        <div className="px-5 pt-3 pb-2.5 border-b border-slate-800 grid grid-cols-2 gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => setTab('wellness')}
+            className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs font-bold transition-all ${
+              tab === 'wellness' ? 'bg-emerald-500 text-slate-950' : 'bg-slate-950 text-slate-400 border border-slate-800'
+            }`}
+          >
+            <Activity className="w-4 h-4 shrink-0" />
+            <span>Wellness, Rodilla/Hombro & ACWR</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('clinical')}
+            className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs font-bold transition-all ${
+              tab === 'clinical' ? 'bg-red-500 text-white' : 'bg-slate-950 text-slate-400 border border-slate-800'
+            }`}
+          >
+            <HeartPulse className="w-4 h-4 shrink-0" />
+            <span>Lesiones & Restricciones ({injuries.length})</span>
+          </button>
+        </div>
+
+        {/* Contenido */}
+        <div className="flex-1 overflow-y-auto p-5 space-y-5">
+          {tab === 'wellness' && (
+            <>
+              {/* Semáforos en vivo */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                <div className="bg-slate-950 border border-slate-800 rounded-xl p-3 text-center">
+                  <span className="text-[10px] font-bold text-slate-400 uppercase block">Readiness</span>
+                  <span className={`text-xl font-black font-mono ${
+                    metrics?.readinessStatus === 'green' ? 'text-emerald-400' :
+                    metrics?.readinessStatus === 'yellow' ? 'text-amber-400' :
+                    metrics?.readinessStatus === 'red' ? 'text-red-400' : 'text-slate-500'
+                  }`}>
+                    {metrics?.readinessPct !== null && metrics?.readinessPct !== undefined ? `${metrics.readinessPct}%` : '--'}
+                  </span>
+                </div>
+                <div className="bg-slate-950 border border-slate-800 rounded-xl p-3 text-center">
+                  <span className="text-[10px] font-bold text-slate-400 uppercase block">ACWR (7d/28d)</span>
+                  <span className={`text-xl font-black font-mono ${
+                    metrics?.acwrStatus === 'green' ? 'text-emerald-400' :
+                    metrics?.acwrStatus === 'yellow' ? 'text-amber-400' :
+                    metrics?.acwrStatus === 'red' ? 'text-red-400' : 'text-sky-400'
+                  }`}>
+                    {metrics?.acwr !== null && metrics?.acwr !== undefined ? metrics.acwr : '--'}
+                  </span>
+                  <span className="text-[9px] text-slate-500 block">{metrics?.acwrLabel || ''}</span>
+                </div>
+                <div className="bg-slate-950 border border-slate-800 rounded-xl p-3 text-center">
+                  <span className="text-[10px] font-bold text-slate-400 uppercase block">Rodilla / Rotul.</span>
+                  <span className={`text-xl font-black font-mono ${
+                    metrics?.patellarStatus === 'red' ? 'text-red-400' :
+                    metrics?.patellarStatus === 'yellow' ? 'text-amber-400' : 'text-emerald-400'
+                  }`}>
+                    {metrics?.hasData ? `${metrics.patellar}/10` : '--'}
+                  </span>
+                </div>
+                <div className="bg-slate-950 border border-slate-800 rounded-xl p-3 text-center">
+                  <span className="text-[10px] font-bold text-slate-400 uppercase block">Hombro Ataque</span>
+                  <span className={`text-xl font-black font-mono ${
+                    metrics?.shoulderStatus === 'red' ? 'text-red-400' :
+                    metrics?.shoulderStatus === 'yellow' ? 'text-amber-400' : 'text-emerald-400'
+                  }`}>
+                    {metrics?.hasData ? `${metrics.shoulder}/10` : '--'}
+                  </span>
+                </div>
+              </div>
+
+              {metrics?.alerts?.length > 0 && (
+                <div className="p-3.5 rounded-2xl bg-red-950/25 border border-red-500/40 space-y-1">
+                  <p className="text-[10px] font-black uppercase tracking-wider text-red-300 flex items-center gap-1.5">
+                    <AlertTriangle className="w-3.5 h-3.5" />
+                    Alertas Activas
+                  </p>
+                  {metrics.alerts.map((al, i) => (
+                    <p key={i} className="text-xs text-red-200">• {al}</p>
+                  ))}
+                </div>
+              )}
+
+              {/* Formulario Check-in 15s */}
+              <form onSubmit={handleSaveWellness} className="bg-slate-950/70 border border-slate-800 rounded-2xl p-4 space-y-4">
+                <div className="flex items-center justify-between gap-2">
+                  <h4 className="text-xs font-black uppercase tracking-wider text-emerald-400">Nuevo Check-in Diario (15s)</h4>
+                  <input
+                    type="date"
+                    value={date}
+                    onChange={e => setDate(e.target.value)}
+                    className="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1 text-xs text-white"
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                  {[
+                    { label: 'Sueño (1-5)', val: sleep, set: setSleep },
+                    { label: 'Energía (1-5)', val: fatigue, set: setFatigue },
+                    { label: 'Calma / Estrés (1-5)', val: stress, set: setStress },
+                    { label: 'Frescura DOMS (1-5)', val: doms, set: setDoms }
+                  ].map(f => (
+                    <div key={f.label}>
+                      <label className="block text-[10px] font-bold text-slate-400 mb-1">{f.label}: <strong className="text-white">{f.val}</strong></label>
+                      <input type="range" min="1" max="5" value={f.val} onChange={e => f.set(Number(e.target.value))} className="w-full accent-emerald-500" />
+                    </div>
+                  ))}
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 border-t border-slate-800/80">
+                  <div>
+                    <label className="block text-[10px] font-bold text-amber-300 uppercase mb-1">
+                      Dolor Tendón Rotuliano (Jumper&apos;s Knee): <strong>{patellarPain}/10</strong>
+                    </label>
+                    <input type="range" min="0" max="10" value={patellarPain} onChange={e => setPatellarPain(Number(e.target.value))} className="w-full accent-amber-500" />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold text-sky-300 uppercase mb-1">
+                      Dolor Hombro de Ataque: <strong>{shoulderPain}/10</strong>
+                    </label>
+                    <input type="range" min="0" max="10" value={shoulderPain} onChange={e => setShoulderPain(Number(e.target.value))} className="w-full accent-sky-500" />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3 pt-1 border-t border-slate-800/80">
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">sRPE Sesión (1–10)</label>
+                    <input type="number" min="1" max="10" value={sRpe} onChange={e => setSRpe(Number(e.target.value))} className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white" />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Duración (min) — {sRpe * durationMin} AU</label>
+                    <input type="number" min="0" max="300" value={durationMin} onChange={e => setDurationMin(Number(e.target.value))} className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white" />
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={savingWellness}
+                  className="w-full py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black disabled:opacity-50"
+                >
+                  {savingWellness ? 'Guardando...' : 'Guardar Check-in Wellness & Carga'}
+                </button>
+              </form>
+
+              {/* Historial Reciente */}
+              {metrics?.recentLogs?.length > 0 && (
+                <div className="space-y-2">
+                  <p className="text-[10px] font-black uppercase tracking-wider text-slate-400">Últimos Registros</p>
+                  {metrics.recentLogs.slice(0, 6).map(l => (
+                    <div key={l.id} className="flex items-center justify-between gap-2 bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-mono text-[11px] text-slate-400">{l.date}</span>
+                        <span className="text-emerald-400 font-bold">sRPE {l.sRpe} × {l.durationMin}m</span>
+                        <span className="text-amber-300 text-[11px]">Rod: {l.patellarPain || 0}/10</span>
+                        <span className="text-sky-300 text-[11px]">Homb: {l.shoulderPain || 0}/10</span>
+                      </div>
+                      <button type="button" onClick={() => deleteWellnessLog(l.id)} className="text-slate-500 hover:text-red-400 p-1">
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </>
+          )}
+
+          {tab === 'clinical' && (
+            <div className="space-y-4">
+              {/* Estado Deportivo Return to Play */}
+              <div className="space-y-2">
+                <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-300">
+                  Estado Deportivo Actual (Return to Play)
+                </label>
+                <div className="grid grid-cols-3 gap-2">
+                  {[
+                    { id: 'active', label: 'Activo (100%)', cls: 'bg-emerald-500 text-slate-950 border-emerald-400' },
+                    { id: 'limited', label: 'Limitado', cls: 'bg-amber-500 text-slate-950 border-amber-400' },
+                    { id: 'rehab', label: 'Rehab / Baja', cls: 'bg-red-500 text-white border-red-400' }
+                  ].map(st => (
+                    <button
+                      key={st.id}
+                      type="button"
+                      onClick={() => setClinicalStatus(st.id)}
+                      className={`py-2.5 px-3 rounded-xl text-xs font-black border transition-all ${
+                        clinicalStatus === st.id ? st.cls : 'bg-slate-950 text-slate-400 border-slate-800'
+                      }`}
+                    >
+                      {st.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Restricciones de Entrenamiento */}
+              <div className="space-y-2">
+                <label className="block text-[11px] font-bold uppercase tracking-wider text-amber-400">
+                  Restricciones Activas al Planificar Sesiones
+                </label>
+                <div className="flex flex-wrap gap-1.5">
+                  {RESTRICTION_PRESETS.map(r => {
+                    const active = restrictedExercises.includes(r);
+                    return (
+                      <button
+                        key={r}
+                        type="button"
+                        onClick={() => toggleRestriction(r)}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all ${
+                          active
+                            ? 'bg-red-500/20 text-red-200 border-red-500/50'
+                            : 'bg-slate-950 text-slate-400 border-slate-800 hover:border-slate-600'
+                        }`}
+                      >
+                        {active ? '✓ ' : '+ '}{r}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Agregar Molestia / Lesión */}
+              <div className="bg-slate-950/70 border border-slate-800 rounded-2xl p-4 space-y-3">
+                <h4 className="text-xs font-black uppercase tracking-wider text-red-400 flex items-center gap-1.5">
+                  <ShieldAlert className="w-4 h-4" />
+                  Registrar Lesión o Molestia
+                </h4>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  <select
+                    value={newInjury.zone}
+                    onChange={e => setNewInjury(p => ({ ...p, zone: e.target.value }))}
+                    className="bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white"
+                  >
+                    {INJURY_ZONES.map(z => <option key={z} value={z}>{z}</option>)}
+                  </select>
+                  <input
+                    type="number"
+                    min="1"
+                    max="10"
+                    value={newInjury.painLevel}
+                    onChange={e => setNewInjury(p => ({ ...p, painLevel: Number(e.target.value) }))}
+                    placeholder="Dolor 1-10"
+                    className="bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white"
+                  />
+                  <select
+                    value={newInjury.status}
+                    onChange={e => setNewInjury(p => ({ ...p, status: e.target.value }))}
+                    className="bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white"
+                  >
+                    <option value="limited">Limitado</option>
+                    <option value="rehab">Rehabilitación</option>
+                    <option value="resolved">Recuperado</option>
+                  </select>
+                </div>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={newInjury.notes}
+                    onChange={e => setNewInjury(p => ({ ...p, notes: e.target.value }))}
+                    placeholder="Detalle médico / kinesiólogo / protocolo..."
+                    className="flex-1 bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleAddInjury}
+                    className="inline-flex items-center gap-1 px-3.5 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-bold shrink-0"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Agregar</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Lista de Lesiones */}
+              <div className="space-y-2">
+                {injuries.map(inj => (
+                  <div key={inj.id} className="flex items-center justify-between gap-2 bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs">
+                    <div>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-bold text-white">{inj.zone}</span>
+                        <span className="px-2 py-0.5 rounded-full bg-red-500/20 text-red-300 text-[10px] font-bold">
+                          Dolor {inj.painLevel}/10
+                        </span>
+                        <span className="text-[10px] font-mono text-slate-500">{inj.date}</span>
+                      </div>
+                      {inj.notes && <p className="text-[11px] text-slate-400 mt-0.5">{inj.notes}</p>}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setInjuries(prev => prev.filter(x => x.id !== inj.id))}
+                      className="p-1.5 text-slate-500 hover:text-red-400"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+
+              <div className="flex justify-end pt-2 border-t border-slate-800">
+                <button
+                  type="button"
+                  disabled={savingClinical}
+                  onClick={handleSaveClinical}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black disabled:opacity-50"
+                >
+                  <Save className="w-4 h-4" />
+                  <span>{savingClinical ? 'Guardando...' : 'Guardar Ficha Clínica'}</span>
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};

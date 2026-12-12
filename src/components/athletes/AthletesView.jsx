@@ -6,6 +6,7 @@ import { AthleteProfileModal } from './AthleteProfileModal';
 import { GroupManagementModal } from './GroupManagementModal';
 import { AthleteReportModal } from '../reports/AthleteReportModal';
 import { GroupReportModal } from '../reports/GroupReportModal';
+import { WellnessClinicalModal } from './WellnessClinicalModal';
 import { UserAvatar } from '../common/UserAvatar';
 import { GymQuickSwitcher } from '../common/GymQuickSwitcher';
 import { computeAthletePerformance } from '../../utils/athleteMetrics';
@@ -22,7 +23,8 @@ import {
   Trophy,
   Building2,
   Crown,
-  Link2
+  Link2,
+  HeartPulse
 } from 'lucide-react';
 
 export const AthletesView = () => {
@@ -50,6 +52,7 @@ export const AthletesView = () => {
   const [athleteToDelete, setAthleteToDelete] = useState(null);
   const [reportAthlete, setReportAthlete] = useState(null);
   const [reportGroup, setReportGroup] = useState(null);
+  const [wellnessAthlete, setWellnessAthlete] = useState(null);
 
   useEffect(() => {
     setSelectedGroupFilter('all');
@@ -338,6 +341,19 @@ export const AthletesView = () => {
                     <td className="py-3.5 px-5 text-right">
                       <div className="flex items-center justify-end gap-1">
                         <button
+                          onClick={() => setWellnessAthlete(athlete)}
+                          title="Wellness Diario, ACWR, Rodilla/Hombro y Lesiones (Return to Play)"
+                          className={`p-2 rounded-lg transition-colors ${
+                            athlete.clinicalStatus === 'rehab'
+                              ? 'text-red-400 bg-red-500/15 hover:bg-red-500/25'
+                              : athlete.clinicalStatus === 'limited'
+                              ? 'text-amber-400 bg-amber-500/15 hover:bg-amber-500/25'
+                              : 'text-slate-400 hover:text-rose-400 hover:bg-slate-800'
+                          }`}
+                        >
+                          <HeartPulse className="w-4 h-4" />
+                        </button>
+                        <button
                           onClick={() => setReportAthlete(athlete)}
                           title="Ficha Oficial & Reporte (PDF / WhatsApp)"
                           className="p-2 text-slate-400 hover:text-emerald-400 hover:bg-slate-800 rounded-lg transition-colors"
@@ -412,6 +428,13 @@ export const AthletesView = () => {
         group={reportGroup}
         isOpen={!!reportGroup}
         onClose={() => setReportGroup(null)}
+      />
+
+      {/* Modal Wellness, ACWR & Control de Lesiones (Return to Play) */}
+      <WellnessClinicalModal
+        athlete={wellnessAthlete}
+        isOpen={!!wellnessAthlete}
+        onClose={() => setWellnessAthlete(null)}
       />
 
       {/* Modal Confirmación de Borrado */}

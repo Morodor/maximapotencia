@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { SessionEditor } from './SessionEditor';
+import { MesocyclePlanner } from './MesocyclePlanner';
 import { parseLocalDate } from '../../utils/dateUtils';
 import { 
   CalendarPlus, 
@@ -12,7 +13,8 @@ import {
   Clock,
   Share2,
   MessageCircle,
-  Copy
+  Copy,
+  Layers
 } from 'lucide-react';
 
 const normalizeExerciseName = (ex) => {
@@ -29,6 +31,7 @@ export const SessionsView = () => {
   const [isCreating, setIsCreating] = useState(false);
   const [editingSession, setEditingSession] = useState(null);
   const [duplicatingSession, setDuplicatingSession] = useState(null);
+  const [viewMode, setViewMode] = useState('sessions'); // 'sessions' | 'mesocycles'
 
   const handleShareWhatsApp = (s) => {
     const sessionDate = parseLocalDate(s.date);
@@ -95,6 +98,38 @@ export const SessionsView = () => {
 
   return (
     <div className="space-y-6 animate-in fade-in duration-150">
+      {/* Selector de Vista: Sesiones Diarias vs Mesociclos & Bloques */}
+      <div className="grid grid-cols-2 gap-2 bg-slate-900 border border-slate-800 p-1.5 rounded-2xl max-w-md">
+        <button
+          type="button"
+          onClick={() => setViewMode('sessions')}
+          className={`flex items-center justify-center gap-2 py-2 px-3 rounded-xl text-xs font-bold transition-all ${
+            viewMode === 'sessions'
+              ? 'bg-red-600 text-white shadow-md'
+              : 'text-slate-400 hover:text-white'
+          }`}
+        >
+          <ClipboardList className="w-4 h-4 shrink-0" />
+          <span>Sesiones Diarias</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setViewMode('mesocycles')}
+          className={`flex items-center justify-center gap-2 py-2 px-3 rounded-xl text-xs font-bold transition-all ${
+            viewMode === 'mesocycles'
+              ? 'bg-amber-500 text-slate-950 shadow-md'
+              : 'text-slate-400 hover:text-white'
+          }`}
+        >
+          <Layers className="w-4 h-4 shrink-0" />
+          <span>Mesociclos & Auto-Kilos</span>
+        </button>
+      </div>
+
+      {viewMode === 'mesocycles' ? (
+        <MesocyclePlanner />
+      ) : (
+      <>
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h3 className="text-xl font-bold text-white tracking-tight">Sesiones de Entrenamiento</h3>
@@ -230,6 +265,8 @@ export const SessionsView = () => {
             );
           })}
         </div>
+      )}
+      </>
       )}
     </div>
   );

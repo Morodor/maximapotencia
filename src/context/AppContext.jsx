@@ -340,6 +340,8 @@ export const AppProvider = ({ children }) => {
   const [rmRecords, setRmRecords] = useState([]);
   const [powerRecords, setPowerRecords] = useState([]);
   const [sessions, setSessions] = useState([]);
+  const [wellnessLogs, setWellnessLogs] = useState([]);
+  const [mesocycles, setMesocycles] = useState([]);
   const [baseExercises, setBaseExercises] = useState(DEFAULT_EXERCISES_DATA);
   const [exercises, setExercises] = useState(DEFAULT_EXERCISES_DATA);
   const [profile, setProfile] = useState({ displayName: 'Entrenador', description: 'Atleta / Entrenador' });
@@ -867,6 +869,8 @@ export const AppProvider = ({ children }) => {
     rmRecordsRef,
     powerRecordsRef,
     sessionsRef,
+    wellnessLogsRef,
+    mesocyclesRef,
     exercisesDocRef
   } = currentGymRefs;
   // Las actualizaciones OTA y comunicados globales siempre leen del gimnasio principal para llegar a todas las sedes
@@ -989,6 +993,16 @@ export const AppProvider = ({ children }) => {
       setSessions(list);
     }, (err) => console.warn("Aviso al cargar sesiones:", err));
 
+    const unsubWellness = onSnapshot(refs.wellnessLogsRef, (snapshot) => {
+      const list = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+      setWellnessLogs(list);
+    }, (err) => console.warn("Aviso al cargar wellness:", err));
+
+    const unsubMesocycles = onSnapshot(refs.mesocyclesRef, (snapshot) => {
+      const list = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+      setMesocycles(list);
+    }, (err) => console.warn("Aviso al cargar mesociclos:", err));
+
     const unsubExercises = onSnapshot(refs.exercisesDocRef, async (docSnap) => {
       const mergeWithDefaultExercises = (existingData, defaults) => {
         const merged = { ...existingData };
@@ -1110,6 +1124,8 @@ export const AppProvider = ({ children }) => {
       unsubRM();
       unsubPower();
       unsubSessions();
+      unsubWellness();
+      unsubMesocycles();
       unsubExercises();
       unsubProfile();
       unsubUpdate();
@@ -2268,6 +2284,16 @@ export const AppProvider = ({ children }) => {
     SUPER_ADMIN_EMAILS.includes(currentUser.email.toLowerCase().trim())
   );
 
+  // Admin de Comunidad (rol administrativo independiente, combinable con Atleta o Entrenador)
+  const isCommunityAdmin = Boolean(
+    isSuperAdmin ||
+    (currentUser &&
+      currentUserProfile?.status !== 'suspended' &&
+      (currentUserProfile?.isCommunityAdmin === true || currentUserProfile?.role === 'admin'))
+  );
+
+  const canAccessAdminSuite = isSuperAdmin || isCommunityAdmin;
+
   // Suscripción global: directorio de gimnasios (para usuarios autenticados) y usuarios (para Super Admin)
   useEffect(() => {
     if (!currentUser) {
@@ -2293,7 +2319,7 @@ export const AppProvider = ({ children }) => {
 
     let unsubUsers = null;
     let unsubFinance = null;
-    if (isSuperAdmin) {
+    if (canAccessAdminSuite) {
       unsubUsers = onSnapshot(registeredUsersRef, (snap) => {
         const list = snap.docs.map(d => ({ id: d.id, ...d.data() }));
         setRegisteredUsers(list);
@@ -2318,7 +2344,7 @@ export const AppProvider = ({ children }) => {
       if (unsubFinance) unsubFinance();
       unsubGyms();
     };
-  }, [currentUser, isSuperAdmin]);
+  }, [currentUser, canAccessAdminSuite, isSuperAdmin]);
 
   // Gimnasios permitidos según rol:
   // - Super Admin: TODOS los gimnasios registrados
@@ -3117,6 +3143,32 @@ export const AppProvider = ({ children }) => {
       const selectedGymIds = Object.keys(memberships).filter(gId => memberships[gId]?.enabled);
       let athleteGymCount = 0;
 
+      // 0. Recolectar datos biométricos base del usuario si ya tiene ficha de atleta en alguna sede (para copiar al agregar nuevas sedes)
+      const normNameStr = (s = '') => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+      const targetNormName = normNameStr(targetName);
+      let sourceBio = null;
+      for (const [prevGId, prevMem] of Object.entries(prevMems)) {
+        if (prevMem?.linkedAthleteId) {
+          try {
+            const prevAthSnap = await getDoc(doc(getGymRefs(prevGId).athletesRef, prevMem.linkedAthleteId));
+            if (prevAthSnap.exists()) {
+              const bd = prevAthSnap.data() || {};
+              sourceBio = {
+                sex: bd.sex || prevUserData.sex || 'M',
+                weight: bd.weight || '',
+                height: bd.height || '',
+                dob: bd.dob || '',
+                position: bd.position || '',
+                photoUrl: bd.photoUrl || prevUserData.photoURL || '',
+                avatarType: bd.avatarType || 'initials',
+                color: bd.color || prevUserData.color || '#ef4444'
+              };
+              break;
+            }
+          } catch (_) {}
+        }
+      }
+
       // 1. Procesar cada sede activa: asegurar ficha de atleta (si rol athlete o alsoAthlete) y/o staff en coaches
       for (const gId of selectedGymIds) {
         const cfg = memberships[gId];
@@ -3129,14 +3181,21 @@ export const AppProvider = ({ children }) => {
 
         let resolvedAthleteId = cfg.linkedAthleteId || prevMems[gId]?.linkedAthleteId || '';
         let resolvedAthleteName = cfg.linkedAthleteName || prevMems[gId]?.linkedAthleteName || '';
+        const wantsAthleteProfile = Boolean(gymRole === 'athlete' || cfg.alsoAthlete);
 
-        if (gymRole === 'athlete' || cfg.alsoAthlete || resolvedAthleteId) {
+        if (wantsAthleteProfile || resolvedAthleteId) {
           const athSnap = await getDocs(refs.athletesRef);
           const existingAthDoc =
             (resolvedAthleteId ? athSnap.docs.find(d => d.id === resolvedAthleteId) : null) ||
             athSnap.docs.find(d => {
               const dData = d.data() || {};
               return (uid && dData.uid === uid) || (targetEmail && dData.email?.toLowerCase().trim() === targetEmail);
+            }) ||
+            athSnap.docs.find(d => {
+              const dData = d.data() || {};
+              if (dData.uid && dData.uid !== uid) return false;
+              const n = normNameStr(dData.name);
+              return Boolean(n && targetNormName && (n === targetNormName || n.startsWith(targetNormName) || targetNormName.startsWith(n)));
             });
 
           if (existingAthDoc) {
@@ -3146,22 +3205,33 @@ export const AppProvider = ({ children }) => {
             await updateDoc(doc(refs.athletesRef, existingAthDoc.id), {
               uid,
               email: targetEmail || prevAth.email || '',
+              ...(sourceBio && !prevAth.weight && sourceBio.weight ? { weight: sourceBio.weight } : {}),
+              ...(sourceBio && !prevAth.height && sourceBio.height ? { height: sourceBio.height } : {}),
+              ...(sourceBio && !prevAth.dob && sourceBio.dob ? { dob: sourceBio.dob } : {}),
               updatedAt: serverTimestamp()
             });
-          } else if (gymRole === 'athlete' || cfg.alsoAthlete) {
+          } else if (wantsAthleteProfile) {
             const newAthRef = await addDoc(refs.athletesRef, {
               uid,
               email: targetEmail,
               name: targetName,
-              sex: prevUserData.sex || 'M',
-              color: prevUserData.color || '#ef4444',
-              avatarType: 'initials',
+              sex: sourceBio?.sex || prevUserData.sex || 'M',
+              weight: sourceBio?.weight || '',
+              height: sourceBio?.height || '',
+              dob: sourceBio?.dob || '',
+              position: sourceBio?.position || '',
+              photoUrl: sourceBio?.photoUrl || prevUserData.photoURL || '',
+              color: sourceBio?.color || prevUserData.color || '#ef4444',
+              avatarType: sourceBio?.avatarType || 'initials',
               groupIds: [],
               createdAt: serverTimestamp(),
               updatedAt: serverTimestamp()
             });
             resolvedAthleteId = newAthRef.id;
             resolvedAthleteName = targetName;
+          } else {
+            resolvedAthleteId = '';
+            resolvedAthleteName = '';
           }
           if (resolvedAthleteId) athleteGymCount++;
         }
@@ -3260,6 +3330,7 @@ export const AppProvider = ({ children }) => {
         phone: hrData.phone !== undefined ? hrData.phone : (prevUserData.phone || ''),
         rutOrDni: hrData.rutOrDni !== undefined ? hrData.rutOrDni : (prevUserData.rutOrDni || ''),
         hrNotes: hrData.hrNotes !== undefined ? hrData.hrNotes : (prevUserData.hrNotes || ''),
+        isCommunityAdmin: hrData.isCommunityAdmin !== undefined ? Boolean(hrData.isCommunityAdmin) : Boolean(prevUserData.isCommunityAdmin),
         billing: {
           ...(prevUserData.billing || {}),
           ...(hrData.billing || {})
@@ -3491,11 +3562,111 @@ export const AppProvider = ({ children }) => {
         updatedAt: serverTimestamp()
       }, { merge: true });
 
-      showNotification(`Plan congelado ${addDays} días. Nuevo vencimiento: ${nextDueStr}.`);
+      showNotification('Plan congelado ' + addDays + ' días. Nuevo vencimiento: ' + nextDueStr + '.');
       return true;
     } catch (e) {
       console.error('Error congelando plan:', e);
       showNotification('Error al congelar plan: ' + e.message, true);
+      return false;
+    }
+  };
+
+  // ==================== WELLNESS / ACWR, LESIONES & MESOCICLOS ====================
+  const addWellnessLog = async (data) => {
+    if (!currentUser && !isGuestMode) {
+      showNotification('Debes iniciar sesión para registrar Wellness y Carga.', true);
+      setIsAuthModalOpen(true);
+      return false;
+    }
+    try {
+      await addDoc(wellnessLogsRef, {
+        ...data,
+        recordedBy: currentUser?.email || 'Local',
+        createdAt: serverTimestamp()
+      });
+      showNotification('Check-in Wellness y Carga registrado.');
+      return true;
+    } catch (e) {
+      console.error('Error registrando wellness:', e);
+      showNotification('Error al guardar Wellness: ' + e.message, true);
+      return false;
+    }
+  };
+
+  const deleteWellnessLog = async (id) => {
+    try {
+      await deleteDoc(doc(wellnessLogsRef, id));
+      showNotification('Registro Wellness eliminado.');
+      return true;
+    } catch (e) {
+      console.error('Error eliminando wellness:', e);
+      return false;
+    }
+  };
+
+  const updateAthleteClinical = async (athleteId, clinicalData) => {
+    try {
+      if (!athleteId) return false;
+      await updateDoc(doc(athletesRef, athleteId), {
+        clinicalStatus: clinicalData.clinicalStatus || 'active',
+        injuries: Array.isArray(clinicalData.injuries) ? clinicalData.injuries : [],
+        restrictedExercises: Array.isArray(clinicalData.restrictedExercises) ? clinicalData.restrictedExercises : [],
+        clinicalUpdatedAt: new Date().toISOString().slice(0, 10),
+        updatedAt: serverTimestamp()
+      });
+      showNotification('Ficha clínica / Return to Play actualizada.');
+      return true;
+    } catch (e) {
+      console.error('Error actualizando ficha clínica:', e);
+      showNotification('Error al guardar ficha clínica: ' + e.message, true);
+      return false;
+    }
+  };
+
+  const addMesocycle = async (data) => {
+    if (!currentUser && !isGuestMode) {
+      showNotification('Debes iniciar sesión para crear mesociclos.', true);
+      setIsAuthModalOpen(true);
+      return false;
+    }
+    try {
+      await addDoc(mesocyclesRef, {
+        ...data,
+        createdBy: currentUser?.email || 'Coach',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
+      });
+      showNotification(`Mesociclo "${data.name}" guardado correctamente.`);
+      return true;
+    } catch (e) {
+      console.error('Error creando mesociclo:', e);
+      showNotification('Error al crear mesociclo: ' + e.message, true);
+      return false;
+    }
+  };
+
+  const updateMesocycle = async (id, data) => {
+    try {
+      await updateDoc(doc(mesocyclesRef, id), {
+        ...data,
+        updatedAt: serverTimestamp()
+      });
+      showNotification('Mesociclo actualizado.');
+      return true;
+    } catch (e) {
+      console.error('Error actualizando mesociclo:', e);
+      showNotification('Error al actualizar mesociclo: ' + e.message, true);
+      return false;
+    }
+  };
+
+  const deleteMesocycle = async (id) => {
+    try {
+      await deleteDoc(doc(mesocyclesRef, id));
+      showNotification('Mesociclo eliminado.');
+      return true;
+    } catch (e) {
+      console.error('Error eliminando mesociclo:', e);
       return false;
     }
   };
@@ -3753,12 +3924,22 @@ export const AppProvider = ({ children }) => {
       currentCoach,
       isHeadCoach,
       isSuperAdmin,
+      isCommunityAdmin,
+      canAccessAdminSuite,
       canEditExercises,
       hasAccessToGroup,
       hasAccessToAthlete,
       rmRecords,
       powerRecords,
       sessions,
+      wellnessLogs,
+      mesocycles,
+      addWellnessLog,
+      deleteWellnessLog,
+      updateAthleteClinical,
+      addMesocycle,
+      updateMesocycle,
+      deleteMesocycle,
       exercises,
       profile,
       loading,

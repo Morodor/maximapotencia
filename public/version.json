@@ -1,8 +1,8 @@
 {
-  "latestVersion": "2.5.17",
-  "releaseDate": "2026-12-09",
-  "downloadUrl": "https://github.com/Morodor/maximapotencia/releases/download/v2.5.17/Maxima_Potencia.apk",
-  "apkUrl": "https://github.com/Morodor/maximapotencia/releases/download/v2.5.17/Maxima_Potencia.apk",
+  "latestVersion": "2.6.0",
+  "releaseDate": "2026-12-12",
+  "downloadUrl": "https://github.com/Morodor/maximapotencia/releases/download/v2.6.0/Maxima_Potencia.apk",
+  "apkUrl": "https://github.com/Morodor/maximapotencia/releases/download/v2.6.0/Maxima_Potencia.apk",
   "mandatory": false,
-  "releaseNotes": "• Factor Etario unificado (Meltzer-Faber / WMA-Runge) aplicado también a los logros de salto vertical CMJ, potencia relativa Sayers (W/kg) y velocidad VBT (manteniendo intactos los valores físicos brutos y el Índice de Elasticidad de Bosco).\n• Documentación científica ampliada en Guía & Ciencia (Bosco & Komi 1980, Runge et al. 2004, WMA Masters).\n• Vista previa de enlaces en WhatsApp y redes sociales optimizada solo con el disco rojo Máxima Potencia (800×800)."
+  "releaseNotes": "• Planificación por Mesociclos & Bloques con auto-cálculo de kilos exactos según el 1RM vigente de cada atleta.\n• Wellness Diario (15s), Semáforo de Tendón Rotuliano / Hombro de Ataque, ACWR (7d/28d) y Control de Lesiones (Return to Play).\n• Diagnóstico de Transferencia Fuerza → Salto (Perfil F-V) y Detector Automático de Asimetrías Unilaterales (Izq vs Der) en Análisis y PDF 8D.\n• Biblioteca de 13 Estudios Científicos Peer-Reviewed en Guía & Ciencia.\n• Ajustes rediseñados en módulos desplegables (acordeón) para navegación rápida en móvil.\n• Nueva Admin Suite independiente (Resumen Ejecutivo, Dirección Deportiva Multi-Sede, RRHH Multi-Gimnasio, Finanzas Pro con Comprobantes PDF, Freeze y Catálogo de Planes) + rol independiente Admin de Comunidad."
 }

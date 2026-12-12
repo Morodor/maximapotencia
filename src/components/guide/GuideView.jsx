@@ -98,8 +98,146 @@ const MELTZER_FABER_TABLE = [
   { age: '70+ (M70)', factor: '1.867', bonus: '+86.7%', note: 'Tope tabla de anclaje Meltzer-Faber' }
 ];
 
+const SCIENTIFIC_STUDIES = [
+  {
+    id: 'gb2010',
+    topic: 'vbt',
+    topicLabel: 'VBT & Carga-Velocidad',
+    authors: 'González-Badillo, J. J. & Sánchez-Medina, L. (2010)',
+    journal: 'International Journal of Sports Medicine, 31(5), 347–352',
+    title: 'Movement velocity as a measure of loading intensity in resistance training',
+    finding: 'Demuestra la relación lineal casi perfecta (R² > 0.97) entre la velocidad media propulsiva y el % 1RM, permitiendo estimar la fuerza máxima diaria sin llegar al fallo.',
+    appUse: 'Sustenta los perfiles Carga-Velocidad (F-V), umbrales MVT y objetivos de velocidad en Mesociclos.'
+  },
+  {
+    id: 'pb2017',
+    topic: 'vbt',
+    topicLabel: 'VBT & Carga-Velocidad',
+    authors: 'Pareja-Blanco, F., Rodríguez-Rosell, D., Sánchez-Medina, L. et al. (2017)',
+    journal: 'Scandinavian Journal of Medicine & Science in Sports, 27(7), 724–735',
+    title: 'Effects of velocity loss during resistance training on athletic performance, strength gains and muscle adaptations',
+    finding: 'Detener la serie al 20% de pérdida de velocidad produce mayores ganancias en salto vertical CMJ y sprint con la mitad de fatiga que entrenar al 40% de pérdida.',
+    appUse: 'Respalda las zonas de velocidad de potencia/velocidad en VBT y la dosificación sin fatiga excesiva para vóleibol.'
+  },
+  {
+    id: 'jf2014',
+    topic: 'vbt',
+    topicLabel: 'VBT & Carga-Velocidad',
+    authors: 'Jovanović, M. & Flanagan, E. P. (2014)',
+    journal: 'Journal of Australian Strength and Conditioning, 22(2), 58–69',
+    title: 'Researched applications of velocity based strength training',
+    finding: 'Establece las zonas prácticas de velocidad (Fuerza Máxima <0.50 m/s, Fuerza-Velocidad 0.75–1.00 m/s, Velocidad-Fuerza >1.00 m/s) y el perfil individualizado.',
+    appUse: 'Define los umbrales de color VBT y las etiquetas de zona en Análisis y Potencia.'
+  },
+  {
+    id: 'bosco1983',
+    topic: 'salto',
+    topicLabel: 'Salto & Vóleibol',
+    authors: 'Bosco, C., Luhtanen, P. & Komi, P. V. (1983)',
+    journal: 'European Journal of Applied Physiology, 50(2), 273–282',
+    title: 'A simple method for measurement of mechanical power in jumping',
+    finding: 'Define la batería de saltos SJ, CMJ y Abalakov y el Índice de Elasticidad (CMJ vs SJ) para cuantificar el ciclo estiramiento-acortamiento (CEA).',
+    appUse: 'Fundamenta el módulo Potencia & Salto (Bosco) y el logro Resorte Elástico (≥15%).'
+  },
+  {
+    id: 'sayers1999',
+    topic: 'salto',
+    topicLabel: 'Salto & Vóleibol',
+    authors: 'Sayers, S. P., Harackiewicz, D. V., Harman, E. A. et al. (1999)',
+    journal: 'Medicine & Science in Sports & Exercise, 31(4), 572–577',
+    title: 'Cross-validation of three jump power equations',
+    finding: 'Valida la ecuación P_pico(W) = 60.7 × CMJ(cm) + 45.3 × Masa(kg) − 2055 como estimador preciso de potencia mecánica pico sin plataforma de fuerzas.',
+    appUse: 'Calcula la Potencia Pico (W) y Potencia Relativa (W/kg) en Análisis y Logros.'
+  },
+  {
+    id: 'samozino2012',
+    topic: 'salto',
+    topicLabel: 'Salto & Vóleibol',
+    authors: 'Samozino, P., Rejc, E., Di Prampero, P. E. et al. (2012)',
+    journal: 'Medicine & Science in Sports & Exercise, 44(2), 313–322',
+    title: 'Optimal force-velocity profile in ballistic movements — Altius: Citius or Fortius?',
+    finding: 'Demuestra que optimizar el perfil individual Fuerza-Velocidad (corrigiendo déficit de fuerza o déficit de velocidad) mejora el salto vertical significativamente más que entrenar de forma genérica.',
+    appUse: 'Sustenta el Diagnóstico de Transferencia Fuerza → Salto (Déficit de Fuerza vs Velocidad vs Equilibrado).'
+  },
+  {
+    id: 'suchomel2015',
+    topic: 'dlp',
+    topicLabel: 'DLP & Transferencia',
+    authors: 'Suchomel, T. J., Comfort, P. & Stone, M. H. (2015)',
+    journal: 'Sports Medicine, 45(6), 823–839',
+    title: 'Weightlifting pulling derivatives: rationale for implementation and application',
+    finding: 'Evidencia que los derivados olímpicos (Hang Power Clean, Jump Shrug, Clean/Snatch Pulls) generan la mayor tasa de desarrollo de fuerza (RFD) y transferencia al salto vertical en deportes de equipo.',
+    appUse: 'Justifica la categoría DLP, la inclusión de derivados recibidos en logros olímpicos y su uso para vóleibol.'
+  },
+  {
+    id: 'hori2008',
+    topic: 'dlp',
+    topicLabel: 'DLP & Transferencia',
+    authors: 'Hori, N., Newton, R. U., Andrews, W. A. et al. (2008)',
+    journal: 'Journal of Strength and Conditioning Research, 22(1), 54–60',
+    title: 'Does performance of hang power clean differentiate performance of jumping, sprinting, and changing of direction?',
+    finding: 'Los deportistas con mayor Hang Power Clean relativo al peso corporal saltan significativamente más alto en CMJ y aceleran más rápido.',
+    appUse: 'Fundamenta el eje Clean (DLP) del Radar 8D y las metas relativas x BW.'
+  },
+  {
+    id: 'bishop2018',
+    topic: 'lesiones',
+    topicLabel: 'Asimetrías & Lesiones',
+    authors: 'Bishop, C., Turner, A. & Read, P. (2018)',
+    journal: 'Journal of Sports Sciences, 36(10), 1135–1144',
+    title: 'Effects of inter-limb asymmetries on physical and sports performance: a systematic review',
+    finding: 'Asimetrías inter-extremidad ≥10–15% en saltos unilaterales reducen el rendimiento en saltos/cambios de dirección y elevan el riesgo de lesión de rodilla y LCA.',
+    appUse: 'Define los umbrales del Detector de Asimetrías Unilaterales (<10% Óptimo, 10–15% Precaución, ≥15% Riesgo).'
+  },
+  {
+    id: 'gabbett2016',
+    topic: 'lesiones',
+    topicLabel: 'Asimetrías & Lesiones',
+    authors: 'Gabbett, T. J. (2016)',
+    journal: 'British Journal of Sports Medicine, 50(5), 273–280',
+    title: 'The training-injury prevention paradox: should athletes be training smarter and harder?',
+    finding: 'Establece el Ratio Carga Aguda:Crónica (ACWR 7d/28d): mantenerse en 0.80–1.30 ("Sweet Spot") minimiza lesiones; picos >1.50 multiplican el riesgo lesional.',
+    appUse: 'Potencia el semáforo ACWR en el módulo Wellness & Carga Interna (sRPE × duración).'
+  },
+  {
+    id: 'visnes2013',
+    topic: 'lesiones',
+    topicLabel: 'Asimetrías & Lesiones',
+    authors: 'Visnes, H. & Bahr, R. (2013)',
+    journal: 'British Journal of Sports Medicine, 47(1), 22–28',
+    title: 'Training volume and body composition as risk factors for developing jumper\'s knee among young elite volleyball players',
+    finding: 'El volumen elevado de saltos y el dolor rotuliano temprano son los principales predictores de tendinopatía rotuliana (Jumper\'s Knee) en voleibolistas.',
+    appUse: 'Respalda el semáforo específico de Tendón Rotuliano y Hombro de Ataque (0–10) y restricciones Return to Play.'
+  },
+  {
+    id: 'runge2004',
+    topic: 'edad',
+    topicLabel: 'Edad & 1RM',
+    authors: 'Runge, M., Rittweger, J., Russo, C. R. et al. (2004) + IWF Masters Meltzer-Faber',
+    journal: 'J Musculoskelet Neuronal Interact, 4(4), 392–400 & IWF Official Masters Table',
+    title: 'Is muscle power output a key factor in the age-related decline in physical performance?',
+    finding: 'La potencia explosiva de salto y la fuerza máxima decaen ~0.9%–1.3% anual tras los 30 años por pérdida de fibras rápidas Tipo IIx; la tabla Meltzer-Faber normaliza el rendimiento competitivo por edad.',
+    appUse: 'Respalda el multiplicador etario unificado en Radar 8D y Logros (manteniendo intactos kg, cm y Watts reales).'
+  },
+  {
+    id: 'brzycki1993',
+    topic: 'edad',
+    topicLabel: 'Edad & 1RM',
+    authors: 'Brzycki, M. (1993) & Epley, B. (1985)',
+    journal: 'Journal of Physical Education, Recreation & Dance, 64(1), 88–90',
+    title: 'Strength testing — Predicting a one-rep max from reps-to-fatigue',
+    finding: 'Proporciona estimaciones validadas de 1RM submáximo para series de 2 a 10 repeticiones sin exponer al atleta a levantamientos máximos innecesarios en temporada.',
+    appUse: 'Motor de cálculo de 1RM estimado y tabla de porcentajes de carga (50%–95%).'
+  }
+];
+
 export const GuideView = () => {
   const [activeTab, setActiveTab] = useState('science');
+  const [studyFilter, setStudyFilter] = useState('all');
+
+  const filteredStudies = studyFilter === 'all'
+    ? SCIENTIFIC_STUDIES
+    : SCIENTIFIC_STUDIES.filter(s => s.topic === studyFilter);
 
   return (
     <div className="space-y-6 animate-fade-in pb-12">
@@ -295,6 +433,66 @@ export const GuideView = () => {
                   Evalúa de forma balanceada 8 dimensiones independientes: <strong className="text-white">Sentadilla Posterior</strong>, <strong className="text-white">Sentadilla Anterior</strong>, <strong className="text-white">Empuje Superior</strong>, <strong className="text-white">Cargada (Clean)</strong>, <strong className="text-white">Arranque (Snatch)</strong>, <strong className="text-white">CMJ Promedio</strong>, <strong className="text-white">Fuerza Relativa (kg/kg)</strong> y <strong className="text-white">Velocidad VBT</strong>, ponderando la carga por el coeficiente etario Meltzer-Faber.
                 </p>
               </div>
+            </div>
+          </div>
+
+          {/* 4. Biblioteca de Estudios Científicos Peer-Reviewed */}
+          <div className="bg-slate-900/80 border border-slate-800/80 rounded-2xl p-5 sm:p-6 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h3 className="text-base font-black text-white flex items-center gap-2">
+                  <BookOpen className="w-5 h-5 text-emerald-400 shrink-0" />
+                  <span>Biblioteca de Evidencia Científica ({SCIENTIFIC_STUDIES.length} Estudios)</span>
+                </h3>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  Literatura revisada por pares que respalda cada métrica, alerta y prescripción de entrenamiento de Máxima Potencia.
+                </p>
+              </div>
+
+              <div className="flex flex-wrap gap-1.5">
+                {[
+                  { id: 'all', label: 'Todos' },
+                  { id: 'vbt', label: 'VBT' },
+                  { id: 'salto', label: 'Salto & Vóleibol' },
+                  { id: 'dlp', label: 'DLP' },
+                  { id: 'lesiones', label: 'Asimetrías & Lesiones' },
+                  { id: 'edad', label: 'Edad & 1RM' }
+                ].map(f => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => setStudyFilter(f.id)}
+                    className={`px-2.5 py-1 rounded-xl text-[11px] font-bold border transition-all ${
+                      studyFilter === f.id
+                        ? 'bg-emerald-500 text-slate-950 border-emerald-400'
+                        : 'bg-slate-950 text-slate-400 border-slate-800 hover:text-white'
+                    }`}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {filteredStudies.map(st => (
+                <div key={st.id} className="bg-slate-950/80 border border-slate-800 rounded-xl p-4 space-y-2 flex flex-col justify-between">
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                        {st.topicLabel}
+                      </span>
+                      <span className="text-[10px] font-mono text-slate-500 truncate">{st.journal}</span>
+                    </div>
+                    <p className="text-xs font-extrabold text-white leading-snug">{st.authors}</p>
+                    <p className="text-[11px] italic text-slate-400 leading-snug">&ldquo;{st.title}&rdquo;</p>
+                    <p className="text-xs text-slate-300 leading-relaxed pt-1">{st.finding}</p>
+                  </div>
+                  <div className="pt-2 border-t border-slate-800/80 text-[11px] text-amber-300 font-semibold">
+                    Aplicación en la app: <span className="text-slate-300 font-normal">{st.appUse}</span>
+                  </div>
+                </div>
+              ))}
             </div>
           </div>
         </div>
