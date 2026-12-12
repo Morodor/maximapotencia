@@ -372,6 +372,33 @@ export const AppProvider = ({ children }) => {
   const [registeredGyms, setRegisteredGyms] = useState([]);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
 
+  // Configuración Financiera Global (Planes, Datos de Cobro y Plantillas WhatsApp)
+  const DEFAULT_FINANCE_CONFIG = {
+    plans: [
+      { id: 'plan_full', name: 'Mensualidad Full', price: 45000, currency: 'CLP', durationDays: 30, graceDays: 5, description: 'Acceso ilimitado mensual + seguimiento VBT y 1RM.' },
+      { id: 'plan_3x', name: 'Plan 3x Semana', price: 35000, currency: 'CLP', durationDays: 30, graceDays: 5, description: '3 sesiones semanales con planificación y evaluaciones.' },
+      { id: 'plan_online', name: 'Plan Online / Remoto', price: 25000, currency: 'CLP', durationDays: 30, graceDays: 5, description: 'Programación remota + acceso a la app Máxima Potencia.' },
+      { id: 'plan_coach', name: 'Licencia Coach Multi-Sede', price: 50000, currency: 'CLP', durationDays: 30, graceDays: 5, description: 'Gestión de atletas, cuadrillas y análisis en múltiples sedes.' },
+      { id: 'plan_staff', name: 'Becado / Staff', price: 0, currency: 'CLP', durationDays: 30, graceDays: 0, description: 'Cuenta exenta de cobro para equipo técnico o becados.' }
+    ],
+    paymentConfig: {
+      bankName: '',
+      accountType: 'Cuenta Corriente / Vista',
+      accountNumber: '',
+      accountHolder: 'Máxima Potencia',
+      rut: '',
+      email: '',
+      paymentLink: '',
+      graceDaysDefault: 5
+    },
+    whatsappTemplates: {
+      reminderSoon: 'Hola {nombre}, te recordamos desde Máxima Potencia que tu {plan} ({monto}) vence el {vencimiento}. {datos_pago} ¡Muchas gracias!',
+      reminderOverdue: 'Hola {nombre}, tu {plan} ({monto}) figura vencido desde el {vencimiento}. Para mantener tu acceso activo envíanos tu comprobante. {datos_pago}',
+      receipt: 'Hola {nombre}, confirmamos la recepción de tu pago por {monto} correspondiente a {plan} (Folio {folio}). Tu próximo vencimiento es el {vencimiento}. ¡Gracias por entrenar en Máxima Potencia!'
+    }
+  };
+  const [financeConfig, setFinanceConfig] = useState(DEFAULT_FINANCE_CONFIG);
+
   // Claves de Almacenamiento Local para Modo Invitado
   const GUEST_STORAGE_KEYS = {
     ATHLETES: 'mp_guest_athletes',
@@ -2265,17 +2292,30 @@ export const AppProvider = ({ children }) => {
     }, (err) => console.warn('Aviso al cargar directorio de gimnasios:', err));
 
     let unsubUsers = null;
+    let unsubFinance = null;
     if (isSuperAdmin) {
       unsubUsers = onSnapshot(registeredUsersRef, (snap) => {
         const list = snap.docs.map(d => ({ id: d.id, ...d.data() }));
         setRegisteredUsers(list);
       }, (err) => console.warn('Aviso al cargar directorio de usuarios:', err));
+
+      unsubFinance = onSnapshot(doc(db, 'app_config', 'finance_settings'), (snap) => {
+        if (snap.exists()) {
+          const d = snap.data() || {};
+          setFinanceConfig({
+            plans: Array.isArray(d.plans) && d.plans.length > 0 ? d.plans : DEFAULT_FINANCE_CONFIG.plans,
+            paymentConfig: { ...DEFAULT_FINANCE_CONFIG.paymentConfig, ...(d.paymentConfig || {}) },
+            whatsappTemplates: { ...DEFAULT_FINANCE_CONFIG.whatsappTemplates, ...(d.whatsappTemplates || {}) }
+          });
+        }
+      }, (err) => console.warn('Aviso cargando configuración financiera:', err));
     } else {
       setRegisteredUsers([]);
     }
 
     return () => {
       if (unsubUsers) unsubUsers();
+      if (unsubFinance) unsubFinance();
       unsubGyms();
     };
   }, [currentUser, isSuperAdmin]);
@@ -3248,10 +3288,46 @@ export const AppProvider = ({ children }) => {
     }
   };
 
-  // Registrar un pago de mensualidad en 1 clic (actualiza estado a 'paid' y avanza vencimiento +1 mes)
-  const recordUserPayment = async ({ uid, amount, method = 'Transferencia', note = '', currency = 'CLP', planName = '' }) => {
+  // Guardar configuración financiera global (Catálogo de Planes, Datos Bancarios / Link y Plantillas WhatsApp)
+  const saveFinanceConfig = async (nextConfig) => {
     try {
-      if (!uid) return false;
+      const payload = {
+        plans: nextConfig.plans || financeConfig.plans,
+        paymentConfig: nextConfig.paymentConfig || financeConfig.paymentConfig,
+        whatsappTemplates: nextConfig.whatsappTemplates || financeConfig.whatsappTemplates,
+        updatedBy: currentUser?.email || 'Super Admin',
+        updatedAt: serverTimestamp()
+      };
+      await setDoc(doc(db, 'app_config', 'finance_settings'), payload, { merge: true });
+      setFinanceConfig({
+        plans: payload.plans,
+        paymentConfig: payload.paymentConfig,
+        whatsappTemplates: payload.whatsappTemplates
+      });
+      showNotification('Configuración financiera guardada correctamente.');
+      return true;
+    } catch (e) {
+      console.error('Error guardando configuración financiera:', e);
+      showNotification('Error al guardar configuración financiera: ' + e.message, true);
+      return false;
+    }
+  };
+
+  // Registrar pago completo o abono parcial con folio oficial, duración configurable y recibo retornable
+  const recordUserPayment = async ({
+    uid,
+    amount,
+    method = 'Transferencia',
+    note = '',
+    currency = 'CLP',
+    planName = '',
+    durationDays = 30,
+    isPartial = false,
+    expectedAmount = null,
+    gymId = ''
+  }) => {
+    try {
+      if (!uid) return null;
       const userRef = doc(registeredUsersRef, uid);
       const snap = await getDoc(userRef);
       const prev = snap.exists() ? (snap.data() || {}) : {};
@@ -3259,42 +3335,167 @@ export const AppProvider = ({ children }) => {
 
       const today = new Date();
       const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
-      const nextMonth = new Date(today.getFullYear(), today.getMonth() + 1, today.getDate());
-      const nextDueStr = `${nextMonth.getFullYear()}-${String(nextMonth.getMonth() + 1).padStart(2, '0')}-${String(nextMonth.getDate()).padStart(2, '0')}`;
+      const dur = Math.max(1, Number(durationDays || prevBilling.durationDays || 30));
 
-      const finalAmount = Number(amount ?? prevBilling.monthlyFee ?? 0);
+      // Si tenía vencimiento futuro vigente, sumar sobre esa fecha; si estaba vencido o sin fecha, sumar desde hoy
+      let baseDate = today;
+      if (prevBilling.nextDueDate && /^\d{4}-\d{2}-\d{2}$/.test(prevBilling.nextDueDate)) {
+        const [y, m, d] = prevBilling.nextDueDate.split('-').map(Number);
+        const existingDue = new Date(y, m - 1, d);
+        if (existingDue > today && !isPartial && !(Number(prevBilling.pendingBalance) > 0)) {
+          baseDate = existingDue;
+        }
+      }
+      const nextDueDateObj = new Date(baseDate.getFullYear(), baseDate.getMonth(), baseDate.getDate() + dur);
+      const nextDueStr = `${nextDueDateObj.getFullYear()}-${String(nextDueDateObj.getMonth() + 1).padStart(2, '0')}-${String(nextDueDateObj.getDate()).padStart(2, '0')}`;
+
+      const paidAmount = Math.max(0, Number(amount ?? prevBilling.monthlyFee ?? 0));
+      const prevPending = Math.max(0, Number(prevBilling.pendingBalance) || 0);
+      const targetFee = expectedAmount !== null && expectedAmount !== undefined
+        ? Math.max(0, Number(expectedAmount))
+        : (prevPending > 0 ? prevPending : Math.max(0, Number(prevBilling.monthlyFee) || paidAmount));
+
+      const nextPendingBalance = isPartial
+        ? Math.max(0, targetFee - paidAmount)
+        : (prevPending > 0 ? Math.max(0, prevPending - paidAmount) : 0);
+
+      const finalStatus = nextPendingBalance > 0 ? 'partial' : 'paid';
+      const resolvedNextDue = (prevPending > 0 && prevBilling.nextDueDate)
+        ? prevBilling.nextDueDate
+        : nextDueStr;
+
+      const folio = `MP-${today.getFullYear()}${String(today.getMonth() + 1).padStart(2, '0')}-${String(Date.now()).slice(-4)}`;
+      const resolvedPlan = planName || prevBilling.planName || 'Mensualidad Estándar';
+      const resolvedGymId = gymId || prev.assignedGymId || DEFAULT_GYM_ID;
+      const resolvedGymName = registeredGyms.find(g => g.id === resolvedGymId)?.name || prev.assignedGymName || 'Gimnasio Principal';
+
       const entry = {
         id: `pay_${Date.now()}`,
+        folio,
         date: todayStr,
-        amount: finalAmount,
+        amount: paidAmount,
         currency: currency || prevBilling.currency || 'CLP',
         method: method || prevBilling.paymentMethod || 'Transferencia',
-        note: note || `Mensualidad ${planName || prevBilling.planName || 'Estándar'}`,
-        recordedBy: currentUser?.email || 'Super Admin'
+        planName: resolvedPlan,
+        isPartial: Boolean(isPartial || nextPendingBalance > 0),
+        pendingAfter: nextPendingBalance,
+        nextDueDate: resolvedNextDue,
+        gymId: resolvedGymId,
+        gymName: resolvedGymName,
+        note: note || (nextPendingBalance > 0 ? `Abono parcial ${resolvedPlan}` : `Mensualidad ${resolvedPlan}`),
+        recordedBy: currentUser?.email || 'Super Admin',
+        voided: false
       };
 
-      const history = [entry, ...(Array.isArray(prevBilling.paymentHistory) ? prevBilling.paymentHistory : [])].slice(0, 36);
+      const history = [entry, ...(Array.isArray(prevBilling.paymentHistory) ? prevBilling.paymentHistory : [])].slice(0, 60);
 
       await setDoc(userRef, {
         billing: {
           ...prevBilling,
-          planName: planName || prevBilling.planName || 'Mensualidad Estándar',
-          monthlyFee: finalAmount,
+          planName: resolvedPlan,
+          monthlyFee: Number(prevBilling.monthlyFee) > 0 ? Number(prevBilling.monthlyFee) : paidAmount,
           currency: entry.currency,
-          paymentStatus: 'paid',
+          durationDays: dur,
+          paymentStatus: finalStatus,
+          pendingBalance: nextPendingBalance,
           lastPaymentDate: todayStr,
-          nextDueDate: nextDueStr,
+          nextDueDate: resolvedNextDue,
           paymentMethod: entry.method,
           paymentHistory: history
         },
         updatedAt: serverTimestamp()
       }, { merge: true });
 
-      showNotification(`Pago registrado para ${prev.displayName || prev.email}. Próximo vencimiento: ${nextDueStr}.`);
-      return true;
+      showNotification(
+        nextPendingBalance > 0
+          ? `Abono registrado (${folio}). Saldo pendiente: $${nextPendingBalance.toLocaleString('es-CL')}.`
+          : `Pago registrado (${folio}) para ${prev.displayName || prev.email}. Vence: ${resolvedNextDue}.`
+      );
+      return { ...entry, userName: prev.displayName || prev.name || prev.email, userEmail: prev.email || '', userRut: prev.rutOrDni || '', userPhone: prev.phone || '' };
     } catch (e) {
       console.error('Error registrando pago:', e);
       showNotification('Error al registrar pago: ' + e.message, true);
+      return null;
+    }
+  };
+
+  // Anular un pago registrado por error (mantiene rastro de auditoría pero se excluye de caja)
+  const voidUserPayment = async ({ uid, paymentId, reason = 'Anulado por administrador' }) => {
+    try {
+      if (!uid || !paymentId) return false;
+      const userRef = doc(registeredUsersRef, uid);
+      const snap = await getDoc(userRef);
+      if (!snap.exists()) return false;
+      const prev = snap.data() || {};
+      const prevBilling = prev.billing || {};
+      const nextHistory = (prevBilling.paymentHistory || []).map(p =>
+        p.id === paymentId
+          ? { ...p, voided: true, voidReason: reason, voidedAt: new Date().toISOString().slice(0, 10), voidedBy: currentUser?.email || 'Super Admin' }
+          : p
+      );
+      await setDoc(userRef, {
+        billing: { ...prevBilling, paymentHistory: nextHistory },
+        updatedAt: serverTimestamp()
+      }, { merge: true });
+      showNotification('Pago anulado correctamente (excluido de la caja).');
+      return true;
+    } catch (e) {
+      console.error('Error anulando pago:', e);
+      showNotification('Error al anular pago: ' + e.message, true);
+      return false;
+    }
+  };
+
+  // Congelar plan (Freeze por lesión / vacaciones) extendiendo automáticamente la fecha de vencimiento
+  const freezeUserPlan = async ({ uid, days = 15, reason = 'Congelamiento de plan' }) => {
+    try {
+      if (!uid) return false;
+      const addDays = Math.max(1, Number(days) || 1);
+      const userRef = doc(registeredUsersRef, uid);
+      const snap = await getDoc(userRef);
+      if (!snap.exists()) return false;
+      const prev = snap.data() || {};
+      const prevBilling = prev.billing || {};
+
+      const today = new Date();
+      let baseDate = today;
+      if (prevBilling.nextDueDate && /^\d{4}-\d{2}-\d{2}$/.test(prevBilling.nextDueDate)) {
+        const [y, m, d] = prevBilling.nextDueDate.split('-').map(Number);
+        baseDate = new Date(y, m - 1, d);
+      }
+      const extended = new Date(baseDate.getFullYear(), baseDate.getMonth(), baseDate.getDate() + addDays);
+      const nextDueStr = `${extended.getFullYear()}-${String(extended.getMonth() + 1).padStart(2, '0')}-${String(extended.getDate()).padStart(2, '0')}`;
+      const freezeUntil = new Date(today.getFullYear(), today.getMonth(), today.getDate() + addDays);
+      const freezeUntilStr = `${freezeUntil.getFullYear()}-${String(freezeUntil.getMonth() + 1).padStart(2, '0')}-${String(freezeUntil.getDate()).padStart(2, '0')}`;
+
+      const freezeEntry = {
+        id: `frz_${Date.now()}`,
+        date: today.toISOString().slice(0, 10),
+        days: addDays,
+        until: freezeUntilStr,
+        newNextDueDate: nextDueStr,
+        reason: reason || 'Congelamiento por lesión / vacaciones',
+        recordedBy: currentUser?.email || 'Super Admin'
+      };
+
+      const freezeHistory = [freezeEntry, ...(Array.isArray(prevBilling.freezeHistory) ? prevBilling.freezeHistory : [])].slice(0, 20);
+
+      await setDoc(userRef, {
+        billing: {
+          ...prevBilling,
+          paymentStatus: 'frozen',
+          frozenUntil: freezeUntilStr,
+          nextDueDate: nextDueStr,
+          freezeHistory
+        },
+        updatedAt: serverTimestamp()
+      }, { merge: true });
+
+      showNotification(`Plan congelado ${addDays} días. Nuevo vencimiento: ${nextDueStr}.`);
+      return true;
+    } catch (e) {
+      console.error('Error congelando plan:', e);
+      showNotification('Error al congelar plan: ' + e.message, true);
       return false;
     }
   };
@@ -3619,6 +3820,10 @@ export const AppProvider = ({ children }) => {
       removeUserGymMembership,
       saveUserMembershipsAndHR,
       recordUserPayment,
+      voidUserPayment,
+      freezeUserPlan,
+      financeConfig,
+      saveFinanceConfig,
       syncAthleteRecordsAcrossGyms,
       createOrUpdateGym,
       createMyGym,

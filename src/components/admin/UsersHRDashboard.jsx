@@ -86,6 +86,7 @@ export const UsersHRDashboard = () => {
   const {
     registeredUsers,
     registeredGyms,
+    financeConfig,
     saveUserMembershipsAndHR,
     recordUserPayment,
     syncAthleteRecordsAcrossGyms,
@@ -293,8 +294,11 @@ export const UsersHRDashboard = () => {
 
     setEditBilling({
       planName: u.billing?.planName || 'Mensualidad Estándar',
+      basePrice: u.billing?.basePrice ?? u.billing?.monthlyFee ?? '',
+      discountPct: u.billing?.discountPct ?? 0,
       monthlyFee: u.billing?.monthlyFee ?? '',
       currency: u.billing?.currency || 'CLP',
+      durationDays: u.billing?.durationDays || 30,
       paymentStatus: u.billing?.paymentStatus || (u.billing?.monthlyFee ? 'paid' : 'exempt'),
       nextDueDate: u.billing?.nextDueDate || '',
       paymentMethod: u.billing?.paymentMethod || 'Transferencia'
@@ -952,6 +956,43 @@ export const UsersHRDashboard = () => {
 
               {modalTab === 'billing' && (
                 <div className="space-y-4">
+                  {/* Selector rápido desde Catálogo Oficial de Planes */}
+                  {(financeConfig?.plans || []).length > 0 && (
+                    <div className="p-3 rounded-2xl bg-slate-950 border border-slate-800 space-y-2">
+                      <label className="block text-[10px] font-bold text-emerald-400 uppercase tracking-wider">
+                        Aplicar Plan del Catálogo Oficial
+                      </label>
+                      <div className="flex flex-wrap gap-1.5">
+                        {(financeConfig.plans || []).map(pl => (
+                          <button
+                            key={pl.id}
+                            type="button"
+                            onClick={() => {
+                              const disc = Number(editBilling.discountPct) || 0;
+                              const net = Math.round(pl.price * (1 - disc / 100));
+                              setEditBilling(prev => ({
+                                ...prev,
+                                planName: pl.name,
+                                basePrice: pl.price,
+                                monthlyFee: net,
+                                currency: pl.currency || 'CLP',
+                                durationDays: pl.durationDays || 30,
+                                paymentStatus: pl.price === 0 ? 'exempt' : (prev.paymentStatus === 'exempt' ? 'paid' : prev.paymentStatus)
+                              }));
+                            }}
+                            className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition-all ${
+                              editBilling.planName === pl.name
+                                ? 'bg-emerald-500 text-slate-950 border-emerald-400'
+                                : 'bg-slate-900 text-slate-300 border-slate-700 hover:border-emerald-500/50'
+                            }`}
+                          >
+                            {pl.name} · {formatMoney(pl.price, pl.currency || 'CLP')}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                       <label className="block text-[11px] font-bold text-slate-300 uppercase mb-1">Plan / Tipo de Membresía</label>
@@ -968,9 +1009,9 @@ export const UsersHRDashboard = () => {
                       </datalist>
                     </div>
 
-                    <div className="grid grid-cols-3 gap-2">
+                    <div className="grid grid-cols-4 gap-2">
                       <div className="col-span-2">
-                        <label className="block text-[11px] font-bold text-slate-300 uppercase mb-1">Monto Mensual</label>
+                        <label className="block text-[11px] font-bold text-slate-300 uppercase mb-1">Monto Neto</label>
                         <input
                           type="number"
                           min="0"
@@ -978,15 +1019,35 @@ export const UsersHRDashboard = () => {
                           value={editBilling.monthlyFee}
                           onChange={(e) => setEditBilling(prev => ({ ...prev, monthlyFee: e.target.value }))}
                           placeholder="35000"
-                          className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                          className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 text-xs text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
                         />
                       </div>
                       <div>
-                        <label className="block text-[11px] font-bold text-slate-300 uppercase mb-1">Moneda</label>
+                        <label className="block text-[11px] font-bold text-slate-300 uppercase mb-1">Desc. %</label>
+                        <input
+                          type="number"
+                          min="0"
+                          max="100"
+                          value={editBilling.discountPct ?? 0}
+                          onChange={(e) => {
+                            const disc = Math.max(0, Math.min(100, Number(e.target.value) || 0));
+                            const base = Number(editBilling.basePrice || editBilling.monthlyFee || 0);
+                            setEditBilling(prev => ({
+                              ...prev,
+                              discountPct: disc,
+                              basePrice: base,
+                              monthlyFee: base > 0 ? Math.round(base * (1 - disc / 100)) : prev.monthlyFee
+                            }));
+                          }}
+                          className="w-full bg-slate-950 border border-slate-700 rounded-xl px-2.5 py-2.5 text-xs text-purple-300 font-bold focus:outline-none focus:ring-2 focus:ring-purple-500"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-bold text-slate-300 uppercase mb-1">Mon.</label>
                         <select
                           value={editBilling.currency}
                           onChange={(e) => setEditBilling(prev => ({ ...prev, currency: e.target.value }))}
-                          className="w-full bg-slate-950 border border-slate-700 rounded-xl px-2.5 py-2.5 text-xs text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                          className="w-full bg-slate-950 border border-slate-700 rounded-xl px-1.5 py-2.5 text-xs text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
                         >
                           <option value="CLP">CLP</option>
                           <option value="USD">USD</option>
@@ -1002,8 +1063,10 @@ export const UsersHRDashboard = () => {
                         className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
                       >
                         <option value="paid">Al día</option>
+                        <option value="partial">Abono pendiente</option>
                         <option value="due_soon">Por vencer</option>
                         <option value="overdue">Vencido / Moroso</option>
+                        <option value="frozen">Congelado (Freeze)</option>
                         <option value="trial">Periodo de Prueba</option>
                         <option value="exempt">Exento / Staff</option>
                       </select>
