@@ -65,8 +65,13 @@ export const ProfileSuite = ({ onClose }) => {
 
   const [saving, setSaving] = useState(false);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const initializedUidRef = useRef(null);
 
   useEffect(() => {
+    const uid = currentUser?.uid || null;
+    if (!uid || initializedUidRef.current === uid) return;
+    initializedUidRef.current = uid;
+
     const src = currentUserProfile || {};
     const coachSrc = currentCoach || {};
     const defaultName = src.displayName || coachSrc.name || currentUser?.displayName || currentUser?.email?.split('@')[0] || '';
@@ -88,7 +93,7 @@ export const ProfileSuite = ({ onClose }) => {
     setAvatarType(resolvedType);
     setAvatarUrl(savedUrl);
     setAvatarPreset(src.avatarPreset || coachSrc.avatarPreset || 'weightlifter');
-  }, [currentUserProfile, currentCoach, currentUser, isSuperAdmin]);
+  }, [currentUser?.uid, currentUserProfile, currentCoach, isSuperAdmin]);
 
   if (!currentUser) return null;
 

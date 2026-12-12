@@ -38,7 +38,7 @@ const compressImageFile = (file, maxWidth = 360, quality = 0.75) => {
 };
 
 export const AthleteModal = ({ isOpen, onClose, athleteToEdit = null }) => {
-  const { groups, addAthlete, updateAthlete, registeredUsers = [], isSuperAdmin } = useApp();
+  const { groups, addAthlete, updateAthlete, registeredUsers = [], isSuperAdmin, showNotification } = useApp();
   const fileInputRef = useRef(null);
   const [showUrlInput, setShowUrlInput] = useState(false);
   const [isProcessingPhoto, setIsProcessingPhoto] = useState(false);
@@ -55,6 +55,7 @@ export const AthleteModal = ({ isOpen, onClose, athleteToEdit = null }) => {
     uid: '',
     description: '',
     photoUrl: '',
+    avatarUrl: '',
     avatarType: 'initials',
     avatarPreset: 'weightlifter',
     color: '#ef4444'
@@ -63,7 +64,9 @@ export const AthleteModal = ({ isOpen, onClose, athleteToEdit = null }) => {
   const [selectedGroupIds, setSelectedGroupIds] = useState([]);
 
   useEffect(() => {
+    if (!isOpen) return;
     if (athleteToEdit) {
+      const existingPhoto = athleteToEdit.avatarUrl || athleteToEdit.photoURL || athleteToEdit.photoUrl || '';
       setFormData({
         name: athleteToEdit.name || '',
         nickname: athleteToEdit.nickname || '',
@@ -75,8 +78,9 @@ export const AthleteModal = ({ isOpen, onClose, athleteToEdit = null }) => {
         email: athleteToEdit.email || '',
         uid: athleteToEdit.uid || '',
         description: athleteToEdit.description || '',
-        photoUrl: athleteToEdit.photoUrl || '',
-        avatarType: athleteToEdit.avatarType || (athleteToEdit.photoUrl ? 'photo' : 'initials'),
+        photoUrl: existingPhoto,
+        avatarUrl: existingPhoto,
+        avatarType: athleteToEdit.avatarType || (existingPhoto ? 'photo' : 'initials'),
         avatarPreset: athleteToEdit.avatarPreset || 'weightlifter',
         color: athleteToEdit.color || '#ef4444'
       });
@@ -97,13 +101,14 @@ export const AthleteModal = ({ isOpen, onClose, athleteToEdit = null }) => {
         uid: '',
         description: '',
         photoUrl: '',
+        avatarUrl: '',
         avatarType: 'initials',
         avatarPreset: 'weightlifter',
         color: '#ef4444'
       });
       setSelectedGroupIds([]);
     }
-  }, [athleteToEdit, isOpen, groups]);
+  }, [athleteToEdit?.id, isOpen]);
 
   if (!isOpen) return null;
 
@@ -120,7 +125,8 @@ export const AthleteModal = ({ isOpen, onClose, athleteToEdit = null }) => {
       email: (formData.email || '').toLowerCase().trim(),
       uid: formData.uid || '',
       description: formData.description,
-      photoUrl: formData.photoUrl,
+      photoUrl: formData.avatarType === 'photo' ? (formData.avatarUrl || formData.photoUrl || '') : '',
+      avatarUrl: formData.avatarType === 'photo' ? (formData.avatarUrl || formData.photoUrl || '') : '',
       avatarType: formData.avatarType,
       avatarPreset: formData.avatarPreset,
       color: formData.color,
@@ -281,11 +287,13 @@ export const AthleteModal = ({ isOpen, onClose, athleteToEdit = null }) => {
                   setIsProcessingPhoto(true);
                   try {
                     const dataUrl = await compressImageFile(file);
-                    setFormData(prev => ({ ...prev, photoUrl: dataUrl, avatarType: 'photo' }));
+                    setFormData(prev => ({ ...prev, photoUrl: dataUrl, avatarUrl: dataUrl, avatarType: 'photo' }));
                   } catch (err) {
                     console.error('Error al procesar foto:', err);
+                    showNotification?.('No se pudo cargar la imagen seleccionada.', true);
                   } finally {
                     setIsProcessingPhoto(false);
+                    e.target.value = '';
                   }
                 }}
               />
@@ -322,8 +330,8 @@ export const AthleteModal = ({ isOpen, onClose, athleteToEdit = null }) => {
                   showUrlInput ? (
                     <input
                       type="url"
-                      value={formData.photoUrl}
-                      onChange={e => setFormData({ ...formData, photoUrl: e.target.value, avatarType: 'photo' })}
+                      value={formData.avatarUrl || formData.photoUrl}
+                      onChange={e => setFormData({ ...formData, photoUrl: e.target.value, avatarUrl: e.target.value, avatarType: 'photo' })}
                       placeholder="https://..."
                       className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white focus:outline-none focus:ring-2 focus:ring-red-500 text-xs"
                     />
@@ -343,10 +351,10 @@ export const AthleteModal = ({ isOpen, onClose, athleteToEdit = null }) => {
                           <span>{formData.photoUrl ? 'Cambiar' : 'Subir'}</span>
                         </button>
 
-                        {formData.photoUrl && (
+                        {(formData.avatarUrl || formData.photoUrl) && (
                           <button
                             type="button"
-                            onClick={() => setFormData(prev => ({ ...prev, photoUrl: '', avatarType: 'initials' }))}
+                            onClick={() => setFormData(prev => ({ ...prev, photoUrl: '', avatarUrl: '', avatarType: 'initials' }))}
                             className="p-1.5 rounded-lg bg-slate-700 hover:bg-red-600/30 text-slate-400 hover:text-red-400 transition-colors"
                             title="Quitar foto"
                           >
@@ -512,7 +520,8 @@ export const AthleteModal = ({ isOpen, onClose, athleteToEdit = null }) => {
                         name: prev.name || u.displayName || '',
                         nickname: prev.nickname || u.nickname || '',
                         photoUrl: prev.photoUrl || u.avatarUrl || u.photoURL || '',
-                        avatarType: (!prev.photoUrl && (u.avatarUrl || u.photoURL)) ? 'photo' : prev.avatarType
+                        avatarUrl: prev.avatarUrl || u.avatarUrl || u.photoURL || '',
+                        avatarType: (!(prev.avatarUrl || prev.photoUrl) && (u.avatarUrl || u.photoURL)) ? 'photo' : prev.avatarType
                       }));
                     }
                   }}
