@@ -26,6 +26,7 @@ import {
 
 const TEMPLATES_STORAGE_KEY = 'mp_session_templates';
 const PERCENTAGE_PRESETS = [70, 75, 80, 85, 90, 95];
+const FIXED_KG_PRESETS = [20, 40, 60, 80, 100, 120];
 
 const normalizeExerciseName = (ex) => {
   if (!ex) return '';
@@ -75,7 +76,8 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
         id: isDuplicating ? (Date.now() + i) : (b?.id || (Date.now() + i)),
         exercises: normalizeBlockExercises(b?.exercises),
         notes: typeof b?.notes === 'string' ? b.notes : '',
-        percentage: b?.percentage || ''
+        percentage: b?.percentage || '',
+        fixedWeightKg: b?.fixedWeightKg || ''
       }));
     }
     if (sourceSession?.exercises && Array.isArray(sourceSession.exercises)) {
@@ -94,7 +96,9 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
   const [currentBlockExercises, setCurrentBlockExercises] = useState([]);
   const [selectedExercise, setSelectedExercise] = useState('');
   const [sessionNotes, setSessionNotes] = useState('');
+  const [loadMode, setLoadMode] = useState('pct'); // 'pct' | 'kg'
   const [blockPercentage, setBlockPercentage] = useState('');
+  const [blockFixedWeight, setBlockFixedWeight] = useState('');
 
   // Registro opcional de Carga Interna (sRPE) & Wellness al guardar la sesión
   const [includeWellness, setIncludeWellness] = useState(Boolean(sourceSession?.srpe));
@@ -161,7 +165,8 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
       blocks: sessionBlocks.map(b => ({
         exercises: normalizeBlockExercises(b.exercises),
         notes: b.notes || '',
-        percentage: b.percentage || ''
+        percentage: b.percentage || '',
+        fixedWeightKg: b.fixedWeightKg || ''
       })),
       createdAt: new Date().toISOString()
     };
@@ -179,7 +184,8 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
       id: baseTime + i,
       exercises: normalizeBlockExercises(b.exercises),
       notes: b.notes || '',
-      percentage: b.percentage || ''
+      percentage: b.percentage || '',
+      fixedWeightKg: b.fixedWeightKg || ''
     }));
 
     setSessionBlocks(prev => (prev.length === 0 ? mapped : [...prev, ...mapped]));
@@ -260,7 +266,15 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
     setEditingBlockId(block.id);
     setCurrentBlockExercises(normalizeBlockExercises(block.exercises));
     setSessionNotes(typeof block.notes === 'string' ? block.notes : '');
-    setBlockPercentage(block.percentage ? String(block.percentage) : '');
+    if (block.fixedWeightKg) {
+      setLoadMode('kg');
+      setBlockFixedWeight(String(block.fixedWeightKg));
+      setBlockPercentage('');
+    } else {
+      setLoadMode('pct');
+      setBlockPercentage(block.percentage ? String(block.percentage) : '');
+      setBlockFixedWeight('');
+    }
     setActivePlatePreview(null);
   };
 
@@ -269,13 +283,19 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
     setCurrentBlockExercises([]);
     setSessionNotes('');
     setSelectedExercise('');
+    setLoadMode('pct');
     setBlockPercentage('');
+    setBlockFixedWeight('');
     setActivePlatePreview(null);
   };
 
   // Guarda o actualiza un bloque en la sesión
   const saveBlockToSession = () => {
     if (currentBlockExercises.length === 0) return;
+
+    const parsedFixedKg = loadMode === 'kg' ? parseFloat(blockFixedWeight) : NaN;
+    const resolvedFixedKg = !Number.isNaN(parsedFixedKg) && parsedFixedKg > 0 ? parsedFixedKg : null;
+    const resolvedPct = loadMode === 'pct' ? (effectivePct || null) : null;
 
     if (editingBlockId !== null) {
       // Actualizar bloque existente
@@ -285,7 +305,8 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
             ...b,
             exercises: [...currentBlockExercises],
             notes: sessionNotes,
-            percentage: effectivePct || null
+            percentage: resolvedPct,
+            fixedWeightKg: resolvedFixedKg
           };
         }
         return b;
@@ -299,7 +320,8 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
           id: Date.now(),
           exercises: [...currentBlockExercises],
           notes: sessionNotes,
-          percentage: effectivePct || null
+          percentage: resolvedPct,
+          fixedWeightKg: resolvedFixedKg
         }
       ]);
     }
@@ -308,6 +330,7 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
     setSessionNotes('');
     setSelectedExercise('');
     setBlockPercentage('');
+    setBlockFixedWeight('');
     setActivePlatePreview(null);
   };
 
@@ -888,66 +911,154 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
             </div>
           </div>
 
-          {/* Intensidad %1RM + Asistente de Barra Olímpica */}
+          {/* Intensidad %1RM o Peso Fijo (kg) + Asistente de Barra Olímpica */}
           <div className="bg-slate-800/50 border border-slate-700/60 rounded-xl p-3 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-xs font-bold text-slate-300 flex items-center gap-1.5">
                 <Calculator className="w-3.5 h-3.5 text-amber-400" />
-                <span>Intensidad Objetivo (%1RM)</span>
+                <span>{loadMode === 'pct' ? 'Intensidad Objetivo (%1RM)' : 'Peso Fijo Objetivo (kg)'}</span>
               </span>
-              {effectivePct && !blockPercentage && (
-                <span className="text-[10px] text-amber-300 bg-amber-500/10 border border-amber-500/30 px-2 py-0.5 rounded-full font-semibold">
-                  Detectado de notas: {effectivePct}%
-                </span>
-              )}
-            </div>
 
-            <div className="flex flex-wrap items-center gap-1.5">
-              {PERCENTAGE_PRESETS.map(pct => {
-                const isActive = parseFloat(blockPercentage) === pct;
-                return (
-                  <button
-                    key={pct}
-                    type="button"
-                    onClick={() => setBlockPercentage(isActive ? '' : String(pct))}
-                    className={`px-2.5 py-1 rounded-lg text-xs font-bold font-mono border transition-colors ${
-                      isActive
-                        ? 'bg-amber-500 text-slate-950 border-amber-400 shadow'
-                        : 'bg-slate-900/80 text-slate-300 border-slate-700 hover:border-amber-500/50'
-                    }`}
-                  >
-                    {pct}%
-                  </button>
-                );
-              })}
-
-              <div className="flex items-center gap-1 ml-auto">
-                <input
-                  type="number"
-                  min="10"
-                  max="120"
-                  placeholder="% Otro"
-                  value={blockPercentage}
-                  onChange={e => setBlockPercentage(e.target.value)}
-                  className="w-20 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-xs text-white font-mono text-center focus:outline-none focus:ring-2 focus:ring-amber-500"
-                />
-                {blockPercentage && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setBlockPercentage('');
-                      setActivePlatePreview(null);
-                    }}
-                    className="p-1 text-slate-400 hover:text-white"
-                    title="Limpiar %"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                )}
+              {/* Selector de modo: %1RM vs Peso Fijo kg */}
+              <div className="inline-flex items-center bg-slate-900 border border-slate-700 rounded-lg p-0.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLoadMode('pct');
+                    setActivePlatePreview(null);
+                  }}
+                  className={`px-2.5 py-1 rounded-md text-[11px] font-black transition-colors cursor-pointer ${
+                    loadMode === 'pct'
+                      ? 'bg-amber-500 text-slate-950 shadow'
+                      : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  % 1RM
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLoadMode('kg');
+                    setActivePlatePreview(null);
+                  }}
+                  className={`px-2.5 py-1 rounded-md text-[11px] font-black transition-colors cursor-pointer ${
+                    loadMode === 'kg'
+                      ? 'bg-emerald-500 text-slate-950 shadow'
+                      : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  Peso Fijo (kg)
+                </button>
               </div>
             </div>
 
-            {effectivePct && currentBlockExercises.length > 0 && (
+            {loadMode === 'pct' ? (
+              <>
+                {effectivePct && !blockPercentage && (
+                  <span className="inline-block text-[10px] text-amber-300 bg-amber-500/10 border border-amber-500/30 px-2 py-0.5 rounded-full font-semibold">
+                    Detectado de notas: {effectivePct}%
+                  </span>
+                )}
+
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {PERCENTAGE_PRESETS.map(pct => {
+                    const isActive = parseFloat(blockPercentage) === pct;
+                    return (
+                      <button
+                        key={pct}
+                        type="button"
+                        onClick={() => setBlockPercentage(isActive ? '' : String(pct))}
+                        className={`px-2.5 py-1 rounded-lg text-xs font-bold font-mono border transition-colors ${
+                          isActive
+                            ? 'bg-amber-500 text-slate-950 border-amber-400 shadow'
+                            : 'bg-slate-900/80 text-slate-300 border-slate-700 hover:border-amber-500/50'
+                        }`}
+                      >
+                        {pct}%
+                      </button>
+                    );
+                  })}
+
+                  <div className="flex items-center gap-1 ml-auto">
+                    <input
+                      type="number"
+                      min="10"
+                      max="120"
+                      placeholder="% Otro"
+                      value={blockPercentage}
+                      onChange={e => setBlockPercentage(e.target.value)}
+                      className="w-20 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-xs text-white font-mono text-center focus:outline-none focus:ring-2 focus:ring-amber-500"
+                    />
+                    {blockPercentage && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setBlockPercentage('');
+                          setActivePlatePreview(null);
+                        }}
+                        className="p-1 text-slate-400 hover:text-white"
+                        title="Limpiar %"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </>
+            ) : (
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {FIXED_KG_PRESETS.map(kg => {
+                    const isActive = parseFloat(blockFixedWeight) === kg;
+                    return (
+                      <button
+                        key={kg}
+                        type="button"
+                        onClick={() => setBlockFixedWeight(isActive ? '' : String(kg))}
+                        className={`px-2.5 py-1 rounded-lg text-xs font-bold font-mono border transition-colors ${
+                          isActive
+                            ? 'bg-emerald-500 text-slate-950 border-emerald-400 shadow'
+                            : 'bg-slate-900/80 text-slate-300 border-slate-700 hover:border-emerald-500/50'
+                        }`}
+                      >
+                        {kg} kg
+                      </button>
+                    );
+                  })}
+
+                  <div className="flex items-center gap-1 ml-auto">
+                    <input
+                      type="number"
+                      min="1"
+                      max="500"
+                      step="0.5"
+                      placeholder="kg"
+                      value={blockFixedWeight}
+                      onChange={e => setBlockFixedWeight(e.target.value)}
+                      className="w-24 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-xs text-white font-mono text-center focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                    />
+                    {blockFixedWeight && (
+                      <button
+                        type="button"
+                        onClick={() => setBlockFixedWeight('')}
+                        className="p-1 text-slate-400 hover:text-white"
+                        title="Limpiar peso"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {parseFloat(blockFixedWeight) > 0 && (
+                  <div className="pt-2 border-t border-slate-700/70">
+                    <PlateVisualizer targetWeight={parseFloat(blockFixedWeight)} />
+                  </div>
+                )}
+              </div>
+            )}
+
+            {loadMode === 'pct' && effectivePct && currentBlockExercises.length > 0 && (
               <div className="pt-2.5 border-t border-slate-700/70 space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
@@ -1104,6 +1215,11 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
                         {b.percentage && (
                           <span className="text-[10px] font-mono bg-amber-500/15 text-amber-300 border border-amber-500/30 px-1.5 py-0.5 rounded font-bold">
                             {b.percentage}% 1RM
+                          </span>
+                        )}
+                        {b.fixedWeightKg && (
+                          <span className="text-[10px] font-mono bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 px-1.5 py-0.5 rounded font-bold">
+                            {b.fixedWeightKg} kg
                           </span>
                         )}
                         {editingBlockId === b.id && (

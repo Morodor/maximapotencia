@@ -60,6 +60,7 @@ export const SessionsView = () => {
         const exName = exList.length > 0 ? exList.join(' + ') : 'Ejercicio';
         text += `\n*Bloque ${idx + 1}:* ${exName}\n`;
         if (b.percentage) text += `• Intensidad: @ ${b.percentage}% 1RM\n`;
+        if (b.fixedWeightKg) text += `• Carga fija: ${b.fixedWeightKg} kg\n`;
         if (b.sets || b.reps) text += `• Series y Reps: ${b.sets || 3}x${b.reps || 5}\n`;
         if (b.intensity) text += `• Carga / Intensidad: ${b.intensity}\n`;
         if (b.velocityTarget) text += `• Objetivo VBT: > ${b.velocityTarget} m/s\n`;
@@ -233,6 +234,7 @@ export const SessionsView = () => {
                         return (
                           <p key={idx} className="text-xs text-slate-300 font-medium truncate">
                             • {exNames.length > 0 ? exNames.join(' + ') : 'Bloque vacío'}
+                            {b.fixedWeightKg ? ` (${b.fixedWeightKg} kg)` : b.percentage ? ` (@ ${b.percentage}%)` : ''}
                           </p>
                         );
                       })}
