@@ -100,16 +100,63 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
   const [blockPercentage, setBlockPercentage] = useState('');
   const [blockFixedWeight, setBlockFixedWeight] = useState('');
 
-  // Registro opcional de Carga Interna (sRPE) & Wellness al guardar la sesión
+  // Registro opcional e individual de Carga Interna (sRPE) & Wellness por Atleta
+  const DEFAULT_ATH_WELLNESS = {
+    enabled: false,
+    srpe: 7,
+    durationMin: Number(sourceSession?.durationMin) || 75,
+    sleep: 4,
+    energy: 4,
+    stress: 4,
+    soreness: 4,
+    kneePain: 0,
+    shoulderPain: 0
+  };
   const [includeWellness, setIncludeWellness] = useState(Boolean(sourceSession?.srpe));
-  const [sessionSrpe, setSessionSrpe] = useState(Number(sourceSession?.srpe) || 7);
-  const [sessionDurationMin, setSessionDurationMin] = useState(Number(sourceSession?.durationMin) || 75);
-  const [wellnessSleep, setWellnessSleep] = useState(4);
-  const [wellnessEnergy, setWellnessEnergy] = useState(4);
-  const [wellnessStress, setWellnessStress] = useState(4);
-  const [wellnessSoreness, setWellnessSoreness] = useState(4);
-  const [wellnessKneePain, setWellnessKneePain] = useState(0);
-  const [wellnessShoulderPain, setWellnessShoulderPain] = useState(0);
+  const [activeWellnessAthleteId, setActiveWellnessAthleteId] = useState(() => {
+    if (sourceSession?.attendees?.length > 0) return sourceSession.attendees[0];
+    return athletes[0]?.id || '';
+  });
+  const [wellnessByAthlete, setWellnessByAthlete] = useState({});
+
+  // Mantener un atleta válido seleccionado en el panel de Wellness cuando cambia la asistencia
+  useEffect(() => {
+    if (selectedAttendees.length === 0) {
+      setActiveWellnessAthleteId('');
+    } else if (!selectedAttendees.includes(activeWellnessAthleteId)) {
+      setActiveWellnessAthleteId(selectedAttendees[0]);
+    }
+  }, [selectedAttendees, activeWellnessAthleteId]);
+
+  const getAthleteWellness = (athId) => ({
+    ...DEFAULT_ATH_WELLNESS,
+    ...(wellnessByAthlete[athId] || {})
+  });
+
+  const updateAthleteWellnessField = (athId, field, value) => {
+    if (!athId) return;
+    setWellnessByAthlete(prev => ({
+      ...prev,
+      [athId]: {
+        ...DEFAULT_ATH_WELLNESS,
+        ...(prev[athId] || {}),
+        enabled: true,
+        [field]: value
+      }
+    }));
+  };
+
+  const toggleAthleteWellnessEnabled = (athId, nextVal) => {
+    if (!athId) return;
+    setWellnessByAthlete(prev => ({
+      ...prev,
+      [athId]: {
+        ...DEFAULT_ATH_WELLNESS,
+        ...(prev[athId] || {}),
+        enabled: nextVal
+      }
+    }));
+  };
 
   // Calculadora %1RM + Barra Olímpica
   const [calcAthleteId, setCalcAthleteId] = useState(() => {
@@ -351,17 +398,18 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
       return;
     }
 
+    const enabledWellnessEntries = includeWellness
+      ? selectedAttendees
+          .map(athId => ({ athId, data: getAthleteWellness(athId) }))
+          .filter(item => item.data.enabled)
+      : [];
+
     const payload = {
       title: sessionTitle.trim() || 'Sesión de Entrenamiento',
       date: date,
       attendees: selectedAttendees,
       blocks: sessionBlocks,
-      exercises: sessionBlocks.flatMap(b => b.exercises),
-      ...(includeWellness ? {
-        srpe: Number(sessionSrpe) || 7,
-        durationMin: Number(sessionDurationMin) || 60,
-        sessionLoad: Math.round((Number(sessionSrpe) || 7) * (Number(sessionDurationMin) || 60))
-      } : {})
+      exercises: sessionBlocks.flatMap(b => b.exercises)
     };
 
     let ok = false;
@@ -371,25 +419,25 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
       ok = await addSession(payload);
     }
 
-    if (ok && includeWellness && typeof addWellnessLog === 'function') {
+    if (ok && enabledWellnessEntries.length > 0 && typeof addWellnessLog === 'function') {
       await Promise.all(
-        selectedAttendees.map(athId =>
+        enabledWellnessEntries.map(({ athId, data }) =>
           addWellnessLog({
             athleteId: athId,
             date,
-            sleep: Number(wellnessSleep),
-            energy: Number(wellnessEnergy),
-            stress: Number(wellnessStress),
-            soreness: Number(wellnessSoreness),
-            kneePain: Number(wellnessKneePain),
-            shoulderPain: Number(wellnessShoulderPain),
-            srpe: Number(sessionSrpe),
-            durationMin: Number(sessionDurationMin),
+            sleep: Number(data.sleep),
+            energy: Number(data.energy),
+            stress: Number(data.stress),
+            soreness: Number(data.soreness),
+            kneePain: Number(data.kneePain),
+            shoulderPain: Number(data.shoulderPain),
+            srpe: Number(data.srpe),
+            durationMin: Number(data.durationMin),
             notes: `Sesión: ${payload.title}`
           })
         )
       );
-      showNotification(`Carga sRPE (${payload.sessionLoad} AU) y Wellness registrados para ${selectedAttendees.length} ${selectedAttendees.length === 1 ? 'atleta' : 'atletas'}.`);
+      showNotification(`Wellness / sRPE individual guardado para ${enabledWellnessEntries.length} ${enabledWellnessEntries.length === 1 ? 'atleta' : 'atletas'}.`);
     }
 
     if (ok) {
@@ -634,101 +682,177 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
             );
           })()}
 
-          {/* Bloque Opcional: Registro de sRPE / Wellness para ACWR */}
+          {/* Bloque Opcional: Registro Individual de sRPE / Wellness por Atleta (ACWR) */}
           <div className="rounded-2xl bg-slate-950/70 border border-slate-800 p-3.5 space-y-3">
             <label className="flex items-center justify-between gap-2 cursor-pointer">
               <span className="flex items-center gap-2 text-xs font-black text-emerald-400 uppercase tracking-wider">
                 <Activity className="w-4 h-4 shrink-0" />
-                <span>Registrar sRPE / Wellness (ACWR)</span>
+                <span>Registrar sRPE / Wellness por Atleta</span>
               </span>
               <input
                 type="checkbox"
                 checked={includeWellness}
-                onChange={e => setIncludeWellness(e.target.checked)}
+                onChange={e => {
+                  const checked = e.target.checked;
+                  setIncludeWellness(checked);
+                  if (checked && activeWellnessAthleteId && !wellnessByAthlete[activeWellnessAthleteId]) {
+                    toggleAthleteWellnessEnabled(activeWellnessAthleteId, true);
+                  }
+                }}
                 className="w-4 h-4 accent-emerald-500 rounded cursor-pointer"
               />
             </label>
 
-            {includeWellness && (
-              <div className="space-y-3 pt-2 border-t border-slate-800/80 animate-in fade-in duration-150">
-                <div className="grid grid-cols-2 gap-2.5">
-                  <div>
-                    <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">
-                      sRPE Sesión (1–10)
-                    </label>
-                    <input
-                      type="number"
-                      min="1"
-                      max="10"
-                      value={sessionSrpe}
-                      onChange={e => setSessionSrpe(e.target.value)}
-                      className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs font-mono font-bold text-white focus:outline-none focus:border-emerald-500"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">
-                      Duración (min) — {Math.round((Number(sessionSrpe) || 0) * (Number(sessionDurationMin) || 0))} AU
-                    </label>
-                    <input
-                      type="number"
-                      min="5"
-                      max="300"
-                      value={sessionDurationMin}
-                      onChange={e => setSessionDurationMin(e.target.value)}
-                      className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs font-mono font-bold text-white focus:outline-none focus:border-emerald-500"
-                    />
-                  </div>
-                </div>
+            {includeWellness && (() => {
+              const attendeeObjs = selectedAttendees
+                .map(id => athletes.find(a => a.id === id))
+                .filter(Boolean);
+              const activeAth = attendeeObjs.find(a => a.id === activeWellnessAthleteId) || attendeeObjs[0] || null;
+              const currentW = activeAth ? getAthleteWellness(activeAth.id) : DEFAULT_ATH_WELLNESS;
+              const readyCount = attendeeObjs.filter(a => getAthleteWellness(a.id).enabled).length;
 
-                <div className="grid grid-cols-2 gap-2 text-[11px]">
-                  <div>
-                    <div className="flex justify-between text-slate-400 mb-0.5">
-                      <span>Sueño (1–5)</span>
-                      <strong className="text-white">{wellnessSleep}</strong>
+              if (attendeeObjs.length === 0) {
+                return (
+                  <p className="text-xs text-slate-500 pt-2 border-t border-slate-800/80">
+                    Selecciona al menos un atleta en la asistencia para registrar su Wellness individual.
+                  </p>
+                );
+              }
+
+              return (
+                <div className="space-y-3 pt-2 border-t border-slate-800/80 animate-in fade-in duration-150">
+                  {/* Selector individual de atleta */}
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                      <span>Selecciona un atleta para cargar su ficha:</span>
+                      <span className="text-emerald-400 font-mono">
+                        {readyCount}/{attendeeObjs.length} listos
+                      </span>
                     </div>
-                    <input type="range" min="1" max="5" value={wellnessSleep} onChange={e => setWellnessSleep(Number(e.target.value))} className="w-full accent-emerald-500" />
-                  </div>
-                  <div>
-                    <div className="flex justify-between text-slate-400 mb-0.5">
-                      <span>Energía (1–5)</span>
-                      <strong className="text-white">{wellnessEnergy}</strong>
+                    <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto custom-scrollbar">
+                      {attendeeObjs.map(ath => {
+                        const isCur = activeAth?.id === ath.id;
+                        const isDone = getAthleteWellness(ath.id).enabled;
+                        return (
+                          <button
+                            key={ath.id}
+                            type="button"
+                            onClick={() => setActiveWellnessAthleteId(ath.id)}
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all cursor-pointer ${
+                              isCur
+                                ? 'bg-emerald-500 text-slate-950 border-emerald-400 shadow'
+                                : isDone
+                                  ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40 hover:bg-emerald-500/25'
+                                  : 'bg-slate-900 text-slate-400 border-slate-700 hover:text-white'
+                            }`}
+                          >
+                            <span className="truncate max-w-[120px]">{ath.name}</span>
+                            {isDone && <Check className="w-3 h-3 shrink-0" />}
+                          </button>
+                        );
+                      })}
                     </div>
-                    <input type="range" min="1" max="5" value={wellnessEnergy} onChange={e => setWellnessEnergy(Number(e.target.value))} className="w-full accent-emerald-500" />
                   </div>
-                  <div>
-                    <div className="flex justify-between text-slate-400 mb-0.5">
-                      <span>Calma / Estrés</span>
-                      <strong className="text-white">{wellnessStress}</strong>
+
+                  {activeAth && (
+                    <div className="p-3 rounded-xl bg-slate-900/80 border border-slate-800 space-y-3">
+                      <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-800">
+                        <span className="text-xs font-extrabold text-white truncate">
+                          Wellness de {activeAth.name}
+                        </span>
+                        <label className="inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-300 cursor-pointer shrink-0">
+                          <input
+                            type="checkbox"
+                            checked={Boolean(currentW.enabled)}
+                            onChange={e => toggleAthleteWellnessEnabled(activeAth.id, e.target.checked)}
+                            className="w-3.5 h-3.5 accent-emerald-500 rounded cursor-pointer"
+                          />
+                          <span>Guardar al finalizar</span>
+                        </label>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2.5">
+                        <div>
+                          <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">
+                            sRPE Individual (1–10)
+                          </label>
+                          <input
+                            type="number"
+                            min="1"
+                            max="10"
+                            value={currentW.srpe}
+                            onChange={e => updateAthleteWellnessField(activeAth.id, 'srpe', e.target.value)}
+                            className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs font-mono font-bold text-white focus:outline-none focus:border-emerald-500"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">
+                            Duración (min) — {Math.round((Number(currentW.srpe) || 0) * (Number(currentW.durationMin) || 0))} AU
+                          </label>
+                          <input
+                            type="number"
+                            min="5"
+                            max="300"
+                            value={currentW.durationMin}
+                            onChange={e => updateAthleteWellnessField(activeAth.id, 'durationMin', e.target.value)}
+                            className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs font-mono font-bold text-white focus:outline-none focus:border-emerald-500"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2 text-[11px]">
+                        <div>
+                          <div className="flex justify-between text-slate-400 mb-0.5">
+                            <span>Sueño (1–5)</span>
+                            <strong className="text-white">{currentW.sleep}</strong>
+                          </div>
+                          <input type="range" min="1" max="5" value={currentW.sleep} onChange={e => updateAthleteWellnessField(activeAth.id, 'sleep', Number(e.target.value))} className="w-full accent-emerald-500" />
+                        </div>
+                        <div>
+                          <div className="flex justify-between text-slate-400 mb-0.5">
+                            <span>Energía (1–5)</span>
+                            <strong className="text-white">{currentW.energy}</strong>
+                          </div>
+                          <input type="range" min="1" max="5" value={currentW.energy} onChange={e => updateAthleteWellnessField(activeAth.id, 'energy', Number(e.target.value))} className="w-full accent-emerald-500" />
+                        </div>
+                        <div>
+                          <div className="flex justify-between text-slate-400 mb-0.5">
+                            <span>Calma / Estrés</span>
+                            <strong className="text-white">{currentW.stress}</strong>
+                          </div>
+                          <input type="range" min="1" max="5" value={currentW.stress} onChange={e => updateAthleteWellnessField(activeAth.id, 'stress', Number(e.target.value))} className="w-full accent-emerald-500" />
+                        </div>
+                        <div>
+                          <div className="flex justify-between text-slate-400 mb-0.5">
+                            <span>Frescura DOMS</span>
+                            <strong className="text-white">{currentW.soreness}</strong>
+                          </div>
+                          <input type="range" min="1" max="5" value={currentW.soreness} onChange={e => updateAthleteWellnessField(activeAth.id, 'soreness', Number(e.target.value))} className="w-full accent-emerald-500" />
+                        </div>
+                        <div>
+                          <div className="flex justify-between text-amber-400 mb-0.5">
+                            <span>Rodilla (0–10)</span>
+                            <strong>{currentW.kneePain}</strong>
+                          </div>
+                          <input type="range" min="0" max="10" value={currentW.kneePain} onChange={e => updateAthleteWellnessField(activeAth.id, 'kneePain', Number(e.target.value))} className="w-full accent-amber-500" />
+                        </div>
+                        <div>
+                          <div className="flex justify-between text-sky-400 mb-0.5">
+                            <span>Hombro (0–10)</span>
+                            <strong>{currentW.shoulderPain}</strong>
+                          </div>
+                          <input type="range" min="0" max="10" value={currentW.shoulderPain} onChange={e => updateAthleteWellnessField(activeAth.id, 'shoulderPain', Number(e.target.value))} className="w-full accent-sky-500" />
+                        </div>
+                      </div>
                     </div>
-                    <input type="range" min="1" max="5" value={wellnessStress} onChange={e => setWellnessStress(Number(e.target.value))} className="w-full accent-emerald-500" />
-                  </div>
-                  <div>
-                    <div className="flex justify-between text-slate-400 mb-0.5">
-                      <span>Frescura DOMS</span>
-                      <strong className="text-white">{wellnessSoreness}</strong>
-                    </div>
-                    <input type="range" min="1" max="5" value={wellnessSoreness} onChange={e => setWellnessSoreness(Number(e.target.value))} className="w-full accent-emerald-500" />
-                  </div>
-                  <div>
-                    <div className="flex justify-between text-amber-400 mb-0.5">
-                      <span>Rodilla (0–10)</span>
-                      <strong>{wellnessKneePain}</strong>
-                    </div>
-                    <input type="range" min="0" max="10" value={wellnessKneePain} onChange={e => setWellnessKneePain(Number(e.target.value))} className="w-full accent-amber-500" />
-                  </div>
-                  <div>
-                    <div className="flex justify-between text-sky-400 mb-0.5">
-                      <span>Hombro (0–10)</span>
-                      <strong>{wellnessShoulderPain}</strong>
-                    </div>
-                    <input type="range" min="0" max="10" value={wellnessShoulderPain} onChange={e => setWellnessShoulderPain(Number(e.target.value))} className="w-full accent-sky-500" />
-                  </div>
+                  )}
+
+                  <p className="text-[10px] text-slate-500">
+                    Solo se guardará el Wellness individual de los atletas marcados con check ({readyCount} {readyCount === 1 ? 'atleta' : 'atletas'}).
+                  </p>
                 </div>
-                <p className="text-[10px] text-slate-500">
-                  Se guardará automáticamente en el historial Wellness / ACWR de los {selectedAttendees.length} atletas seleccionados.
-                </p>
-              </div>
-            )}
+              );
+            })()}
           </div>
 
           <button
