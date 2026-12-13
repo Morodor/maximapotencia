@@ -1,8 +1,8 @@
 {
-  "latestVersion": "2.6.4",
-  "releaseDate": "2026-12-12",
+  "latestVersion": "2.6.5",
+  "releaseDate": "2026-12-13",
   "downloadUrl": "https://maximapotencia.web.app/descargar",
   "apkUrl": "https://maximapotencia.web.app/descargar",
   "mandatory": false,
-  "releaseNotes": "• Registro opcional de carga interna (sRPE / AU) y Wellness integrado al guardar una sesión, actualizando automáticamente el ACWR de los atletas asistentes.\n• Botón rápido Check-in Wellness (15s) directo en el Command Center de Inicio.\n• Alertas clínicas visibles dentro del Editor de Sesiones para atletas con lesiones o restricciones Return to Play activas.\n• Herencia automática de foto de perfil, apodo, biometría, lesiones y restricciones activas cuando un atleta se integra a otro gimnasio.\n• Menú desplegable personalizado oscuro en el selector global de sedes y corrección en carga de foto de perfil."
+  "releaseNotes": "• Sesiones con modo dual % 1RM y Peso Fijo (kg): permite prescribir cargas fijas sin depender de un 1RM previo, con botones rápidos de kg, decimales y visualizador de discos en vivo.\n• Soporte completo de Peso Fijo (kg) en plantillas de sesión, tarjetas resumen y exportación por WhatsApp.\n• Alertas clínicas visibles dentro del Editor de Sesiones y herencia automática de lesiones/restricciones entre sedes."
 }
