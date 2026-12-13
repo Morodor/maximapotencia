@@ -31,6 +31,7 @@ import { VolumeBarChart } from '../charts/VolumeBarChart';
 import { RadarChart } from '../reports/RadarChart';
 import { UserAvatar } from '../common/UserAvatar';
 import { AthleteProfileModal } from '../athletes/AthleteProfileModal';
+import { WellnessClinicalModal } from '../athletes/WellnessClinicalModal';
 import { AthleteReportModal } from '../reports/AthleteReportModal';
 import { GroupReportModal } from '../reports/GroupReportModal';
 import { PRShareCardModal } from '../common/PRShareCardModal';
@@ -63,7 +64,11 @@ export const DashboardView = () => {
     activeGymId,
     switchGym,
     hasAccessToAthlete,
-    hasAccessToGroup
+    hasAccessToGroup,
+    linkedAthlete,
+    isFreeSoloPlan,
+    setIsJoinModalOpen,
+    showNotification
   } = useApp();
 
   const [selectedGroupFilter, setSelectedGroupFilter] = useState('all');
@@ -77,6 +82,7 @@ export const DashboardView = () => {
 
   // Modales directos desde el Command Center
   const [profileAthlete, setProfileAthlete] = useState(null);
+  const [wellnessAthlete, setWellnessAthlete] = useState(null);
   const [reportAthlete, setReportAthlete] = useState(null);
   const [reportGroup, setReportGroup] = useState(null);
   const [sharePRData, setSharePRData] = useState(null);
@@ -285,11 +291,11 @@ export const DashboardView = () => {
           </div>
 
           {/* Botones de Acción Rápida Compactos */}
-          <div className="grid grid-cols-3 sm:flex sm:flex-wrap items-center gap-2">
+          <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => setCurrentPanel('sessions')}
-              className="flex items-center justify-center gap-1.5 bg-red-600 hover:bg-red-500 text-white font-bold text-xs px-3.5 py-2.5 rounded-xl shadow-md shadow-red-950/40 transition-all active:scale-95"
+              className="flex items-center justify-center gap-1.5 bg-red-600 hover:bg-red-500 text-white font-bold text-xs px-3.5 py-2.5 rounded-xl shadow-md shadow-red-950/40 transition-all active:scale-95 whitespace-nowrap"
             >
               <CalendarPlus className="w-4 h-4 shrink-0" />
               <span>+ Sesión</span>
@@ -298,7 +304,7 @@ export const DashboardView = () => {
             <button
               type="button"
               onClick={() => setCurrentPanel('1rm')}
-              className="flex items-center justify-center gap-1.5 bg-slate-800 hover:bg-slate-700 text-white border border-slate-700 font-bold text-xs px-3.5 py-2.5 rounded-xl transition-all active:scale-95"
+              className="flex items-center justify-center gap-1.5 bg-slate-800 hover:bg-slate-700 text-white border border-slate-700 font-bold text-xs px-3.5 py-2.5 rounded-xl transition-all active:scale-95 whitespace-nowrap"
             >
               <TrendingUp className="w-4 h-4 text-emerald-400 shrink-0" />
               <span>+ 1RM</span>
@@ -307,17 +313,38 @@ export const DashboardView = () => {
             <button
               type="button"
               onClick={() => setCurrentPanel('power')}
-              className="flex items-center justify-center gap-1.5 bg-slate-800 hover:bg-slate-700 text-white border border-slate-700 font-bold text-xs px-3.5 py-2.5 rounded-xl transition-all active:scale-95"
+              className="flex items-center justify-center gap-1.5 bg-slate-800 hover:bg-slate-700 text-white border border-slate-700 font-bold text-xs px-3.5 py-2.5 rounded-xl transition-all active:scale-95 whitespace-nowrap"
             >
               <Zap className="w-4 h-4 text-amber-400 shrink-0" />
               <span>+ VBT / CMJ</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                if (isFreeSoloPlan) {
+                  setIsJoinModalOpen(true);
+                  return;
+                }
+                const targetAth = linkedAthlete || filteredAthletes[0] || accessibleAthletes[0];
+                if (!targetAth) {
+                  showNotification('Registra primero al menos un atleta para hacer el Check-in Wellness.', true);
+                  return;
+                }
+                setWellnessAthlete(targetAth);
+              }}
+              className="flex items-center justify-center gap-1.5 bg-emerald-600/15 hover:bg-emerald-600/25 text-emerald-300 border border-emerald-500/40 font-bold text-xs px-3.5 py-2.5 rounded-xl transition-all active:scale-95 whitespace-nowrap"
+              title="Check-in rápido de Wellness, Rodilla/Hombro y ACWR (15s)"
+            >
+              <Activity className="w-4 h-4 text-emerald-400 shrink-0" />
+              <span>Check-in Wellness</span>
             </button>
 
             {selectedGroupFilter !== 'all' && activeGroup && (
               <button
                 type="button"
                 onClick={() => setReportGroup(activeGroup)}
-                className="col-span-3 sm:col-span-1 flex items-center justify-center gap-1.5 bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 font-bold text-xs px-3.5 py-2.5 rounded-xl transition-all"
+                className="col-span-2 sm:col-span-1 flex items-center justify-center gap-1.5 bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 font-bold text-xs px-3.5 py-2.5 rounded-xl transition-all whitespace-nowrap"
               >
                 <FileText className="w-3.5 h-3.5" />
                 <span>PDF Cuadrilla</span>
@@ -1155,6 +1182,13 @@ export const DashboardView = () => {
         onClose={() => setSharePRData(null)}
         prData={sharePRData}
       />
+
+      {wellnessAthlete && (
+        <WellnessClinicalModal
+          athlete={wellnessAthlete}
+          onClose={() => setWellnessAthlete(null)}
+        />
+      )}
     </div>
   );
 };

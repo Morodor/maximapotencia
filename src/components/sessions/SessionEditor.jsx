@@ -18,7 +18,8 @@ import {
   BookmarkPlus,
   FolderOpen,
   Calculator,
-  Dumbbell
+  Dumbbell,
+  Activity
 } from 'lucide-react';
 
 const TEMPLATES_STORAGE_KEY = 'mp_session_templates';
@@ -39,7 +40,7 @@ const normalizeBlockExercises = (rawExercises) => {
 };
 
 export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null, onBack }) => {
-  const { athletes, groups, exercises, rmRecords, addSession, updateSession, showNotification } = useApp();
+  const { athletes, groups, exercises, rmRecords, addSession, updateSession, addWellnessLog, showNotification } = useApp();
   const isEditing = Boolean(sessionToEdit);
   const isDuplicating = Boolean(sessionToDuplicate && !sessionToEdit);
   const sourceSession = sessionToEdit || sessionToDuplicate;
@@ -92,6 +93,17 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
   const [selectedExercise, setSelectedExercise] = useState('');
   const [sessionNotes, setSessionNotes] = useState('');
   const [blockPercentage, setBlockPercentage] = useState('');
+
+  // Registro opcional de Carga Interna (sRPE) & Wellness al guardar la sesión
+  const [includeWellness, setIncludeWellness] = useState(Boolean(sourceSession?.srpe));
+  const [sessionSrpe, setSessionSrpe] = useState(Number(sourceSession?.srpe) || 7);
+  const [sessionDurationMin, setSessionDurationMin] = useState(Number(sourceSession?.durationMin) || 75);
+  const [wellnessSleep, setWellnessSleep] = useState(4);
+  const [wellnessEnergy, setWellnessEnergy] = useState(4);
+  const [wellnessStress, setWellnessStress] = useState(4);
+  const [wellnessSoreness, setWellnessSoreness] = useState(4);
+  const [wellnessKneePain, setWellnessKneePain] = useState(0);
+  const [wellnessShoulderPain, setWellnessShoulderPain] = useState(0);
 
   // Calculadora %1RM + Barra Olímpica
   const [calcAthleteId, setCalcAthleteId] = useState(() => {
@@ -319,7 +331,12 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
       date: date,
       attendees: selectedAttendees,
       blocks: sessionBlocks,
-      exercises: sessionBlocks.flatMap(b => b.exercises)
+      exercises: sessionBlocks.flatMap(b => b.exercises),
+      ...(includeWellness ? {
+        srpe: Number(sessionSrpe) || 7,
+        durationMin: Number(sessionDurationMin) || 60,
+        sessionLoad: Math.round((Number(sessionSrpe) || 7) * (Number(sessionDurationMin) || 60))
+      } : {})
     };
 
     let ok = false;
@@ -327,6 +344,27 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
       ok = await updateSession(sessionToEdit.id, payload);
     } else {
       ok = await addSession(payload);
+    }
+
+    if (ok && includeWellness && typeof addWellnessLog === 'function') {
+      await Promise.all(
+        selectedAttendees.map(athId =>
+          addWellnessLog({
+            athleteId: athId,
+            date,
+            sleep: Number(wellnessSleep),
+            energy: Number(wellnessEnergy),
+            stress: Number(wellnessStress),
+            soreness: Number(wellnessSoreness),
+            kneePain: Number(wellnessKneePain),
+            shoulderPain: Number(wellnessShoulderPain),
+            srpe: Number(sessionSrpe),
+            durationMin: Number(sessionDurationMin),
+            notes: `Sesión: ${payload.title}`
+          })
+        )
+      );
+      showNotification(`Carga sRPE (${payload.sessionLoad} AU) y Wellness registrados para ${selectedAttendees.length} ${selectedAttendees.length === 1 ? 'atleta' : 'atletas'}.`);
     }
 
     if (ok) {
@@ -490,6 +528,103 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
                 );
               })}
             </div>
+          </div>
+
+          {/* Bloque Opcional: Registro de sRPE / Wellness para ACWR */}
+          <div className="rounded-2xl bg-slate-950/70 border border-slate-800 p-3.5 space-y-3">
+            <label className="flex items-center justify-between gap-2 cursor-pointer">
+              <span className="flex items-center gap-2 text-xs font-black text-emerald-400 uppercase tracking-wider">
+                <Activity className="w-4 h-4 shrink-0" />
+                <span>Registrar sRPE / Wellness (ACWR)</span>
+              </span>
+              <input
+                type="checkbox"
+                checked={includeWellness}
+                onChange={e => setIncludeWellness(e.target.checked)}
+                className="w-4 h-4 accent-emerald-500 rounded cursor-pointer"
+              />
+            </label>
+
+            {includeWellness && (
+              <div className="space-y-3 pt-2 border-t border-slate-800/80 animate-in fade-in duration-150">
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">
+                      sRPE Sesión (1–10)
+                    </label>
+                    <input
+                      type="number"
+                      min="1"
+                      max="10"
+                      value={sessionSrpe}
+                      onChange={e => setSessionSrpe(e.target.value)}
+                      className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs font-mono font-bold text-white focus:outline-none focus:border-emerald-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">
+                      Duración (min) — {Math.round((Number(sessionSrpe) || 0) * (Number(sessionDurationMin) || 0))} AU
+                    </label>
+                    <input
+                      type="number"
+                      min="5"
+                      max="300"
+                      value={sessionDurationMin}
+                      onChange={e => setSessionDurationMin(e.target.value)}
+                      className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs font-mono font-bold text-white focus:outline-none focus:border-emerald-500"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2 text-[11px]">
+                  <div>
+                    <div className="flex justify-between text-slate-400 mb-0.5">
+                      <span>Sueño (1–5)</span>
+                      <strong className="text-white">{wellnessSleep}</strong>
+                    </div>
+                    <input type="range" min="1" max="5" value={wellnessSleep} onChange={e => setWellnessSleep(Number(e.target.value))} className="w-full accent-emerald-500" />
+                  </div>
+                  <div>
+                    <div className="flex justify-between text-slate-400 mb-0.5">
+                      <span>Energía (1–5)</span>
+                      <strong className="text-white">{wellnessEnergy}</strong>
+                    </div>
+                    <input type="range" min="1" max="5" value={wellnessEnergy} onChange={e => setWellnessEnergy(Number(e.target.value))} className="w-full accent-emerald-500" />
+                  </div>
+                  <div>
+                    <div className="flex justify-between text-slate-400 mb-0.5">
+                      <span>Calma / Estrés</span>
+                      <strong className="text-white">{wellnessStress}</strong>
+                    </div>
+                    <input type="range" min="1" max="5" value={wellnessStress} onChange={e => setWellnessStress(Number(e.target.value))} className="w-full accent-emerald-500" />
+                  </div>
+                  <div>
+                    <div className="flex justify-between text-slate-400 mb-0.5">
+                      <span>Frescura DOMS</span>
+                      <strong className="text-white">{wellnessSoreness}</strong>
+                    </div>
+                    <input type="range" min="1" max="5" value={wellnessSoreness} onChange={e => setWellnessSoreness(Number(e.target.value))} className="w-full accent-emerald-500" />
+                  </div>
+                  <div>
+                    <div className="flex justify-between text-amber-400 mb-0.5">
+                      <span>Rodilla (0–10)</span>
+                      <strong>{wellnessKneePain}</strong>
+                    </div>
+                    <input type="range" min="0" max="10" value={wellnessKneePain} onChange={e => setWellnessKneePain(Number(e.target.value))} className="w-full accent-amber-500" />
+                  </div>
+                  <div>
+                    <div className="flex justify-between text-sky-400 mb-0.5">
+                      <span>Hombro (0–10)</span>
+                      <strong>{wellnessShoulderPain}</strong>
+                    </div>
+                    <input type="range" min="0" max="10" value={wellnessShoulderPain} onChange={e => setWellnessShoulderPain(Number(e.target.value))} className="w-full accent-sky-500" />
+                  </div>
+                </div>
+                <p className="text-[10px] text-slate-500">
+                  Se guardará automáticamente en el historial Wellness / ACWR de los {selectedAttendees.length} atletas seleccionados.
+                </p>
+              </div>
+            )}
           </div>
 
           <button
