@@ -2942,7 +2942,10 @@ export const AppProvider = ({ children }) => {
                 avatarUrl: sourceBio.avatarUrl || athAv,
                 avatarType: sourceBio.avatarUrl ? sourceBio.avatarType : (athAv ? (bd.avatarType || 'photo') : (sourceBio.avatarType || bd.avatarType || '')),
                 avatarPreset: sourceBio.avatarPreset || bd.avatarPreset || '',
-                color: sourceBio.color || bd.color || ''
+                color: sourceBio.color || bd.color || '',
+                clinicalStatus: sourceBio.clinicalStatus || (bd.clinicalStatus && bd.clinicalStatus !== 'active' ? bd.clinicalStatus : ''),
+                restrictions: Array.from(new Set([...(sourceBio.restrictions || []), ...(Array.isArray(bd.restrictions) ? bd.restrictions : [])])),
+                injuries: (sourceBio.injuries && sourceBio.injuries.length > 0) ? sourceBio.injuries : (Array.isArray(bd.injuries) ? bd.injuries : [])
               };
             }
           } catch (_) {}
@@ -2979,6 +2982,9 @@ export const AppProvider = ({ children }) => {
           ...(!prevAth.weight && sourceBio.weight ? { weight: sourceBio.weight } : {}),
           ...(!prevAth.height && sourceBio.height ? { height: sourceBio.height } : {}),
           ...(!prevAth.dob && sourceBio.dob ? { dob: sourceBio.dob } : {}),
+          ...(!prevAth.clinicalStatus && sourceBio.clinicalStatus ? { clinicalStatus: sourceBio.clinicalStatus } : {}),
+          ...((!Array.isArray(prevAth.restrictions) || prevAth.restrictions.length === 0) && sourceBio.restrictions?.length > 0 ? { restrictions: sourceBio.restrictions } : {}),
+          ...((!Array.isArray(prevAth.injuries) || prevAth.injuries.length === 0) && sourceBio.injuries?.length > 0 ? { injuries: sourceBio.injuries } : {}),
           ...(assignedGroup ? { groupIds: nextGroups } : {}),
           updatedAt: serverTimestamp()
         });
@@ -2998,6 +3004,9 @@ export const AppProvider = ({ children }) => {
           avatarUrl: defaultAvatarUrl,
           photoUrl: defaultAvatarUrl,
           avatarPreset: defaultAvatarPreset,
+          ...(sourceBio.clinicalStatus ? { clinicalStatus: sourceBio.clinicalStatus } : {}),
+          ...(sourceBio.restrictions?.length > 0 ? { restrictions: sourceBio.restrictions } : {}),
+          ...(sourceBio.injuries?.length > 0 ? { injuries: sourceBio.injuries } : {}),
           ...(assignedGroup ? { groupIds: [assignedGroup] } : { groupIds: [] }),
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp()
@@ -3864,7 +3873,10 @@ export const AppProvider = ({ children }) => {
                 avatarUrl: sourceBio.avatarUrl || athAvUrl,
                 avatarType: sourceBio.avatarUrl ? sourceBio.avatarType : (athAvUrl ? (bd.avatarType || 'photo') : (sourceBio.avatarType || bd.avatarType || '')),
                 avatarPreset: sourceBio.avatarPreset || bd.avatarPreset || prevUserData.avatarPreset || '',
-                color: sourceBio.color || bd.color || prevUserData.color || '#ef4444'
+                color: sourceBio.color || bd.color || prevUserData.color || '#ef4444',
+                clinicalStatus: sourceBio.clinicalStatus || (bd.clinicalStatus && bd.clinicalStatus !== 'active' ? bd.clinicalStatus : ''),
+                restrictions: Array.from(new Set([...(sourceBio.restrictions || []), ...(Array.isArray(bd.restrictions) ? bd.restrictions : [])])),
+                injuries: (sourceBio.injuries && sourceBio.injuries.length > 0) ? sourceBio.injuries : (Array.isArray(bd.injuries) ? bd.injuries : [])
               };
             }
           } catch (_) {}
@@ -3918,6 +3930,9 @@ export const AppProvider = ({ children }) => {
               ...(sourceBio && !prevAth.dob && sourceBio.dob ? { dob: sourceBio.dob } : {}),
               ...(!hasOwnPhoto && fallbackAvatarUrl ? { avatarUrl: fallbackAvatarUrl, photoUrl: fallbackAvatarUrl, avatarType: fallbackAvatarType } : {}),
               ...(!prevAth.nickname && fallbackNickname ? { nickname: fallbackNickname } : {}),
+              ...(!prevAth.clinicalStatus && sourceBio?.clinicalStatus ? { clinicalStatus: sourceBio.clinicalStatus } : {}),
+              ...((!Array.isArray(prevAth.restrictions) || prevAth.restrictions.length === 0) && sourceBio?.restrictions?.length > 0 ? { restrictions: sourceBio.restrictions } : {}),
+              ...((!Array.isArray(prevAth.injuries) || prevAth.injuries.length === 0) && sourceBio?.injuries?.length > 0 ? { injuries: sourceBio.injuries } : {}),
               updatedAt: serverTimestamp()
             });
           } else {
@@ -3936,6 +3951,9 @@ export const AppProvider = ({ children }) => {
               avatarPreset: fallbackAvatarPreset,
               color: sourceBio?.color || prevUserData.color || '#ef4444',
               avatarType: fallbackAvatarType,
+              ...(sourceBio?.clinicalStatus ? { clinicalStatus: sourceBio.clinicalStatus } : {}),
+              ...(sourceBio?.restrictions?.length > 0 ? { restrictions: sourceBio.restrictions } : {}),
+              ...(sourceBio?.injuries?.length > 0 ? { injuries: sourceBio.injuries } : {}),
               groupIds: [],
               createdAt: serverTimestamp(),
               updatedAt: serverTimestamp()

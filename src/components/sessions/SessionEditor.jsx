@@ -19,7 +19,9 @@ import {
   FolderOpen,
   Calculator,
   Dumbbell,
-  Activity
+  Activity,
+  AlertTriangle,
+  HeartPulse
 } from 'lucide-react';
 
 const TEMPLATES_STORAGE_KEY = 'mp_session_templates';
@@ -512,23 +514,102 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
             <div className="max-h-52 overflow-y-auto custom-scrollbar space-y-2 p-3 bg-slate-800/60 rounded-xl border border-slate-700/60">
               {athletes.map(a => {
                 const isSelected = selectedAttendees.includes(a.id);
+                const hasClinicalAlert =
+                  a.clinicalStatus === 'rehab' ||
+                  a.clinicalStatus === 'limited' ||
+                  (Array.isArray(a.restrictions) && a.restrictions.length > 0) ||
+                  (Array.isArray(a.injuries) && a.injuries.length > 0);
                 return (
                   <div
                     key={a.id}
                     onClick={() => toggleAttendee(a.id)}
-                    className="flex items-center gap-2.5 cursor-pointer text-sm text-slate-300 hover:text-white p-1 rounded-lg"
+                    className="flex items-center justify-between gap-2 cursor-pointer text-sm text-slate-300 hover:text-white p-1 rounded-lg"
                   >
-                    {isSelected ? (
-                      <CheckSquare className="w-4 h-4 text-red-500 flex-shrink-0" />
-                    ) : (
-                      <Square className="w-4 h-4 text-slate-500 flex-shrink-0" />
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      {isSelected ? (
+                        <CheckSquare className="w-4 h-4 text-red-500 flex-shrink-0" />
+                      ) : (
+                        <Square className="w-4 h-4 text-slate-500 flex-shrink-0" />
+                      )}
+                      <span className="truncate">{a.name}</span>
+                    </div>
+                    {hasClinicalAlert && (
+                      <span
+                        className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-bold shrink-0 ${
+                          a.clinicalStatus === 'rehab'
+                            ? 'bg-red-500/20 text-red-300 border border-red-500/40'
+                            : 'bg-amber-500/15 text-amber-300 border border-amber-500/35'
+                        }`}
+                        title="Atleta con lesión o restricción activa"
+                      >
+                        <AlertTriangle className="w-3 h-3" />
+                        <span>{a.clinicalStatus === 'rehab' ? 'Rehab' : 'Limitado'}</span>
+                      </span>
                     )}
-                    <span>{a.name}</span>
                   </div>
                 );
               })}
             </div>
           </div>
+
+          {/* Alerta Clínica Visible: Lesiones y Restricciones Activas de los Atletas Seleccionados */}
+          {(() => {
+            const alerted = athletes.filter(a =>
+              selectedAttendees.includes(a.id) && (
+                a.clinicalStatus === 'rehab' ||
+                a.clinicalStatus === 'limited' ||
+                (Array.isArray(a.restrictions) && a.restrictions.length > 0) ||
+                (Array.isArray(a.injuries) && a.injuries.length > 0)
+              )
+            );
+            if (alerted.length === 0) return null;
+            return (
+              <div className="rounded-2xl bg-red-950/35 border border-red-500/40 p-3.5 space-y-2.5 animate-in fade-in duration-150">
+                <div className="flex items-center gap-2 text-xs font-black uppercase tracking-wider text-red-300">
+                  <HeartPulse className="w-4 h-4 text-red-400 shrink-0" />
+                  <span>Alertas Clínicas Activas ({alerted.length})</span>
+                </div>
+                <div className="space-y-2">
+                  {alerted.map(a => {
+                    const latestInj = Array.isArray(a.injuries) && a.injuries.length > 0 ? a.injuries[0] : null;
+                    const rests = Array.isArray(a.restrictions) ? a.restrictions : [];
+                    return (
+                      <div key={a.id} className="p-2.5 rounded-xl bg-slate-950/75 border border-red-500/25 space-y-1.5">
+                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                          <span className="text-xs font-extrabold text-white">{a.name}</span>
+                          <span className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-full border ${
+                            a.clinicalStatus === 'rehab'
+                              ? 'bg-red-500/20 text-red-300 border-red-500/40'
+                              : a.clinicalStatus === 'limited'
+                                ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
+                                : 'bg-sky-500/15 text-sky-300 border-sky-500/35'
+                          }`}>
+                            {a.clinicalStatus === 'rehab' ? 'Rehab / Baja' : a.clinicalStatus === 'limited' ? 'Limitado' : 'Con antecedente'}
+                          </span>
+                        </div>
+                        {latestInj && (
+                          <p className="text-[11px] text-slate-300">
+                            <strong className="text-red-300">{latestInj.zone || 'Lesión'}</strong>
+                            {latestInj.pain ? ` · Dolor ${latestInj.pain}/10` : ''}
+                            {latestInj.notes ? ` — ${latestInj.notes}` : ''}
+                          </p>
+                        )}
+                        {rests.length > 0 && (
+                          <div className="flex flex-wrap gap-1 pt-0.5">
+                            {rests.map((r, i) => (
+                              <span key={i} className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-amber-500/15 border border-amber-500/30 text-amber-200">
+                                {r}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })()}
 
           {/* Bloque Opcional: Registro de sRPE / Wellness para ACWR */}
           <div className="rounded-2xl bg-slate-950/70 border border-slate-800 p-3.5 space-y-3">

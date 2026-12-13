@@ -1,8 +1,8 @@
 {
-  "latestVersion": "2.6.3",
+  "latestVersion": "2.6.4",
   "releaseDate": "2026-12-12",
   "downloadUrl": "https://maximapotencia.web.app/descargar",
   "apkUrl": "https://maximapotencia.web.app/descargar",
   "mandatory": false,
-  "releaseNotes": "• Selector global de gimnasio en la barra superior (anclado a la derecha junto al usuario en web y compacto en móvil), disponible en todas las pestañas.\n• Privacidad reforzada y pantalla directa de Bienvenida/Registro: visitantes sin sesión nunca ven datos de otros clubes y las invitaciones muestran el nombre oficial del gimnasio junto al PIN.\n• Permisos por atleta en 1RM, Potencia/VBT e Historial: cada atleta ve los registros de su gimnasio pero solo puede registrar o eliminar sus propias marcas.\n• Botones de gestión de Atletas ordenados en grilla 2x2 compacta en móvil."
+  "releaseNotes": "• Registro opcional de carga interna (sRPE / AU) y Wellness integrado al guardar una sesión, actualizando automáticamente el ACWR de los atletas asistentes.\n• Botón rápido Check-in Wellness (15s) directo en el Command Center de Inicio.\n• Alertas clínicas visibles dentro del Editor de Sesiones para atletas con lesiones o restricciones Return to Play activas.\n• Herencia automática de foto de perfil, apodo, biometría, lesiones y restricciones activas cuando un atleta se integra a otro gimnasio.\n• Menú desplegable personalizado oscuro en el selector global de sedes y corrección en carga de foto de perfil."
 }
