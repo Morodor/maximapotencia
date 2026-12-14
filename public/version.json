@@ -1,8 +1,8 @@
 {
-  "latestVersion": "2.6.7",
+  "latestVersion": "2.6.8",
   "releaseDate": "2026-12-14",
   "downloadUrl": "https://maximapotencia.web.app/descargar",
   "apkUrl": "https://maximapotencia.web.app/descargar",
   "mandatory": false,
-  "releaseNotes": "• Nuevo editor ágil de bloques en Sesiones: botones rápidos para Series y Repeticiones iguales, o modo Por Serie / Pirámide con variaciones individuales de repeticiones, % 1RM o kg fijos y cálculo en vivo.\n• Nuevas variantes en catálogo: Arranque de Fuerza Sentado (Seated Muscle Snatch), Deep-Squat Muscle Snatch, Tall Snatch y Complex Muscle Snatch + Overhead Squat.\n• Guía clara para atletas en Historial, Modal Wellness y Guía & Ciencia (Readiness %, sRPE, Carga AU y ACWR) y textos completos sin recorte en tarjetas Wellness."
+  "releaseNotes": "• Sesiones con botones Repetir (duplicado instantáneo para superseries/rondas) y Usar base (copia estructura al editor para cambiar solo ejercicio o peso/%), más etiquetas Superserie A/B/C y Circuito.\n• Check-in Wellness unificado en cuadrícula simétrica 3x2 (Sueño, Energía, Calma/Estrés, DOMS, Ánimo e Hidratación) en Check-in Diario, Sesiones y 1RM.\n• Textos completos sin recorte y guía interpretativa integrada de Readiness %, sRPE, AU y ACWR."
 }
