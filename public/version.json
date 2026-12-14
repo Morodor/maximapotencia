@@ -1,8 +1,8 @@
 {
-  "latestVersion": "2.6.5",
-  "releaseDate": "2026-12-13",
+  "latestVersion": "2.6.6",
+  "releaseDate": "2026-12-14",
   "downloadUrl": "https://maximapotencia.web.app/descargar",
   "apkUrl": "https://maximapotencia.web.app/descargar",
   "mandatory": false,
-  "releaseNotes": "• Sesiones con modo dual % 1RM y Peso Fijo (kg): permite prescribir cargas fijas sin depender de un 1RM previo, con botones rápidos de kg, decimales y visualizador de discos en vivo.\n• Soporte completo de Peso Fijo (kg) en plantillas de sesión, tarjetas resumen y exportación por WhatsApp.\n• Alertas clínicas visibles dentro del Editor de Sesiones y herencia automática de lesiones/restricciones entre sedes."
+  "releaseNotes": "• Catálogo ampliado a +230 ejercicios con nueva categoría Ley de Hill — Máquinas y Poleas, nomenclatura Español (English) y nuevo buscador inteligente multi-palabra en 1RM, Sesiones, Mesociclos, Potencia y Análisis.\n• Calendario mensual interactivo en Sesiones marcando días con entrenamientos y marcas de 1RM con vista rápida inferior.\n• Check-in Wellness corregido en Dashboard, integrado en 1RM, pestaña Wellness & Carga en Historial, escalas EVA aclaradas (0=Sin dolor · 10=Dolor máximo), lesiones personalizadas y eliminación automática de registros duplicados."
 }

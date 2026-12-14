@@ -19,9 +19,19 @@ const CATEGORY_SHORT_LABELS = {
   'Balístico Explosivo': 'Balístico Explosivo',
   'DLP (Derivados del Levantamiento Olímpico)': 'DLP (Olímpico)',
   'Complexes / Combinados (DLP)': 'Complexes (DLP)',
-  'Ley de Hill (Fuerza)': 'Fuerza (Ley de Hill)',
+  'Ley de Hill (Fuerza)': 'Fuerza — Pesos Libres',
+  'Ley de Hill — Máquinas y Poleas': 'Fuerza — Máquinas y Poleas',
   'Core, Estabilidad y Prevención': 'Core & Prevención'
 };
+
+const normalizeSearch = (str = '') =>
+  String(str)
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[-_/(),.'’]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
 
 export const ExercisesView = () => {
   const { 
@@ -56,18 +66,19 @@ export const ExercisesView = () => {
     }
   }, [categories, selectedCategory]);
 
-  // Lista visible según búsqueda global o categoría seleccionada mediante botón
+  // Lista visible según búsqueda global (insensible a tildes y orden de palabras) o categoría seleccionada
   const visibleGroups = useMemo(() => {
-    const query = searchTerm.trim().toLowerCase();
+    const normQuery = normalizeSearch(searchTerm);
 
-    if (query) {
+    if (normQuery) {
+      const tokens = normQuery.split(' ').filter(Boolean);
       return categories
         .map((category) => ({
           category,
-          items: (exercises[category] || []).filter(ex =>
-            ex.name.toLowerCase().includes(query) ||
-            (ex.description || '').toLowerCase().includes(query)
-          )
+          items: (exercises[category] || []).filter(ex => {
+            const hay = normalizeSearch(`${ex.name} ${ex.description || ''} ${category}`);
+            return tokens.every(t => hay.includes(t));
+          })
         }))
         .filter(g => g.items.length > 0);
     }

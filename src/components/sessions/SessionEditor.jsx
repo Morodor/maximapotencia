@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { useApp } from '../../context/AppContext';
 import { PlateVisualizer } from '../common/PlateVisualizer';
+import { ExerciseSearchSelect } from '../common/ExerciseSearchSelect';
 import { toLocalISODate } from '../../utils/dateUtils';
 import { 
   ArrowLeft, 
@@ -42,7 +43,14 @@ const normalizeBlockExercises = (rawExercises) => {
   return arr.map(normalizeExerciseName).filter(Boolean);
 };
 
-export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null, onBack }) => {
+// Alerta clínica activa: Limitado/Rehab, restricciones vigentes o alguna lesión NO recuperada
+const hasActiveClinicalAlert = (a) =>
+  a?.clinicalStatus === 'rehab' ||
+  a?.clinicalStatus === 'limited' ||
+  (Array.isArray(a?.restrictedExercises) && a.restrictedExercises.length > 0) ||
+  (Array.isArray(a?.injuries) && a.injuries.some(i => i && i.status !== 'resolved'));
+
+export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null, initialDate = null, onBack }) => {
   const { athletes, groups, exercises, rmRecords, addSession, updateSession, addWellnessLog, showNotification } = useApp();
   const isEditing = Boolean(sessionToEdit);
   const isDuplicating = Boolean(sessionToDuplicate && !sessionToEdit);
@@ -59,6 +67,9 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
   const [date, setDate] = useState(() => {
     if (isEditing && sessionToEdit?.date) {
       return toLocalISODate(sessionToEdit.date);
+    }
+    if (initialDate) {
+      return toLocalISODate(initialDate);
     }
     return toLocalISODate(new Date());
   });
@@ -426,12 +437,12 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
             athleteId: athId,
             date,
             sleep: Number(data.sleep),
-            energy: Number(data.energy),
+            fatigue: Number(data.energy),
             stress: Number(data.stress),
-            soreness: Number(data.soreness),
-            kneePain: Number(data.kneePain),
+            doms: Number(data.soreness),
+            patellarPain: Number(data.kneePain),
             shoulderPain: Number(data.shoulderPain),
-            srpe: Number(data.srpe),
+            sRpe: Number(data.srpe),
             durationMin: Number(data.durationMin),
             notes: `Sesión: ${payload.title}`
           })
@@ -585,11 +596,7 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
             <div className="max-h-52 overflow-y-auto custom-scrollbar space-y-2 p-3 bg-slate-800/60 rounded-xl border border-slate-700/60">
               {athletes.map(a => {
                 const isSelected = selectedAttendees.includes(a.id);
-                const hasClinicalAlert =
-                  a.clinicalStatus === 'rehab' ||
-                  a.clinicalStatus === 'limited' ||
-                  (Array.isArray(a.restrictions) && a.restrictions.length > 0) ||
-                  (Array.isArray(a.injuries) && a.injuries.length > 0);
+                const hasClinicalAlert = hasActiveClinicalAlert(a);
                 return (
                   <div
                     key={a.id}
@@ -626,12 +633,7 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
           {/* Alerta Clínica Visible: Lesiones y Restricciones Activas de los Atletas Seleccionados */}
           {(() => {
             const alerted = athletes.filter(a =>
-              selectedAttendees.includes(a.id) && (
-                a.clinicalStatus === 'rehab' ||
-                a.clinicalStatus === 'limited' ||
-                (Array.isArray(a.restrictions) && a.restrictions.length > 0) ||
-                (Array.isArray(a.injuries) && a.injuries.length > 0)
-              )
+              selectedAttendees.includes(a.id) && hasActiveClinicalAlert(a)
             );
             if (alerted.length === 0) return null;
             return (
@@ -642,8 +644,10 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
                 </div>
                 <div className="space-y-2">
                   {alerted.map(a => {
-                    const latestInj = Array.isArray(a.injuries) && a.injuries.length > 0 ? a.injuries[0] : null;
-                    const rests = Array.isArray(a.restrictions) ? a.restrictions : [];
+                    const latestInj = Array.isArray(a.injuries)
+                      ? a.injuries.find(i => i && i.status !== 'resolved') || null
+                      : null;
+                    const rests = Array.isArray(a.restrictedExercises) ? a.restrictedExercises : [];
                     return (
                       <div key={a.id} className="p-2.5 rounded-xl bg-slate-950/75 border border-red-500/25 space-y-1.5">
                         <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -661,7 +665,7 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
                         {latestInj && (
                           <p className="text-[11px] text-slate-300">
                             <strong className="text-red-300">{latestInj.zone || 'Lesión'}</strong>
-                            {latestInj.pain ? ` · Dolor ${latestInj.pain}/10` : ''}
+                            {(latestInj.pain ?? latestInj.painLevel) ? ` · Dolor ${latestInj.pain ?? latestInj.painLevel}/10` : ''}
                             {latestInj.notes ? ` — ${latestInj.notes}` : ''}
                           </p>
                         )}
@@ -800,46 +804,50 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
                         </div>
                       </div>
 
+                      <p className="text-[10px] text-slate-400">
+                        Wellness 1–5 (<strong className="text-slate-200">1 = Bajo · 5 = Óptimo</strong>) · Dolor 0–10 (<strong className="text-emerald-400">0 = Sin dolor</strong> · <strong className="text-red-400">10 = Dolor máx</strong>)
+                      </p>
+
                       <div className="grid grid-cols-2 gap-2 text-[11px]">
                         <div>
                           <div className="flex justify-between text-slate-400 mb-0.5">
                             <span>Sueño (1–5)</span>
-                            <strong className="text-white">{currentW.sleep}</strong>
+                            <strong className="text-white">{currentW.sleep}/5</strong>
                           </div>
                           <input type="range" min="1" max="5" value={currentW.sleep} onChange={e => updateAthleteWellnessField(activeAth.id, 'sleep', Number(e.target.value))} className="w-full accent-emerald-500" />
                         </div>
                         <div>
                           <div className="flex justify-between text-slate-400 mb-0.5">
                             <span>Energía (1–5)</span>
-                            <strong className="text-white">{currentW.energy}</strong>
+                            <strong className="text-white">{currentW.energy}/5</strong>
                           </div>
                           <input type="range" min="1" max="5" value={currentW.energy} onChange={e => updateAthleteWellnessField(activeAth.id, 'energy', Number(e.target.value))} className="w-full accent-emerald-500" />
                         </div>
                         <div>
                           <div className="flex justify-between text-slate-400 mb-0.5">
-                            <span>Calma / Estrés</span>
-                            <strong className="text-white">{currentW.stress}</strong>
+                            <span>Calma / Estrés (1–5)</span>
+                            <strong className="text-white">{currentW.stress}/5</strong>
                           </div>
                           <input type="range" min="1" max="5" value={currentW.stress} onChange={e => updateAthleteWellnessField(activeAth.id, 'stress', Number(e.target.value))} className="w-full accent-emerald-500" />
                         </div>
                         <div>
                           <div className="flex justify-between text-slate-400 mb-0.5">
-                            <span>Frescura DOMS</span>
-                            <strong className="text-white">{currentW.soreness}</strong>
+                            <span>Frescura DOMS (1–5)</span>
+                            <strong className="text-white">{currentW.soreness}/5</strong>
                           </div>
                           <input type="range" min="1" max="5" value={currentW.soreness} onChange={e => updateAthleteWellnessField(activeAth.id, 'soreness', Number(e.target.value))} className="w-full accent-emerald-500" />
                         </div>
                         <div>
                           <div className="flex justify-between text-amber-400 mb-0.5">
-                            <span>Rodilla (0–10)</span>
-                            <strong>{currentW.kneePain}</strong>
+                            <span>Dolor Rodilla (0=Sin dolor)</span>
+                            <strong>{currentW.kneePain}/10</strong>
                           </div>
                           <input type="range" min="0" max="10" value={currentW.kneePain} onChange={e => updateAthleteWellnessField(activeAth.id, 'kneePain', Number(e.target.value))} className="w-full accent-amber-500" />
                         </div>
                         <div>
                           <div className="flex justify-between text-sky-400 mb-0.5">
-                            <span>Hombro (0–10)</span>
-                            <strong>{currentW.shoulderPain}</strong>
+                            <span>Dolor Hombro (0=Sin dolor)</span>
+                            <strong>{currentW.shoulderPain}/10</strong>
                           </div>
                           <input type="range" min="0" max="10" value={currentW.shoulderPain} onChange={e => updateAthleteWellnessField(activeAth.id, 'shoulderPain', Number(e.target.value))} className="w-full accent-sky-500" />
                         </div>
@@ -873,7 +881,7 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
         </div>
 
         {/* Añadir / Modificar Bloques */}
-        <div className="lg:col-span-7 bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-6 lg:p-8 space-y-6 min-w-0 max-w-full overflow-hidden shadow-xl">
+        <div className="lg:col-span-7 bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-6 lg:p-8 space-y-6 min-w-0 max-w-full shadow-xl">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-xl font-bold text-white flex items-center gap-2">
               <Layers className="w-5 h-5 text-red-400" />
@@ -1014,16 +1022,14 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
             </div>
 
             <div className="flex flex-col sm:flex-row gap-2 pt-2 border-t border-slate-700 min-w-0">
-              <select
+              <ExerciseSearchSelect
                 value={selectedExercise}
-                onChange={e => setSelectedExercise(e.target.value)}
-                className="w-full sm:flex-1 min-w-0 bg-slate-700 border border-slate-600 rounded-xl px-3 py-2.5 text-white text-sm focus:outline-none focus:ring-2 focus:ring-red-500 truncate"
-              >
-                <option value="">-- Selecciona un ejercicio --</option>
-                {allExercises.map(ex => (
-                  <option key={ex} value={ex}>{ex}</option>
-                ))}
-              </select>
+                onChange={setSelectedExercise}
+                options={allExercises}
+                exercisesMap={exercises}
+                placeholder="Escribe para buscar ejercicio (español o inglés)..."
+                className="w-full sm:flex-1"
+              />
               <button
                 type="button"
                 onClick={addExerciseToCurrentBlock}

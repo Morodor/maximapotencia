@@ -237,12 +237,15 @@ export const computeWellnessAndACWR = (athleteId, wellnessLogs = []) => {
   }
 
   const latest = logs[0];
-  // Wellness score 1-5 por variable: sleep (5 mejor), fatigue (5 menos fatiga), stress (5 menos estrés), doms (5 menos dolor)
+  // Wellness score 1-5 por variable: sleep (5 mejor), fatigue (5 menos fatiga), stress (5 menos estrés), doms (5 menos dolor), mood opcional (5 mejor ánimo)
   const sleep = Number(latest.sleep) || 3;
-  const fatigue = Number(latest.fatigue) || 3;
+  const fatigue = Number(latest.fatigue ?? latest.energy) || 3;
   const stress = Number(latest.stress) || 3;
-  const doms = Number(latest.doms) || 3;
-  const readinessPct = Math.round(((sleep + fatigue + stress + doms) / 20) * 100);
+  const doms = Number(latest.doms ?? latest.soreness) || 3;
+  const hasMood = latest.mood !== undefined && latest.mood !== null && Number(latest.mood) > 0;
+  const mood = hasMood ? Number(latest.mood) : 0;
+  const denom = hasMood ? 25 : 20;
+  const readinessPct = Math.round(((sleep + fatigue + stress + doms + mood) / denom) * 100);
   const readinessStatus = readinessPct >= 75 ? 'green' : readinessPct >= 55 ? 'yellow' : 'red';
 
   // Molestias específicas de vóleibol (0-10: 0 sin dolor, 10 dolor severo)
@@ -260,12 +263,22 @@ export const computeWellnessAndACWR = (athleteId, wellnessLogs = []) => {
   const calcAU = (l) => (Number(l.sRpe) || 0) * (Number(l.durationMin) || 0);
   const acuteLoad7d = acuteLogs.reduce((s, l) => s + calcAU(l), 0);
   const chronicLoad28d = chronicLogs.reduce((s, l) => s + calcAU(l), 0);
-  const chronicWeeklyAvg = Math.round(chronicLoad28d / 4);
+
+  // Historial real disponible (días entre la primera carga sRPE y hoy, tope 28).
+  // Con menos de 28 días NO se divide por 4 semanas fijas (inflaría el ACWR hasta x4 en atletas nuevos).
+  const loadLogs = chronicLogs.filter(l => calcAU(l) > 0);
+  const oldestLoad = loadLogs.length > 0 ? Math.min(...loadLogs.map(l => l.dateObj.getTime())) : now.getTime();
+  const historyDays = Math.min(28, Math.max(1, Math.ceil((now.getTime() - oldestLoad) / msDay) + 1));
+  const chronicWeeks = Math.max(1, historyDays / 7);
+  const chronicWeeklyAvg = Math.round(chronicLoad28d / chronicWeeks);
+  const MIN_HISTORY_DAYS = 21;
 
   let acwr = null;
   let acwrStatus = 'none';
   let acwrLabel = 'Sin carga sRPE';
-  if (chronicWeeklyAvg > 0 && acuteLoad7d > 0) {
+  if (chronicWeeklyAvg > 0 && acuteLoad7d > 0 && historyDays < MIN_HISTORY_DAYS) {
+    acwrLabel = `Acumulando historial (${historyDays}/${MIN_HISTORY_DAYS} días)`;
+  } else if (chronicWeeklyAvg > 0 && acuteLoad7d > 0) {
     acwr = Math.round((acuteLoad7d / chronicWeeklyAvg) * 100) / 100;
     if (acwr > 1.5) {
       acwrStatus = 'red';
@@ -303,6 +316,7 @@ export const computeWellnessAndACWR = (athleteId, wellnessLogs = []) => {
     acwrLabel,
     acuteLoad7d,
     chronicWeeklyAvg,
+    historyDays,
     patellar,
     shoulder,
     patellarStatus,

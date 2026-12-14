@@ -109,6 +109,7 @@ export const BarbellCameraTracker = ({ onRecordSaved }) => {
   // Lista de ejercicios según el modo
   const barbellExercises = [
     ...(exercises['Ley de Hill (Fuerza)'] || []).map(e => e.name),
+    ...(exercises['Ley de Hill — Máquinas y Poleas'] || []).map(e => e.name),
     ...(exercises['DLP (Derivados del Levantamiento Olímpico)'] || []).map(e => e.name)
   ].sort();
 
@@ -716,15 +717,14 @@ export const BarbellCameraTracker = ({ onRecordSaved }) => {
             <label className="block text-slate-400 font-semibold mb-1 uppercase tracking-wider text-[11px]">
               {trackerMode === 'barbell' ? 'Ejercicio con Barra' : 'Tipo de Salto'}
             </label>
-            <select
+            <ExerciseSearchSelect
+              size="sm"
               value={selectedExercise}
-              onChange={e => setSelectedExercise(e.target.value)}
-              className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-white font-semibold focus:outline-none focus:ring-2 focus:ring-red-500"
-            >
-              {(trackerMode === 'barbell' ? barbellExercises : jumpExercises).map(ex => (
-                <option key={ex} value={ex}>{ex}</option>
-              ))}
-            </select>
+              onChange={setSelectedExercise}
+              options={trackerMode === 'barbell' ? barbellExercises : jumpExercises}
+              exercisesMap={exercises}
+              placeholder="Buscar ejercicio..."
+            />
           </div>
 
           <div>

@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { useApp } from '../../context/AppContext';
-import { History, Filter, Download, Trash2, ArrowLeft, ArrowRight } from 'lucide-react';
+import { Filter, Download, Trash2, ArrowLeft, ArrowRight, Sparkles, Activity } from 'lucide-react';
 import { parseLocalDate, toLocalISODate } from '../../utils/dateUtils';
 
 export const HistoryView = () => {
@@ -8,8 +8,12 @@ export const HistoryView = () => {
     athletes,
     rmRecords,
     powerRecords,
+    wellnessLogs,
     deleteRMRecord,
     deletePowerRecord,
+    deleteWellnessLog,
+    duplicateRecordsCount,
+    purgeDuplicateRecords,
     isSuperAdmin,
     canInviteInActiveGym,
     isFreeSoloPlan,
@@ -19,42 +23,105 @@ export const HistoryView = () => {
   const isStaffInActiveGym = Boolean(isSuperAdmin || canInviteInActiveGym || isFreeSoloPlan);
   const canEditRecord = (athleteId) => isStaffInActiveGym || Boolean(linkedAthlete && linkedAthlete.id === athleteId);
 
+  const [typeFilter, setTypeFilter] = useState('ALL'); // 'ALL' | '1RM' | 'Potencia' | 'Wellness'
   const [athleteFilter, setAthleteFilter] = useState('');
   const [exerciseFilter, setExerciseFilter] = useState('');
+  const [purging, setPurging] = useState(false);
   const [page, setPage] = useState(1);
   const itemsPerPage = 12;
 
-  // Combinar registros
-  const allRecords = [
-    ...rmRecords.map(r => ({
-      id: r.id,
-      type: '1RM',
-      exercise: r.exercise,
-      value: `${r.weight} kg`,
-      userId: r.userId,
-      date: parseLocalDate(r.date)
-    })),
-    ...powerRecords.map(p => {
-      const parts = [];
-      if (p.distance) parts.push(`${p.distance} cm`);
-      if (p.load) parts.push(`${p.load} kg`);
-      if (p.velocity) parts.push(`${p.velocity} m/s`);
-      return {
-        id: p.id,
-        type: 'Potencia',
-        exercise: p.exercise,
-        value: parts.join(' • ') || '-',
-        userId: p.userId,
-        date: parseLocalDate(p.date)
-      };
-    })
-  ].sort((a, b) => b.date - a.date);
+  // Deduplicar también logs de Wellness exactos (mismo atleta, fecha, readiness y carga AU)
+  const cleanWellnessRecords = useMemo(() => {
+    const seen = new Set();
+    const list = [];
+    for (const w of (wellnessLogs || [])) {
+      const athId = w.athleteId || w.userId || '';
+      const dStr = w.date ? toLocalISODate(parseLocalDate(w.date)) : '';
+      const sleep = Number(w.sleep ?? 4);
+      const fatigue = Number(w.fatigue ?? w.energy ?? 4);
+      const stress = Number(w.stress ?? 4);
+      const doms = Number(w.doms ?? w.soreness ?? 4);
+      const mood = w.mood !== undefined && w.mood !== null ? Number(w.mood) : null;
+      const itemCount = mood !== null ? 5 : 4;
+      const sumScore = sleep + fatigue + stress + doms + (mood !== null ? mood : 0);
+      const readinessPct = Math.round((sumScore / (itemCount * 5)) * 100);
+      const sRpe = Number(w.sRpe ?? w.srpe ?? 0);
+      const dur = Number(w.durationMin ?? 0);
+      const loadAU = Number(w.sessionLoad ?? (sRpe * dur));
+      const knee = Number(w.patellarPain ?? w.kneePain ?? 0);
+      const shoulder = Number(w.shoulderPain ?? 0);
+
+      const sig = `${athId}|${dStr}|${readinessPct}|${loadAU}|${knee}|${shoulder}`;
+      if (seen.has(sig)) continue;
+      seen.add(sig);
+
+      const detailParts = [`Readiness ${readinessPct}%`];
+      if (loadAU > 0) detailParts.push(`${loadAU} AU (sRPE ${sRpe}x${dur}m)`);
+      if (knee > 0) detailParts.push(`Rodilla ${knee}/10`);
+      if (shoulder > 0) detailParts.push(`Hombro ${shoulder}/10`);
+
+      const tagsStr = Array.isArray(w.tags) && w.tags.length > 0 ? ` • ${w.tags.join(', ')}` : '';
+      const subConcept = `Sueño ${sleep}/5 · Energía ${fatigue}/5 · Calma ${stress}/5 · DOMS ${doms}/5${mood !== null ? ` · Ánimo ${mood}/5` : ''}${tagsStr}`;
+
+      list.push({
+        id: w.id,
+        type: 'Wellness',
+        exercise: 'Check-in Wellness & Carga Interna',
+        subtitle: subConcept,
+        value: detailParts.join(' • '),
+        userId: athId,
+        fallbackName: w.athleteName || '',
+        date: parseLocalDate(w.date)
+      });
+    }
+    return list;
+  }, [wellnessLogs]);
+
+  // Combinar registros (ya deduplicados desde AppContext)
+  const allRecords = useMemo(() => {
+    return [
+      ...(rmRecords || []).map(r => ({
+        id: r.id,
+        type: '1RM',
+        exercise: r.exercise,
+        subtitle: r.notes || '',
+        value: `${r.weight} kg`,
+        userId: r.userId,
+        date: parseLocalDate(r.date)
+      })),
+      ...(powerRecords || []).map(p => {
+        const parts = [];
+        if (p.distance) parts.push(`${p.distance} cm`);
+        if (p.load) parts.push(`${p.load} kg`);
+        if (p.velocity) parts.push(`${p.velocity} m/s`);
+        return {
+          id: p.id,
+          type: 'Potencia',
+          exercise: p.exercise,
+          subtitle: p.category || '',
+          value: parts.join(' • ') || '-',
+          userId: p.userId,
+          date: parseLocalDate(p.date)
+        };
+      }),
+      ...cleanWellnessRecords
+    ].sort((a, b) => b.date - a.date);
+  }, [rmRecords, powerRecords, cleanWellnessRecords]);
+
+  // Contadores por tipo
+  const counts = useMemo(() => ({
+    ALL: allRecords.length,
+    '1RM': rmRecords?.length || 0,
+    Potencia: powerRecords?.length || 0,
+    Wellness: cleanWellnessRecords.length
+  }), [allRecords.length, rmRecords, powerRecords, cleanWellnessRecords.length]);
 
   // Filtrado
   const filteredRecords = allRecords.filter(r => {
+    const matchType = typeFilter === 'ALL' || r.type === typeFilter;
     const matchAthlete = !athleteFilter || r.userId === athleteFilter;
     const matchExercise = !exerciseFilter || r.exercise === exerciseFilter;
-    return matchAthlete && matchExercise;
+    return matchType && matchAthlete && matchExercise;
   });
 
   // Paginación
@@ -62,18 +129,21 @@ export const HistoryView = () => {
   const currentPageRecords = filteredRecords.slice((page - 1) * itemsPerPage, page * itemsPerPage);
 
   // Lista única de ejercicios presentes en los registros
-  const recordedExercises = Array.from(new Set(allRecords.map(r => r.exercise))).sort();
+  const recordedExercises = useMemo(
+    () => Array.from(new Set(allRecords.filter(r => r.type !== 'Wellness').map(r => r.exercise))).sort(),
+    [allRecords]
+  );
 
-  const getAthleteName = (id) => {
+  const getAthleteName = (id, fallback = '') => {
     const a = athletes.find(x => x.id === id);
-    return a ? a.name : 'Desconocido';
+    return a ? a.name : (fallback || 'Desconocido');
   };
 
   const handleExportJSON = () => {
-    const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(filteredRecords, null, 2));
+    const dataStr = 'data:text/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(filteredRecords, null, 2));
     const downloadAnchor = document.createElement('a');
-    downloadAnchor.setAttribute("href", dataStr);
-    downloadAnchor.setAttribute("download", `maxima_potencia_historial_${toLocalISODate(new Date())}.json`);
+    downloadAnchor.setAttribute('href', dataStr);
+    downloadAnchor.setAttribute('download', `maxima_potencia_historial_${toLocalISODate(new Date())}.json`);
     document.body.appendChild(downloadAnchor);
     downloadAnchor.click();
     downloadAnchor.remove();
@@ -83,14 +153,80 @@ export const HistoryView = () => {
     if (confirm(`¿Estás seguro de eliminar este registro de ${record.exercise}?`)) {
       if (record.type === '1RM') {
         await deleteRMRecord(record.id);
-      } else {
+      } else if (record.type === 'Potencia') {
         await deletePowerRecord(record.id);
+      } else if (record.type === 'Wellness') {
+        await deleteWellnessLog(record.id);
       }
     }
   };
 
+  const handlePurgeDuplicates = async () => {
+    if (!confirm(`¿Eliminar definitivamente ${duplicateRecordsCount} copias duplicadas almacenadas en la base de datos de esta sede? Se conservará intacto el registro original de cada marca.`)) {
+      return;
+    }
+    setPurging(true);
+    await purgeDuplicateRecords();
+    setPurging(false);
+  };
+
   return (
-    <div className="space-y-6 animate-in fade-in duration-150">
+    <div className="space-y-5 animate-in fade-in duration-150">
+      {/* Selector rápido por tipo de registro (1RM, Potencia/VBT, Wellness & Carga) */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2 bg-slate-900 border border-slate-800 p-1.5 rounded-2xl">
+          {[
+            { id: 'ALL', label: 'Todo el Historial' },
+            { id: '1RM', label: 'Fuerza 1RM' },
+            { id: 'Potencia', label: 'Potencia / VBT' },
+            { id: 'Wellness', label: 'Wellness & Carga' }
+          ].map(tab => {
+            const active = typeFilter === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => {
+                  setTypeFilter(tab.id);
+                  if (tab.id === 'Wellness') setExerciseFilter('');
+                  setPage(1);
+                }}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
+                  active
+                    ? tab.id === 'Wellness'
+                      ? 'bg-emerald-600 text-white shadow'
+                      : tab.id === 'Potencia'
+                        ? 'bg-amber-500 text-slate-950 shadow'
+                        : 'bg-red-600 text-white shadow'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                {tab.id === 'Wellness' && <Activity className="w-3.5 h-3.5" />}
+                <span>{tab.label}</span>
+                <span className={`text-[10px] px-1.5 py-0.5 rounded-md font-mono ${
+                  active ? 'bg-black/25 text-current' : 'bg-slate-800 text-slate-400'
+                }`}>
+                  {counts[tab.id] || 0}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        {isStaffInActiveGym && duplicateRecordsCount > 0 && (
+          <button
+            type="button"
+            disabled={purging}
+            onClick={handlePurgeDuplicates}
+            className="flex items-center gap-2 bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 text-xs font-bold px-3.5 py-2 rounded-xl transition-colors disabled:opacity-50"
+            title="Se ocultaron copias duplicadas exactas de la vista; pulsa para borrarlas definitivamente de la nube"
+          >
+            <Sparkles className="w-4 h-4 text-amber-400" />
+            <span>{purging ? 'Limpiando...' : `Limpiar ${duplicateRecordsCount} duplicados en nube`}</span>
+          </button>
+        )}
+      </div>
+
       {/* Filtros y Exportar */}
       <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-lg flex flex-col md:flex-row items-center justify-between gap-4">
         <div className="flex flex-wrap items-center gap-3 w-full md:w-auto">
@@ -113,23 +249,26 @@ export const HistoryView = () => {
             ))}
           </select>
 
-          <select
-            value={exerciseFilter}
-            onChange={e => {
-              setExerciseFilter(e.target.value);
-              setPage(1);
-            }}
-            className="bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:ring-2 focus:ring-red-500"
-          >
-            <option value="">Todos los Ejercicios</option>
-            {recordedExercises.map(ex => (
-              <option key={ex} value={ex}>{ex}</option>
-            ))}
-          </select>
+          {typeFilter !== 'Wellness' && (
+            <select
+              value={exerciseFilter}
+              onChange={e => {
+                setExerciseFilter(e.target.value);
+                setPage(1);
+              }}
+              className="bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:ring-2 focus:ring-red-500 max-w-[260px]"
+            >
+              <option value="">Todos los Ejercicios</option>
+              {recordedExercises.map(ex => (
+                <option key={ex} value={ex}>{ex}</option>
+              ))}
+            </select>
+          )}
 
-          {(athleteFilter || exerciseFilter) && (
+          {(athleteFilter || exerciseFilter || typeFilter !== 'ALL') && (
             <button
               onClick={() => {
+                setTypeFilter('ALL');
                 setAthleteFilter('');
                 setExerciseFilter('');
                 setPage(1);
@@ -158,7 +297,7 @@ export const HistoryView = () => {
               <tr className="border-b border-slate-800 bg-slate-800/40 text-xs font-semibold text-slate-400 uppercase tracking-wider">
                 <th className="py-3.5 px-5">Fecha</th>
                 <th className="py-3.5 px-4">Atleta</th>
-                <th className="py-3.5 px-4">Ejercicio</th>
+                <th className="py-3.5 px-4">Ejercicio / Registro</th>
                 <th className="py-3.5 px-4 text-center">Tipo</th>
                 <th className="py-3.5 px-4 text-right">Resultado</th>
                 <th className="py-3.5 px-5 text-right">Acción</th>
@@ -168,31 +307,36 @@ export const HistoryView = () => {
               {currentPageRecords.length === 0 ? (
                 <tr>
                   <td colSpan="6" className="text-center py-12 text-slate-500">
-                    No se encontraron registros en el historial.
+                    No se encontraron registros en el historial para los filtros seleccionados.
                   </td>
                 </tr>
               ) : (
                 currentPageRecords.map((r) => (
-                  <tr key={r.id} className="hover:bg-slate-800/30 transition-colors">
-                    <td className="py-3.5 px-5 text-slate-400 text-xs font-mono">
+                  <tr key={`${r.type}_${r.id}`} className="hover:bg-slate-800/30 transition-colors">
+                    <td className="py-3.5 px-5 text-slate-400 text-xs font-mono whitespace-nowrap">
                       {r.date.toLocaleDateString('es-ES', { day: '2-digit', month: 'short', year: 'numeric' })}
                     </td>
                     <td className="py-3.5 px-4 font-semibold text-white">
-                      {getAthleteName(r.userId)}
+                      {getAthleteName(r.userId, r.fallbackName)}
                     </td>
                     <td className="py-3.5 px-4 text-slate-200">
-                      {r.exercise}
+                      <div className="font-medium">{r.exercise}</div>
+                      {r.subtitle && (
+                        <div className="text-[11px] text-slate-400 mt-0.5">{r.subtitle}</div>
+                      )}
                     </td>
                     <td className="py-3.5 px-4 text-center">
-                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded ${
-                        r.type === '1RM' 
-                          ? 'bg-red-500/10 text-red-400 border border-red-500/20' 
-                          : 'bg-amber-500/10 text-amber-400 border border-amber-500/20'
+                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded whitespace-nowrap ${
+                        r.type === '1RM'
+                          ? 'bg-red-500/10 text-red-400 border border-red-500/20'
+                          : r.type === 'Wellness'
+                            ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
+                            : 'bg-amber-500/10 text-amber-400 border border-amber-500/20'
                       }`}>
                         {r.type}
                       </span>
                     </td>
-                    <td className="py-3.5 px-4 text-right font-mono font-bold text-white">
+                    <td className="py-3.5 px-4 text-right font-mono font-bold text-white text-xs sm:text-sm">
                       {r.value}
                     </td>
                     <td className="py-3.5 px-5 text-right">

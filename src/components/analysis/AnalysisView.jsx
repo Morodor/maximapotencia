@@ -44,6 +44,7 @@ import {
 import { computeAthletePerformance } from '../../utils/athleteMetrics';
 import { computeUnilateralAsymmetries, computeForceJumpTransferProfile } from '../../utils/sportsScienceEngine';
 import { ProFeatureGate } from '../common/ProFeatureGate';
+import { ExerciseSearchSelect } from '../common/ExerciseSearchSelect';
 
 export const AnalysisView = () => {
   const { athletes, groups, getAthleteGroups, rmRecords, powerRecords, exercises, isFreeSoloPlan } = useApp();
@@ -350,18 +351,19 @@ export const AnalysisView = () => {
             <label className="block text-xs font-semibold text-slate-300 mb-1.5 uppercase tracking-wider">
               Ejercicio Analizado
             </label>
-            <select
+            <ExerciseSearchSelect
+              size="sm"
               value={selectedExercise}
-              onChange={e => {
-                setSelectedExercise(e.target.value);
-                setCustomMVT('');
+              onChange={(val) => {
+                if (val) {
+                  setSelectedExercise(val);
+                  setCustomMVT('');
+                }
               }}
-              className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3.5 py-2 text-white text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-red-500"
-            >
-              {allExercises.map(ex => (
-                <option key={ex} value={ex}>{ex}</option>
-              ))}
-            </select>
+              options={allExercises}
+              exercisesMap={exercises}
+              placeholder="Buscar ejercicio a analizar..."
+            />
           </div>
 
           {selectedProfile === 'carga-velocidad' && (
@@ -1150,18 +1152,15 @@ export const AnalysisView = () => {
                   </div>
 
                   <div className="flex flex-col sm:flex-row gap-2">
-                    <select
+                    <ExerciseSearchSelect
+                      size="sm"
                       value={compareExerciseToAdd}
-                      onChange={e => setCompareExerciseToAdd(e.target.value)}
-                      className="flex-1 bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white font-semibold focus:outline-none focus:ring-2 focus:ring-red-500"
-                    >
-                      <option value="">-- Añadir ejercicio para comparar --</option>
-                      {allExercises
-                        .filter(ex => !compareExercises.some(sel => isSameExercise(sel, ex)))
-                        .map(ex => (
-                          <option key={ex} value={ex}>{ex}</option>
-                        ))}
-                    </select>
+                      onChange={setCompareExerciseToAdd}
+                      options={allExercises.filter(ex => !compareExercises.some(sel => isSameExercise(sel, ex)))}
+                      exercisesMap={exercises}
+                      placeholder="Buscar y añadir ejercicio para comparar..."
+                      className="flex-1"
+                    />
                     <button
                       type="button"
                       disabled={!compareExerciseToAdd}

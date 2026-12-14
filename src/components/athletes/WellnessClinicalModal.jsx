@@ -13,15 +13,24 @@ import {
   ShieldAlert
 } from 'lucide-react';
 
+const CUSTOM_ZONE_OPTION = '__custom__';
+
 const INJURY_ZONES = [
   'Rodilla / Tendón Rotuliano',
-  'Hombro de Ataque',
-  'Zona Lumbar / Espalda',
-  'Tobillo / Tendón de Aquiles',
-  'Muñeca / Mano',
-  'Cadera / Aductores',
-  'Isquiosural / Cuádriceps',
-  'Otra'
+  'Rodilla / Menisco o Ligamento',
+  'Hombro de Ataque / Manguito Rotador',
+  'Codo / Antebrazo / Epicondilitis',
+  'Muñeca / Mano / Dedos',
+  'Zona Lumbar / Espalda Baja',
+  'Espalda Alta / Dorsal / Escápula',
+  'Cervical / Cuello',
+  'Cadera / Aductores / Pubalgia',
+  'Isquiotibiales',
+  'Cuádriceps',
+  'Gemelo / Sóleo / Tendón de Aquiles',
+  'Tobillo / Esguince',
+  'Pie / Fascitis Plantar',
+  'Abdominal / Oblicuos'
 ];
 
 const RESTRICTION_PRESETS = [
@@ -30,6 +39,30 @@ const RESTRICTION_PRESETS = [
   'Sin sentadilla profunda (>90°)',
   'Sin cargas axiales pesadas (>80%)',
   'Solo isométricos / fuerza controlada'
+];
+
+const WELLNESS_SCALE_TEXT = {
+  1: 'Crítico',
+  2: 'Bajo',
+  3: 'Normal',
+  4: 'Bueno',
+  5: 'Óptimo'
+};
+
+const PAIN_LEVEL_BADGE = (val) => {
+  if (val === 0) return { text: '0 = Sin dolor', cls: 'text-emerald-400 bg-emerald-500/10 border-emerald-500/30' };
+  if (val <= 2) return { text: 'Molestia leve', cls: 'text-emerald-300 bg-emerald-500/10 border-emerald-500/30' };
+  if (val <= 5) return { text: 'Dolor moderado', cls: 'text-amber-300 bg-amber-500/15 border-amber-500/40' };
+  return { text: 'Alerta dolor alto', cls: 'text-red-300 bg-red-500/20 border-red-500/50' };
+};
+
+const QUICK_CONTEXT_TAGS = [
+  'Partido / Competencia',
+  'Carga estudio / trabajo',
+  'Mal descanso',
+  'Viaje',
+  'Hidratación baja',
+  'Día de descarga'
 ];
 
 export const WellnessClinicalModal = ({ athlete, isOpen, onClose }) => {
@@ -42,6 +75,8 @@ export const WellnessClinicalModal = ({ athlete, isOpen, onClose }) => {
   const [fatigue, setFatigue] = useState(4);
   const [stress, setStress] = useState(4);
   const [doms, setDoms] = useState(4);
+  const [mood, setMood] = useState(4);
+  const [contextTags, setContextTags] = useState([]);
   const [patellarPain, setPatellarPain] = useState(0);
   const [shoulderPain, setShoulderPain] = useState(0);
   const [sRpe, setSRpe] = useState(7);
@@ -52,7 +87,8 @@ export const WellnessClinicalModal = ({ athlete, isOpen, onClose }) => {
   const [clinicalStatus, setClinicalStatus] = useState('active');
   const [injuries, setInjuries] = useState([]);
   const [restrictedExercises, setRestrictedExercises] = useState([]);
-  const [newInjury, setNewInjury] = useState({ zone: INJURY_ZONES[0], painLevel: 4, status: 'limited', notes: '' });
+  const [newInjury, setNewInjury] = useState({ zone: INJURY_ZONES[0], customZone: '', painLevel: 4, status: 'limited', notes: '' });
+  const [customRestriction, setCustomRestriction] = useState('');
   const [savingClinical, setSavingClinical] = useState(false);
 
   useEffect(() => {
@@ -70,6 +106,10 @@ export const WellnessClinicalModal = ({ athlete, isOpen, onClose }) => {
 
   if (!isOpen || !athlete) return null;
 
+  const toggleContextTag = (tag) => {
+    setContextTags(prev => (prev.includes(tag) ? prev.filter(t => t !== tag) : [...prev, tag]));
+  };
+
   const handleSaveWellness = async (e) => {
     e.preventDefault();
     setSavingWellness(true);
@@ -81,26 +121,48 @@ export const WellnessClinicalModal = ({ athlete, isOpen, onClose }) => {
       fatigue: Number(fatigue),
       stress: Number(stress),
       doms: Number(doms),
+      mood: Number(mood),
+      tags: contextTags,
       patellarPain: Number(patellarPain),
       shoulderPain: Number(shoulderPain),
       sRpe: Number(sRpe),
-      durationMin: Number(durationMin)
+      durationMin: Number(durationMin),
+      sessionLoad: Math.round((Number(sRpe) || 0) * (Number(durationMin) || 0))
     });
+    setContextTags([]);
     setSavingWellness(false);
   };
 
   const handleAddInjury = () => {
+    const resolvedZone =
+      newInjury.zone === CUSTOM_ZONE_OPTION
+        ? (newInjury.customZone || '').trim()
+        : newInjury.zone;
+    if (!resolvedZone) return;
+
     const entry = {
       id: `inj_${Date.now()}`,
       date: new Date().toISOString().slice(0, 10),
-      ...newInjury,
-      painLevel: Number(newInjury.painLevel) || 0
+      zone: resolvedZone,
+      painLevel: Number(newInjury.painLevel) || 0,
+      pain: Number(newInjury.painLevel) || 0,
+      status: newInjury.status,
+      notes: (newInjury.notes || '').trim()
     };
     setInjuries(prev => [entry, ...prev]);
     if (clinicalStatus === 'active') {
       setClinicalStatus(newInjury.status === 'rehab' ? 'rehab' : 'limited');
     }
-    setNewInjury({ zone: INJURY_ZONES[0], painLevel: 4, status: 'limited', notes: '' });
+    setNewInjury({ zone: INJURY_ZONES[0], customZone: '', painLevel: 4, status: 'limited', notes: '' });
+  };
+
+  const handleAddCustomRestriction = () => {
+    const clean = customRestriction.trim();
+    if (!clean) return;
+    if (!restrictedExercises.includes(clean)) {
+      setRestrictedExercises(prev => [...prev, clean]);
+    }
+    setCustomRestriction('');
   };
 
   const toggleRestriction = (label) => {
@@ -223,8 +285,11 @@ export const WellnessClinicalModal = ({ athlete, isOpen, onClose }) => {
 
               {/* Formulario Check-in 15s */}
               <form onSubmit={handleSaveWellness} className="bg-slate-950/70 border border-slate-800 rounded-2xl p-4 space-y-4">
-                <div className="flex items-center justify-between gap-2">
-                  <h4 className="text-xs font-black uppercase tracking-wider text-emerald-400">Nuevo Check-in Diario (15s)</h4>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h4 className="text-xs font-black uppercase tracking-wider text-emerald-400">Nuevo Check-in Diario (15s)</h4>
+                    <p className="text-[10px] text-slate-400">Escala Wellness 1–5: <strong className="text-slate-200">1 = Peor estado · 5 = Estado óptimo</strong></p>
+                  </div>
                   <input
                     type="date"
                     value={date}
@@ -233,38 +298,84 @@ export const WellnessClinicalModal = ({ athlete, isOpen, onClose }) => {
                   />
                 </div>
 
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 text-xs">
                   {[
-                    { label: 'Sueño (1-5)', val: sleep, set: setSleep },
-                    { label: 'Energía (1-5)', val: fatigue, set: setFatigue },
-                    { label: 'Calma / Estrés (1-5)', val: stress, set: setStress },
-                    { label: 'Frescura DOMS (1-5)', val: doms, set: setDoms }
+                    { label: 'Sueño', val: sleep, set: setSleep },
+                    { label: 'Energía', val: fatigue, set: setFatigue },
+                    { label: 'Calma / Estrés', val: stress, set: setStress },
+                    { label: 'Frescura DOMS', val: doms, set: setDoms },
+                    { label: 'Ánimo / Ganas', val: mood, set: setMood }
                   ].map(f => (
-                    <div key={f.label}>
-                      <label className="block text-[10px] font-bold text-slate-400 mb-1">{f.label}: <strong className="text-white">{f.val}</strong></label>
+                    <div key={f.label} className="bg-slate-900/70 border border-slate-800/80 rounded-xl p-2">
+                      <div className="flex items-center justify-between gap-1 mb-0.5">
+                        <span className="text-[10px] font-bold text-slate-300 truncate">{f.label}</span>
+                        <strong className="text-emerald-400 font-mono text-xs">{f.val}/5</strong>
+                      </div>
+                      <span className="block text-[9px] text-slate-400 mb-1">{WELLNESS_SCALE_TEXT[f.val] || ''}</span>
                       <input type="range" min="1" max="5" value={f.val} onChange={e => f.set(Number(e.target.value))} className="w-full accent-emerald-500" />
                     </div>
                   ))}
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 border-t border-slate-800/80">
-                  <div>
-                    <label className="block text-[10px] font-bold text-amber-300 uppercase mb-1">
-                      Dolor Tendón Rotuliano (Jumper&apos;s Knee): <strong>{patellarPain}/10</strong>
-                    </label>
-                    <input type="range" min="0" max="10" value={patellarPain} onChange={e => setPatellarPain(Number(e.target.value))} className="w-full accent-amber-500" />
+                {/* Etiquetas de contexto rápido en 1 toque */}
+                <div>
+                  <span className="block text-[10px] font-bold text-slate-400 uppercase mb-1.5">
+                    Contexto del día (opcional, 1 toque)
+                  </span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {QUICK_CONTEXT_TAGS.map(tag => {
+                      const active = contextTags.includes(tag);
+                      return (
+                        <button
+                          key={tag}
+                          type="button"
+                          onClick={() => toggleContextTag(tag)}
+                          className={`px-2.5 py-1 rounded-lg text-[10px] font-bold border transition-all cursor-pointer ${
+                            active
+                              ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/50'
+                              : 'bg-slate-900 text-slate-400 border-slate-800 hover:text-slate-200'
+                          }`}
+                        >
+                          {tag}
+                        </button>
+                      );
+                    })}
                   </div>
-                  <div>
-                    <label className="block text-[10px] font-bold text-sky-300 uppercase mb-1">
-                      Dolor Hombro de Ataque: <strong>{shoulderPain}/10</strong>
-                    </label>
-                    <input type="range" min="0" max="10" value={shoulderPain} onChange={e => setShoulderPain(Number(e.target.value))} className="w-full accent-sky-500" />
+                </div>
+
+                <div className="pt-2 border-t border-slate-800/80 space-y-2">
+                  <p className="text-[10px] text-slate-400">
+                    Escala de Dolor Articular (EVA 0–10): <strong className="text-emerald-400">0 = Sin dolor (100% funcional)</strong> · <strong className="text-red-400">10 = Dolor máximo / incapacitante</strong>
+                  </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="bg-slate-900/60 border border-slate-800 rounded-xl p-2.5">
+                      <div className="flex items-center justify-between gap-2 mb-1">
+                        <label className="text-[10px] font-bold text-amber-300 uppercase">
+                          Dolor Rodilla / Rotuliano: <strong>{patellarPain}/10</strong>
+                        </label>
+                        <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded border ${PAIN_LEVEL_BADGE(patellarPain).cls}`}>
+                          {PAIN_LEVEL_BADGE(patellarPain).text}
+                        </span>
+                      </div>
+                      <input type="range" min="0" max="10" value={patellarPain} onChange={e => setPatellarPain(Number(e.target.value))} className="w-full accent-amber-500" />
+                    </div>
+                    <div className="bg-slate-900/60 border border-slate-800 rounded-xl p-2.5">
+                      <div className="flex items-center justify-between gap-2 mb-1">
+                        <label className="text-[10px] font-bold text-sky-300 uppercase">
+                          Dolor Hombro de Ataque: <strong>{shoulderPain}/10</strong>
+                        </label>
+                        <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded border ${PAIN_LEVEL_BADGE(shoulderPain).cls}`}>
+                          {PAIN_LEVEL_BADGE(shoulderPain).text}
+                        </span>
+                      </div>
+                      <input type="range" min="0" max="10" value={shoulderPain} onChange={e => setShoulderPain(Number(e.target.value))} className="w-full accent-sky-500" />
+                    </div>
                   </div>
                 </div>
 
                 <div className="grid grid-cols-2 gap-3 pt-1 border-t border-slate-800/80">
                   <div>
-                    <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">sRPE Sesión (1–10)</label>
+                    <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Esfuerzo sRPE (1 Suave – 10 Máx)</label>
                     <input type="number" min="1" max="10" value={sRpe} onChange={e => setSRpe(Number(e.target.value))} className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white" />
                   </div>
                   <div>
@@ -337,14 +448,14 @@ export const WellnessClinicalModal = ({ athlete, isOpen, onClose }) => {
                   Restricciones Activas al Planificar Sesiones
                 </label>
                 <div className="flex flex-wrap gap-1.5">
-                  {RESTRICTION_PRESETS.map(r => {
+                  {Array.from(new Set([...RESTRICTION_PRESETS, ...restrictedExercises])).map(r => {
                     const active = restrictedExercises.includes(r);
                     return (
                       <button
                         key={r}
                         type="button"
                         onClick={() => toggleRestriction(r)}
-                        className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all ${
+                        className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
                           active
                             ? 'bg-red-500/20 text-red-200 border-red-500/50'
                             : 'bg-slate-950 text-slate-400 border-slate-800 hover:border-slate-600'
@@ -354,6 +465,29 @@ export const WellnessClinicalModal = ({ athlete, isOpen, onClose }) => {
                       </button>
                     );
                   })}
+                </div>
+                <div className="flex gap-2 pt-1">
+                  <input
+                    type="text"
+                    value={customRestriction}
+                    onChange={e => setCustomRestriction(e.target.value)}
+                    onKeyDown={e => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleAddCustomRestriction();
+                      }
+                    }}
+                    placeholder="Agregar otra restricción personalizada (ej. Sin remate en salto)..."
+                    className="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-500"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleAddCustomRestriction}
+                    className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-amber-300 text-xs font-bold shrink-0 cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Añadir</span>
+                  </button>
                 </div>
               </div>
 
@@ -370,6 +504,7 @@ export const WellnessClinicalModal = ({ athlete, isOpen, onClose }) => {
                     className="bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white"
                   >
                     {INJURY_ZONES.map(z => <option key={z} value={z}>{z}</option>)}
+                    <option value={CUSTOM_ZONE_OPTION}>+ Otra lesión / zona personalizada...</option>
                   </select>
                   <input
                     type="number"
@@ -390,6 +525,15 @@ export const WellnessClinicalModal = ({ athlete, isOpen, onClose }) => {
                     <option value="resolved">Recuperado</option>
                   </select>
                 </div>
+                {newInjury.zone === CUSTOM_ZONE_OPTION && (
+                  <input
+                    type="text"
+                    value={newInjury.customZone}
+                    onChange={e => setNewInjury(p => ({ ...p, customZone: e.target.value }))}
+                    placeholder="Escribe el nombre de la lesión o zona afectada (ej. Esguince dedo pulgar izq.)..."
+                    className="w-full bg-slate-900 border border-red-500/50 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-red-400"
+                  />
+                )}
                 <div className="flex gap-2">
                   <input
                     type="text"

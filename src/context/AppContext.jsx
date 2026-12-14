@@ -56,6 +56,60 @@ import {
 } from '../utils/customThemeEngine';
 import { isSameExercise } from '../utils/vbtAnalysis';
 import { computeAthleteAchievements } from '../utils/achievementsEngine';
+import { parseLocalDate, toLocalISODate } from '../utils/dateUtils';
+
+const normalizeRecordDateISO = (rawDate) => {
+  if (!rawDate) return '';
+  if (typeof rawDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(rawDate.trim())) {
+    return rawDate.trim();
+  }
+  const parsed = parseLocalDate(rawDate, null);
+  if (!parsed || Number.isNaN(parsed.getTime())) return String(rawDate).slice(0, 10);
+  return toLocalISODate(parsed);
+};
+
+const buildRMContentSig = (r = {}) => {
+  const ex = String(r.exercise || '').toLowerCase().trim();
+  const w = Number((parseFloat(r.weight) || 0).toFixed(2));
+  const d = normalizeRecordDateISO(r.date);
+  return `${ex}|${w}|${d}`;
+};
+
+const buildPowerContentSig = (p = {}) => {
+  const ex = String(p.exercise || '').toLowerCase().trim();
+  const dist = Number((parseFloat(p.distance) || 0).toFixed(2));
+  const vel = Number((parseFloat(p.velocity) || 0).toFixed(3));
+  const load = Number((parseFloat(p.load) || 0).toFixed(2));
+  const d = normalizeRecordDateISO(p.date);
+  return `${ex}|${dist}|${vel}|${load}|${d}`;
+};
+
+const dedupeGymRecords = (rawList = [], sigBuilder) => {
+  // Ordenar poniendo primero los documentos originales (no 'shared_') para conservar el canónico
+  const ordered = [...rawList].sort((a, b) => {
+    const aShared = String(a.id || '').startsWith('shared_') ? 1 : 0;
+    const bShared = String(b.id || '').startsWith('shared_') ? 1 : 0;
+    return aShared - bShared;
+  });
+  const seen = new Map();
+  const uniqueList = [];
+  const duplicateIds = [];
+  const autoSyncDuplicateIds = [];
+
+  for (const item of ordered) {
+    const key = `${item.userId || ''}:::${sigBuilder(item)}`;
+    if (!seen.has(key)) {
+      seen.set(key, item.id);
+      uniqueList.push(item);
+    } else {
+      duplicateIds.push(item.id);
+      if (String(item.id || '').startsWith('shared_rm_sync_') || String(item.id || '').startsWith('shared_pwr_sync_')) {
+        autoSyncDuplicateIds.push(item.id);
+      }
+    }
+  }
+  return { uniqueList, duplicateIds, autoSyncDuplicateIds };
+};
 
 const AppContext = createContext();
 
@@ -341,6 +395,8 @@ export const AppProvider = ({ children }) => {
   });
   const [rmRecords, setRmRecords] = useState([]);
   const [powerRecords, setPowerRecords] = useState([]);
+  const [duplicateRmIds, setDuplicateRmIds] = useState([]);
+  const [duplicatePowerIds, setDuplicatePowerIds] = useState([]);
   const [sessions, setSessions] = useState([]);
   const [wellnessLogs, setWellnessLogs] = useState([]);
   const [mesocycles, setMesocycles] = useState([]);
@@ -1031,13 +1087,31 @@ export const AppProvider = ({ children }) => {
     }, (err) => console.warn("Aviso al cargar entrenadores:", err));
 
     const unsubRM = onSnapshot(refs.rmRecordsRef, (snapshot) => {
-      const list = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
-      setRmRecords(list);
+      const rawList = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+      const { uniqueList, duplicateIds, autoSyncDuplicateIds } = dedupeGymRecords(rawList, buildRMContentSig);
+      setRmRecords(uniqueList);
+      setDuplicateRmIds(duplicateIds);
+      if (autoSyncDuplicateIds.length > 0 && currentUser) {
+        const batch = writeBatch(db);
+        autoSyncDuplicateIds.slice(0, 400).forEach(dupId => {
+          batch.delete(doc(refs.rmRecordsRef, dupId));
+        });
+        batch.commit().catch(() => {});
+      }
     }, (err) => console.warn("Aviso al cargar 1RM:", err));
 
     const unsubPower = onSnapshot(refs.powerRecordsRef, (snapshot) => {
-      const list = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
-      setPowerRecords(list);
+      const rawList = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+      const { uniqueList, duplicateIds, autoSyncDuplicateIds } = dedupeGymRecords(rawList, buildPowerContentSig);
+      setPowerRecords(uniqueList);
+      setDuplicatePowerIds(duplicateIds);
+      if (autoSyncDuplicateIds.length > 0 && currentUser) {
+        const batch = writeBatch(db);
+        autoSyncDuplicateIds.slice(0, 400).forEach(dupId => {
+          batch.delete(doc(refs.powerRecordsRef, dupId));
+        });
+        batch.commit().catch(() => {});
+      }
     }, (err) => console.warn("Aviso al cargar potencia:", err));
 
     const unsubSessions = onSnapshot(refs.sessionsRef, (snapshot) => {
@@ -1846,6 +1920,37 @@ export const AppProvider = ({ children }) => {
       console.error(e);
       showNotification('Error al eliminar: ' + e.message, true);
       return false;
+    }
+  };
+
+  const duplicateRecordsCount = duplicateRmIds.length + duplicatePowerIds.length;
+
+  const purgeDuplicateRecords = async () => {
+    if (!currentUser) return 0;
+    const total = duplicateRmIds.length + duplicatePowerIds.length;
+    if (total === 0) {
+      showNotification('No hay registros duplicados pendientes de limpiar.');
+      return 0;
+    }
+    try {
+      const refs = getGymRefs(activeGymId);
+      const allOps = [
+        ...duplicateRmIds.map(id => doc(refs.rmRecordsRef, id)),
+        ...duplicatePowerIds.map(id => doc(refs.powerRecordsRef, id))
+      ];
+      // Firestore batch soporta hasta 500 operaciones por lote
+      for (let i = 0; i < allOps.length; i += 400) {
+        const chunk = allOps.slice(i, i + 400);
+        const batch = writeBatch(db);
+        chunk.forEach(ref => batch.delete(ref));
+        await batch.commit();
+      }
+      showNotification(`Se limpiaron ${total} registros duplicados de la base de datos.`);
+      return total;
+    } catch (e) {
+      console.error('Error limpiando duplicados:', e);
+      showNotification('Error al limpiar duplicados: ' + e.message, true);
+      return 0;
     }
   };
 
@@ -2944,7 +3049,7 @@ export const AppProvider = ({ children }) => {
                 avatarPreset: sourceBio.avatarPreset || bd.avatarPreset || '',
                 color: sourceBio.color || bd.color || '',
                 clinicalStatus: sourceBio.clinicalStatus || (bd.clinicalStatus && bd.clinicalStatus !== 'active' ? bd.clinicalStatus : ''),
-                restrictions: Array.from(new Set([...(sourceBio.restrictions || []), ...(Array.isArray(bd.restrictions) ? bd.restrictions : [])])),
+                restrictedExercises: Array.from(new Set([...(sourceBio.restrictedExercises || []), ...(Array.isArray(bd.restrictedExercises) ? bd.restrictedExercises : [])])),
                 injuries: (sourceBio.injuries && sourceBio.injuries.length > 0) ? sourceBio.injuries : (Array.isArray(bd.injuries) ? bd.injuries : [])
               };
             }
@@ -2983,7 +3088,7 @@ export const AppProvider = ({ children }) => {
           ...(!prevAth.height && sourceBio.height ? { height: sourceBio.height } : {}),
           ...(!prevAth.dob && sourceBio.dob ? { dob: sourceBio.dob } : {}),
           ...(!prevAth.clinicalStatus && sourceBio.clinicalStatus ? { clinicalStatus: sourceBio.clinicalStatus } : {}),
-          ...((!Array.isArray(prevAth.restrictions) || prevAth.restrictions.length === 0) && sourceBio.restrictions?.length > 0 ? { restrictions: sourceBio.restrictions } : {}),
+          ...((!Array.isArray(prevAth.restrictedExercises) || prevAth.restrictedExercises.length === 0) && sourceBio.restrictedExercises?.length > 0 ? { restrictedExercises: sourceBio.restrictedExercises } : {}),
           ...((!Array.isArray(prevAth.injuries) || prevAth.injuries.length === 0) && sourceBio.injuries?.length > 0 ? { injuries: sourceBio.injuries } : {}),
           ...(assignedGroup ? { groupIds: nextGroups } : {}),
           updatedAt: serverTimestamp()
@@ -3005,7 +3110,7 @@ export const AppProvider = ({ children }) => {
           photoUrl: defaultAvatarUrl,
           avatarPreset: defaultAvatarPreset,
           ...(sourceBio.clinicalStatus ? { clinicalStatus: sourceBio.clinicalStatus } : {}),
-          ...(sourceBio.restrictions?.length > 0 ? { restrictions: sourceBio.restrictions } : {}),
+          ...(sourceBio.restrictedExercises?.length > 0 ? { restrictedExercises: sourceBio.restrictedExercises } : {}),
           ...(sourceBio.injuries?.length > 0 ? { injuries: sourceBio.injuries } : {}),
           ...(assignedGroup ? { groupIds: [assignedGroup] } : { groupIds: [] }),
           createdAt: serverTimestamp(),
@@ -3713,10 +3818,13 @@ export const AppProvider = ({ children }) => {
         rmSnap.docs.forEach(d => {
           const r = d.data() || {};
           if (r.userId !== link.linkedAthleteId) return;
-          const sig = r.sharedRecordId || `${(r.exercise || '').toLowerCase().trim()}|${Number(r.weight) || 0}|${String(r.date || '').slice(0, 10)}`;
-          rmSigs.add(sig);
-          if (!rmPool.has(sig)) {
-            rmPool.set(sig, {
+          const contentSig = buildRMContentSig(r);
+          rmSigs.add(contentSig);
+          if (r.sharedRecordId) rmSigs.add(r.sharedRecordId);
+          // Preferir registro de origen no espejado como fuente canónica
+          const isMirroredDoc = String(d.id || '').startsWith('shared_');
+          if (!rmPool.has(contentSig) || !isMirroredDoc) {
+            rmPool.set(contentSig, {
               sharedRecordId: r.sharedRecordId || `rm_sync_${d.id}`,
               originGymId: r.originGymId || link.gymId,
               data: {
@@ -3724,7 +3832,7 @@ export const AppProvider = ({ children }) => {
                 weight: r.weight,
                 reps: r.reps || 1,
                 rpe: r.rpe ?? null,
-                date: r.date || '',
+                date: normalizeRecordDateISO(r.date) || r.date || '',
                 notes: r.notes || ''
               }
             });
@@ -3736,10 +3844,12 @@ export const AppProvider = ({ children }) => {
         pwrSnap.docs.forEach(d => {
           const p = d.data() || {};
           if (p.userId !== link.linkedAthleteId) return;
-          const sig = p.sharedRecordId || `${(p.exercise || '').toLowerCase().trim()}|${Number(p.distance) || 0}|${Number(p.velocity) || 0}|${Number(p.load) || 0}|${String(p.date || '').slice(0, 10)}`;
-          pwrSigs.add(sig);
-          if (!powerPool.has(sig)) {
-            powerPool.set(sig, {
+          const contentSig = buildPowerContentSig(p);
+          pwrSigs.add(contentSig);
+          if (p.sharedRecordId) pwrSigs.add(p.sharedRecordId);
+          const isMirroredDoc = String(d.id || '').startsWith('shared_');
+          if (!powerPool.has(contentSig) || !isMirroredDoc) {
+            powerPool.set(contentSig, {
               sharedRecordId: p.sharedRecordId || `pwr_sync_${d.id}`,
               originGymId: p.originGymId || link.gymId,
               data: {
@@ -3748,7 +3858,7 @@ export const AppProvider = ({ children }) => {
                 distance: p.distance ?? null,
                 load: p.load ?? null,
                 velocity: p.velocity ?? null,
-                date: p.date || ''
+                date: normalizeRecordDateISO(p.date) || p.date || ''
               }
             });
           }
@@ -3759,8 +3869,9 @@ export const AppProvider = ({ children }) => {
       let copied = 0;
       for (const link of links) {
         const refs = getGymRefs(link.gymId);
-        for (const [sig, entry] of rmPool.entries()) {
-          if (!perGymExistingRM[link.gymId].has(sig)) {
+        for (const [contentSig, entry] of rmPool.entries()) {
+          if (entry.originGymId === link.gymId) continue;
+          if (!perGymExistingRM[link.gymId].has(contentSig) && !perGymExistingRM[link.gymId].has(entry.sharedRecordId)) {
             await setDoc(doc(refs.rmRecordsRef, `shared_${entry.sharedRecordId}`), {
               ...entry.data,
               userId: link.linkedAthleteId,
@@ -3773,8 +3884,9 @@ export const AppProvider = ({ children }) => {
             copied++;
           }
         }
-        for (const [sig, entry] of powerPool.entries()) {
-          if (!perGymExistingPower[link.gymId].has(sig)) {
+        for (const [contentSig, entry] of powerPool.entries()) {
+          if (entry.originGymId === link.gymId) continue;
+          if (!perGymExistingPower[link.gymId].has(contentSig) && !perGymExistingPower[link.gymId].has(entry.sharedRecordId)) {
             await setDoc(doc(refs.powerRecordsRef, `shared_${entry.sharedRecordId}`), {
               ...entry.data,
               userId: link.linkedAthleteId,
@@ -3875,7 +3987,7 @@ export const AppProvider = ({ children }) => {
                 avatarPreset: sourceBio.avatarPreset || bd.avatarPreset || prevUserData.avatarPreset || '',
                 color: sourceBio.color || bd.color || prevUserData.color || '#ef4444',
                 clinicalStatus: sourceBio.clinicalStatus || (bd.clinicalStatus && bd.clinicalStatus !== 'active' ? bd.clinicalStatus : ''),
-                restrictions: Array.from(new Set([...(sourceBio.restrictions || []), ...(Array.isArray(bd.restrictions) ? bd.restrictions : [])])),
+                restrictedExercises: Array.from(new Set([...(sourceBio.restrictedExercises || []), ...(Array.isArray(bd.restrictedExercises) ? bd.restrictedExercises : [])])),
                 injuries: (sourceBio.injuries && sourceBio.injuries.length > 0) ? sourceBio.injuries : (Array.isArray(bd.injuries) ? bd.injuries : [])
               };
             }
@@ -3931,7 +4043,7 @@ export const AppProvider = ({ children }) => {
               ...(!hasOwnPhoto && fallbackAvatarUrl ? { avatarUrl: fallbackAvatarUrl, photoUrl: fallbackAvatarUrl, avatarType: fallbackAvatarType } : {}),
               ...(!prevAth.nickname && fallbackNickname ? { nickname: fallbackNickname } : {}),
               ...(!prevAth.clinicalStatus && sourceBio?.clinicalStatus ? { clinicalStatus: sourceBio.clinicalStatus } : {}),
-              ...((!Array.isArray(prevAth.restrictions) || prevAth.restrictions.length === 0) && sourceBio?.restrictions?.length > 0 ? { restrictions: sourceBio.restrictions } : {}),
+              ...((!Array.isArray(prevAth.restrictedExercises) || prevAth.restrictedExercises.length === 0) && sourceBio?.restrictedExercises?.length > 0 ? { restrictedExercises: sourceBio.restrictedExercises } : {}),
               ...((!Array.isArray(prevAth.injuries) || prevAth.injuries.length === 0) && sourceBio?.injuries?.length > 0 ? { injuries: sourceBio.injuries } : {}),
               updatedAt: serverTimestamp()
             });
@@ -3952,7 +4064,7 @@ export const AppProvider = ({ children }) => {
               color: sourceBio?.color || prevUserData.color || '#ef4444',
               avatarType: fallbackAvatarType,
               ...(sourceBio?.clinicalStatus ? { clinicalStatus: sourceBio.clinicalStatus } : {}),
-              ...(sourceBio?.restrictions?.length > 0 ? { restrictions: sourceBio.restrictions } : {}),
+              ...(sourceBio?.restrictedExercises?.length > 0 ? { restrictedExercises: sourceBio.restrictedExercises } : {}),
               ...(sourceBio?.injuries?.length > 0 ? { injuries: sourceBio.injuries } : {}),
               groupIds: [],
               createdAt: serverTimestamp(),
@@ -4677,6 +4789,8 @@ export const AppProvider = ({ children }) => {
       hasAccessToAthlete,
       rmRecords,
       powerRecords,
+      duplicateRecordsCount,
+      purgeDuplicateRecords,
       sessions,
       wellnessLogs,
       mesocycles,

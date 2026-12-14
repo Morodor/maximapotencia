@@ -1,8 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { useApp } from '../../context/AppContext';
-import { Calculator, Save, TrendingUp, Award, Trash2, Share2 } from 'lucide-react';
+import { Calculator, Save, TrendingUp, Award, Trash2, Share2, Activity } from 'lucide-react';
 import { PlateVisualizer } from '../common/PlateVisualizer';
 import { PRShareCardModal } from '../common/PRShareCardModal';
+import { ExerciseSearchSelect } from '../common/ExerciseSearchSelect';
+import { toLocalISODate } from '../../utils/dateUtils';
 
 export const RMView = () => {
   const {
@@ -11,6 +13,7 @@ export const RMView = () => {
     rmRecords,
     addRMRecord,
     deleteRMRecord,
+    addWellnessLog,
     isSuperAdmin,
     canInviteInActiveGym,
     isFreeSoloPlan,
@@ -35,7 +38,19 @@ export const RMView = () => {
   const [calcWeight, setCalcWeight] = useState('');
   const [calcReps, setCalcReps] = useState('');
   const [finalWeight, setFinalWeight] = useState('');
-  const [date, setDate] = useState(new Date().toISOString().split('T')[0]);
+  const [date, setDate] = useState(() => toLocalISODate(new Date()));
+
+  // Check-in opcional de Wellness / sRPE al registrar 1RM
+  const [includeWellness, setIncludeWellness] = useState(false);
+  const [wSrpe, setWSrpe] = useState(8);
+  const [wDuration, setWDuration] = useState(60);
+  const [wSleep, setWSleep] = useState(4);
+  const [wFatigue, setWFatigue] = useState(4);
+  const [wStress, setWStress] = useState(4);
+  const [wDoms, setWDoms] = useState(4);
+  const [wMood, setWMood] = useState(4);
+  const [wPatellar, setWPatellar] = useState(0);
+  const [wShoulder, setWShoulder] = useState(0);
 
   // Lista de ejercicios de fuerza, halterofilia (DLP) y complejos (Complexes)
   const availableExercises = [
@@ -73,6 +88,24 @@ export const RMView = () => {
     });
 
     if (ok) {
+      if (includeWellness) {
+        const athObj = athletes.find(a => a.id === selectedAthlete);
+        await addWellnessLog({
+          athleteId: selectedAthlete,
+          athleteName: athObj?.name || 'Atleta',
+          date,
+          sleep: Number(wSleep),
+          fatigue: Number(wFatigue),
+          stress: Number(wStress),
+          doms: Number(wDoms),
+          mood: Number(wMood),
+          patellarPain: Number(wPatellar),
+          shoulderPain: Number(wShoulder),
+          sRpe: Number(wSrpe),
+          durationMin: Number(wDuration),
+          sessionLoad: Math.round((Number(wSrpe) || 0) * (Number(wDuration) || 0))
+        });
+      }
       setFinalWeight('');
       setCalcWeight('');
       setCalcReps('');
@@ -126,17 +159,14 @@ export const RMView = () => {
             <label className="block text-xs font-semibold text-slate-300 mb-1.5 uppercase">
               Ejercicio *
             </label>
-            <select
+            <ExerciseSearchSelect
               required
               value={selectedExercise}
-              onChange={e => setSelectedExercise(e.target.value)}
-              className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3.5 py-2.5 text-white focus:outline-none focus:ring-2 focus:ring-red-500 text-sm"
-            >
-              <option value="">-- Selecciona un ejercicio --</option>
-              {availableExercises.map(ex => (
-                <option key={ex} value={ex}>{ex}</option>
-              ))}
-            </select>
+              onChange={setSelectedExercise}
+              options={availableExercises}
+              exercisesMap={exercises}
+              placeholder="Buscar ejercicio (ej. sentadilla, squat, prensa, clean)..."
+            />
           </div>
 
           {/* Calculadora Estimada Brzycki */}
@@ -210,6 +240,115 @@ export const RMView = () => {
               <PlateVisualizer targetWeight={parseFloat(finalWeight) || parseFloat(calcWeight) || 100} />
             </div>
           )}
+
+          {/* Check-in opcional de Wellness y sRPE junto con este 1RM */}
+          <div className="bg-slate-950/60 border border-slate-800 rounded-2xl p-4 space-y-3">
+            <label className="flex items-center justify-between gap-3 cursor-pointer select-none">
+              <span className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-emerald-400">
+                <Activity className="w-4 h-4 shrink-0" />
+                <span>Registrar Wellness / sRPE con este 1RM</span>
+              </span>
+              <input
+                type="checkbox"
+                checked={includeWellness}
+                onChange={e => setIncludeWellness(e.target.checked)}
+                className="w-4 h-4 accent-emerald-500 rounded cursor-pointer"
+              />
+            </label>
+
+            {includeWellness && (
+              <div className="pt-2 border-t border-slate-800 space-y-3">
+                <p className="text-[11px] text-slate-400">
+                  Wellness 1–5 (<strong className="text-slate-200">1 = Bajo · 5 = Óptimo</strong>) · Dolor 0–10 (<strong className="text-emerald-400">0 = Sin dolor</strong> · <strong className="text-red-400">10 = Dolor máximo</strong>)
+                </p>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">
+                      sRPE Toma de Marca (1–10)
+                    </label>
+                    <input
+                      type="number"
+                      min="1"
+                      max="10"
+                      value={wSrpe}
+                      onChange={e => setWSrpe(Number(e.target.value))}
+                      className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs font-mono font-bold text-white focus:outline-none focus:border-emerald-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">
+                      Duración (min) — {Math.round((Number(wSrpe) || 0) * (Number(wDuration) || 0))} AU
+                    </label>
+                    <input
+                      type="number"
+                      min="5"
+                      max="300"
+                      value={wDuration}
+                      onChange={e => setWDuration(Number(e.target.value))}
+                      className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs font-mono font-bold text-white focus:outline-none focus:border-emerald-500"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 text-[11px]">
+                  {[
+                    { label: 'Sueño', val: wSleep, set: setWSleep },
+                    { label: 'Energía', val: wFatigue, set: setWFatigue },
+                    { label: 'Calma / Estrés', val: wStress, set: setWStress },
+                    { label: 'Frescura DOMS', val: wDoms, set: setWDoms },
+                    { label: 'Ánimo / Ganas', val: wMood, set: setWMood }
+                  ].map(item => (
+                    <div key={item.label} className="bg-slate-900/80 border border-slate-800 rounded-xl p-2">
+                      <div className="flex justify-between text-slate-300 mb-0.5">
+                        <span className="truncate">{item.label}</span>
+                        <strong className="text-emerald-400 font-mono">{item.val}/5</strong>
+                      </div>
+                      <input
+                        type="range"
+                        min="1"
+                        max="5"
+                        value={item.val}
+                        onChange={e => item.set(Number(e.target.value))}
+                        className="w-full accent-emerald-500"
+                      />
+                    </div>
+                  ))}
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-[11px]">
+                  <div className="bg-slate-900/80 border border-slate-800 rounded-xl p-2">
+                    <div className="flex justify-between text-amber-300 mb-0.5">
+                      <span>Dolor Rodilla (0 = Sin dolor)</span>
+                      <strong className="font-mono">{wPatellar}/10</strong>
+                    </div>
+                    <input
+                      type="range"
+                      min="0"
+                      max="10"
+                      value={wPatellar}
+                      onChange={e => setWPatellar(Number(e.target.value))}
+                      className="w-full accent-amber-500"
+                    />
+                  </div>
+                  <div className="bg-slate-900/80 border border-slate-800 rounded-xl p-2">
+                    <div className="flex justify-between text-sky-300 mb-0.5">
+                      <span>Dolor Hombro (0 = Sin dolor)</span>
+                      <strong className="font-mono">{wShoulder}/10</strong>
+                    </div>
+                    <input
+                      type="range"
+                      min="0"
+                      max="10"
+                      value={wShoulder}
+                      onChange={e => setWShoulder(Number(e.target.value))}
+                      className="w-full accent-sky-500"
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
 
           <button
             type="submit"

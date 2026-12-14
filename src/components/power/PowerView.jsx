@@ -4,6 +4,7 @@ import { Zap, Save, Trash2, Award, Camera, Edit3, History, ArrowRight, Sparkles 
 import { getVelocityZone } from '../../utils/vbtAnalysis';
 import { BarbellCameraTracker } from './BarbellCameraTracker';
 import { SpeedTrackerModal } from './SpeedTrackerModal';
+import { ExerciseSearchSelect } from '../common/ExerciseSearchSelect';
 
 export const PowerView = () => {
   const {
@@ -246,17 +247,14 @@ export const PowerView = () => {
                   <label className="block text-xs font-semibold text-slate-300 mb-1.5 uppercase">
                     Ejercicio *
                   </label>
-                  <select
+                  <ExerciseSearchSelect
                     required
                     value={selectedExercise}
-                    onChange={e => setSelectedExercise(e.target.value)}
-                    className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3.5 py-2.5 text-white focus:outline-none focus:ring-2 focus:ring-red-500 text-sm"
-                  >
-                    <option value="">-- Selecciona --</option>
-                    {categoryExercises.map(ex => (
-                      <option key={ex} value={ex}>{ex}</option>
-                    ))}
-                  </select>
+                    onChange={setSelectedExercise}
+                    options={categoryExercises}
+                    exercisesMap={exercises}
+                    placeholder="Buscar ejercicio..."
+                  />
                 </div>
               </div>
 

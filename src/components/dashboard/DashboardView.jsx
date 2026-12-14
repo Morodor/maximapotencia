@@ -32,6 +32,7 @@ import { RadarChart } from '../reports/RadarChart';
 import { UserAvatar } from '../common/UserAvatar';
 import { AthleteProfileModal } from '../athletes/AthleteProfileModal';
 import { WellnessClinicalModal } from '../athletes/WellnessClinicalModal';
+import { WellnessAthletePicker } from '../athletes/WellnessAthletePicker';
 import { AthleteReportModal } from '../reports/AthleteReportModal';
 import { GroupReportModal } from '../reports/GroupReportModal';
 import { PRShareCardModal } from '../common/PRShareCardModal';
@@ -67,6 +68,7 @@ export const DashboardView = () => {
     hasAccessToGroup,
     linkedAthlete,
     isFreeSoloPlan,
+    canInviteInActiveGym,
     setIsJoinModalOpen,
     showNotification
   } = useApp();
@@ -83,6 +85,7 @@ export const DashboardView = () => {
   // Modales directos desde el Command Center
   const [profileAthlete, setProfileAthlete] = useState(null);
   const [wellnessAthlete, setWellnessAthlete] = useState(null);
+  const [isWellnessPickerOpen, setIsWellnessPickerOpen] = useState(false);
   const [reportAthlete, setReportAthlete] = useState(null);
   const [reportGroup, setReportGroup] = useState(null);
   const [sharePRData, setSharePRData] = useState(null);
@@ -326,12 +329,28 @@ export const DashboardView = () => {
                   setIsJoinModalOpen(true);
                   return;
                 }
-                const targetAth = linkedAthlete || filteredAthletes[0] || accessibleAthletes[0];
-                if (!targetAth) {
-                  showNotification('Registra primero al menos un atleta para hacer el Check-in Wellness.', true);
+                const isStaff = Boolean(isSuperAdmin || canInviteInActiveGym);
+
+                // Atleta (no entrenador): solo puede hacer SU propio check-in
+                if (!isStaff) {
+                  if (!linkedAthlete) {
+                    showNotification('Tu cuenta aún no está vinculada a una ficha de atleta en esta sede.', true);
+                    return;
+                  }
+                  setWellnessAthlete(linkedAthlete);
                   return;
                 }
-                setWellnessAthlete(targetAth);
+
+                // Entrenador / admin: elige a qué atleta (respeta la cuadrilla seleccionada en Vista)
+                if (filteredAthletes.length === 0) {
+                  showNotification('No hay atletas en esta vista para hacer el Check-in Wellness.', true);
+                  return;
+                }
+                if (filteredAthletes.length === 1) {
+                  setWellnessAthlete(filteredAthletes[0]);
+                  return;
+                }
+                setIsWellnessPickerOpen(true);
               }}
               className="flex items-center justify-center gap-1.5 bg-emerald-600/15 hover:bg-emerald-600/25 text-emerald-300 border border-emerald-500/40 font-bold text-xs px-3.5 py-2.5 rounded-xl transition-all active:scale-95 whitespace-nowrap"
               title="Check-in rápido de Wellness, Rodilla/Hombro y ACWR (15s)"
@@ -1183,12 +1202,22 @@ export const DashboardView = () => {
         prData={sharePRData}
       />
 
-      {wellnessAthlete && (
-        <WellnessClinicalModal
-          athlete={wellnessAthlete}
-          onClose={() => setWellnessAthlete(null)}
-        />
-      )}
+      <WellnessAthletePicker
+        isOpen={isWellnessPickerOpen}
+        onClose={() => setIsWellnessPickerOpen(false)}
+        athletes={filteredAthletes}
+        scopeLabel={selectedGroupFilter === 'all' ? 'Todos los atletas' : `Cuadrilla: ${activeGroup?.name || ''}`}
+        onPick={(ath) => {
+          setIsWellnessPickerOpen(false);
+          setWellnessAthlete(ath);
+        }}
+      />
+
+      <WellnessClinicalModal
+        athlete={wellnessAthlete}
+        isOpen={!!wellnessAthlete}
+        onClose={() => setWellnessAthlete(null)}
+      />
     </div>
   );
 };

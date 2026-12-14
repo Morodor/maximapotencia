@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { isSameExercise } from '../../utils/vbtAnalysis';
 import { roundToPlate } from '../../utils/sportsScienceEngine';
+import { ExerciseSearchSelect } from '../common/ExerciseSearchSelect';
 import {
   Layers,
   Plus,
@@ -207,13 +208,15 @@ export const MesocyclePlanner = () => {
                 placeholder="Día 1 (MD-4)"
                 className="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-xs text-white"
               />
-              <select
+              <ExerciseSearchSelect
+                size="sm"
                 value={newRow.exercise}
-                onChange={e => setNewRow(p => ({ ...p, exercise: e.target.value }))}
-                className="col-span-2 bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-xs text-white"
-              >
-                {allExerciseNames.map(ex => <option key={ex} value={ex}>{ex}</option>)}
-              </select>
+                onChange={val => setNewRow(p => ({ ...p, exercise: val }))}
+                options={allExerciseNames}
+                exercisesMap={exercises}
+                placeholder="Buscar ejercicio..."
+                className="col-span-2"
+              />
               <input
                 type="text"
                 value={`${newRow.sets}x${newRow.reps}`}
