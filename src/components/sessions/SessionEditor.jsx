@@ -87,6 +87,10 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
         id: isDuplicating ? (Date.now() + i) : (b?.id || (Date.now() + i)),
         exercises: normalizeBlockExercises(b?.exercises),
         notes: typeof b?.notes === 'string' ? b.notes : '',
+        sets: b?.sets || '',
+        reps: b?.reps || '',
+        setScheme: b?.setScheme || (Array.isArray(b?.setDetails) && b.setDetails.length > 0 ? 'variable' : 'uniform'),
+        setDetails: Array.isArray(b?.setDetails) ? b.setDetails : [],
         percentage: b?.percentage || '',
         fixedWeightKg: b?.fixedWeightKg || ''
       }));
@@ -96,6 +100,10 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
         id: Date.now(),
         exercises: normalizeBlockExercises(sourceSession.exercises),
         notes: '',
+        sets: '',
+        reps: '',
+        setScheme: 'uniform',
+        setDetails: [],
         percentage: ''
       }];
     }
@@ -107,6 +115,15 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
   const [currentBlockExercises, setCurrentBlockExercises] = useState([]);
   const [selectedExercise, setSelectedExercise] = useState('');
   const [sessionNotes, setSessionNotes] = useState('');
+  const [setScheme, setSetScheme] = useState('uniform'); // 'uniform' | 'variable'
+  const [blockSets, setBlockSets] = useState('4');
+  const [blockReps, setBlockReps] = useState('5');
+  const [setDetails, setSetDetails] = useState([
+    { reps: '5', mode: 'pct', value: '70' },
+    { reps: '4', mode: 'pct', value: '75' },
+    { reps: '3', mode: 'pct', value: '80' },
+    { reps: '2', mode: 'pct', value: '85' }
+  ]);
   const [loadMode, setLoadMode] = useState('pct'); // 'pct' | 'kg'
   const [blockPercentage, setBlockPercentage] = useState('');
   const [blockFixedWeight, setBlockFixedWeight] = useState('');
@@ -223,6 +240,10 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
       blocks: sessionBlocks.map(b => ({
         exercises: normalizeBlockExercises(b.exercises),
         notes: b.notes || '',
+        sets: b.sets || '',
+        reps: b.reps || '',
+        setScheme: b.setScheme || 'uniform',
+        setDetails: Array.isArray(b.setDetails) ? b.setDetails : [],
         percentage: b.percentage || '',
         fixedWeightKg: b.fixedWeightKg || ''
       })),
@@ -242,6 +263,10 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
       id: baseTime + i,
       exercises: normalizeBlockExercises(b.exercises),
       notes: b.notes || '',
+      sets: b.sets || '',
+      reps: b.reps || '',
+      setScheme: b.setScheme || (Array.isArray(b.setDetails) && b.setDetails.length > 0 ? 'variable' : 'uniform'),
+      setDetails: Array.isArray(b.setDetails) ? b.setDetails : [],
       percentage: b.percentage || '',
       fixedWeightKg: b.fixedWeightKg || ''
     }));
@@ -324,6 +349,17 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
     setEditingBlockId(block.id);
     setCurrentBlockExercises(normalizeBlockExercises(block.exercises));
     setSessionNotes(typeof block.notes === 'string' ? block.notes : '');
+    const isVar = block.setScheme === 'variable' || (Array.isArray(block.setDetails) && block.setDetails.length > 0);
+    setSetScheme(isVar ? 'variable' : 'uniform');
+    setBlockSets(block.sets ? String(block.sets) : '4');
+    setBlockReps(block.reps ? String(block.reps) : '5');
+    if (Array.isArray(block.setDetails) && block.setDetails.length > 0) {
+      setSetDetails(block.setDetails.map(sd => ({
+        reps: String(sd.reps ?? '3'),
+        mode: sd.mode === 'kg' ? 'kg' : 'pct',
+        value: String(sd.value ?? '')
+      })));
+    }
     if (block.fixedWeightKg) {
       setLoadMode('kg');
       setBlockFixedWeight(String(block.fixedWeightKg));
@@ -341,52 +377,112 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
     setCurrentBlockExercises([]);
     setSessionNotes('');
     setSelectedExercise('');
+    setSetScheme('uniform');
+    setBlockSets('4');
+    setBlockReps('5');
     setLoadMode('pct');
     setBlockPercentage('');
     setBlockFixedWeight('');
     setActivePlatePreview(null);
   };
 
+  // Helpers para series progresivas/variables
+  const handleAddVariableSet = () => {
+    setSetDetails(prev => {
+      const last = prev[prev.length - 1] || { reps: '3', mode: loadMode, value: loadMode === 'pct' ? '80' : '60' };
+      return [...prev, { ...last }];
+    });
+  };
+
+  const handleUpdateVariableSet = (idx, field, val) => {
+    setSetDetails(prev => prev.map((row, i) => (i === idx ? { ...row, [field]: val } : row)));
+  };
+
+  const handleRemoveVariableSet = (idx) => {
+    setSetDetails(prev => (prev.length > 1 ? prev.filter((_, i) => i !== idx) : prev));
+  };
+
+  const applyVariablePreset = (presetType) => {
+    if (presetType === 'pyramid') {
+      setSetDetails([
+        { reps: '5', mode: 'pct', value: '65' },
+        { reps: '4', mode: 'pct', value: '72' },
+        { reps: '3', mode: 'pct', value: '78' },
+        { reps: '2', mode: 'pct', value: '84' },
+        { reps: '1', mode: 'pct', value: '90' }
+      ]);
+    } else if (presetType === 'ramp') {
+      setSetDetails([
+        { reps: '5', mode: 'pct', value: '60' },
+        { reps: '3', mode: 'pct', value: '70' },
+        { reps: '3', mode: 'pct', value: '80' },
+        { reps: '3', mode: 'pct', value: '80' },
+        { reps: '3', mode: 'pct', value: '80' }
+      ]);
+    } else if (presetType === 'drop') {
+      setSetDetails([
+        { reps: '3', mode: 'pct', value: '85' },
+        { reps: '3', mode: 'pct', value: '85' },
+        { reps: '5', mode: 'pct', value: '75' },
+        { reps: '5', mode: 'pct', value: '75' }
+      ]);
+    }
+  };
+
   // Guarda o actualiza un bloque en la sesión
   const saveBlockToSession = () => {
     if (currentBlockExercises.length === 0) return;
 
-    const parsedFixedKg = loadMode === 'kg' ? parseFloat(blockFixedWeight) : NaN;
-    const resolvedFixedKg = !Number.isNaN(parsedFixedKg) && parsedFixedKg > 0 ? parsedFixedKg : null;
-    const resolvedPct = loadMode === 'pct' ? (effectivePct || null) : null;
+    let resolvedSets = blockSets ? String(blockSets).trim() : '';
+    let resolvedReps = blockReps ? String(blockReps).trim() : '';
+    let resolvedFixedKg = null;
+    let resolvedPct = null;
+    let resolvedSetDetails = [];
+
+    if (setScheme === 'variable') {
+      resolvedSetDetails = setDetails
+        .filter(sd => String(sd.reps || '').trim() !== '' || String(sd.value || '').trim() !== '')
+        .map(sd => ({
+          reps: String(sd.reps || '1').trim(),
+          mode: sd.mode === 'kg' ? 'kg' : 'pct',
+          value: String(sd.value || '').trim()
+        }));
+      resolvedSets = String(resolvedSetDetails.length || 1);
+      resolvedReps = resolvedSetDetails.map(sd => sd.reps).join('-');
+      const maxPct = Math.max(0, ...resolvedSetDetails.filter(s => s.mode === 'pct').map(s => parseFloat(s.value) || 0));
+      const maxKg = Math.max(0, ...resolvedSetDetails.filter(s => s.mode === 'kg').map(s => parseFloat(s.value) || 0));
+      resolvedPct = maxPct > 0 ? maxPct : null;
+      resolvedFixedKg = maxKg > 0 ? maxKg : null;
+    } else {
+      const parsedFixedKg = loadMode === 'kg' ? parseFloat(blockFixedWeight) : NaN;
+      resolvedFixedKg = !Number.isNaN(parsedFixedKg) && parsedFixedKg > 0 ? parsedFixedKg : null;
+      resolvedPct = loadMode === 'pct' ? (effectivePct || null) : null;
+    }
+
+    const blockPayload = {
+      exercises: [...currentBlockExercises],
+      notes: sessionNotes,
+      sets: resolvedSets,
+      reps: resolvedReps,
+      setScheme,
+      setDetails: resolvedSetDetails,
+      percentage: resolvedPct,
+      fixedWeightKg: resolvedFixedKg
+    };
 
     if (editingBlockId !== null) {
-      // Actualizar bloque existente
-      setSessionBlocks(sessionBlocks.map(b => {
-        if (b.id === editingBlockId) {
-          return {
-            ...b,
-            exercises: [...currentBlockExercises],
-            notes: sessionNotes,
-            percentage: resolvedPct,
-            fixedWeightKg: resolvedFixedKg
-          };
-        }
-        return b;
-      }));
+      setSessionBlocks(sessionBlocks.map(b => (b.id === editingBlockId ? { ...b, ...blockPayload } : b)));
       setEditingBlockId(null);
     } else {
-      // Agregar nuevo bloque
-      setSessionBlocks([
-        ...sessionBlocks,
-        {
-          id: Date.now(),
-          exercises: [...currentBlockExercises],
-          notes: sessionNotes,
-          percentage: resolvedPct,
-          fixedWeightKg: resolvedFixedKg
-        }
-      ]);
+      setSessionBlocks([...sessionBlocks, { id: Date.now(), ...blockPayload }]);
     }
 
     setCurrentBlockExercises([]);
     setSessionNotes('');
     setSelectedExercise('');
+    setSetScheme('uniform');
+    setBlockSets('4');
+    setBlockReps('5');
     setBlockPercentage('');
     setBlockFixedWeight('');
     setActivePlatePreview(null);
@@ -1041,46 +1137,141 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
             </div>
           </div>
 
-          {/* Intensidad %1RM o Peso Fijo (kg) + Asistente de Barra Olímpica */}
-          <div className="bg-slate-800/50 border border-slate-700/60 rounded-xl p-3 space-y-3">
+          {/* Series, Repeticiones & Intensidad (%1RM / Peso Fijo kg / Por Serie) */}
+          <div className="bg-slate-800/50 border border-slate-700/60 rounded-xl p-3.5 space-y-3.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-xs font-bold text-slate-300 flex items-center gap-1.5">
                 <Calculator className="w-3.5 h-3.5 text-amber-400" />
-                <span>{loadMode === 'pct' ? 'Intensidad Objetivo (%1RM)' : 'Peso Fijo Objetivo (kg)'}</span>
+                <span>2. Series, Repeticiones y Carga</span>
               </span>
 
-              {/* Selector de modo: %1RM vs Peso Fijo kg */}
+              {/* Selector de Esquema: Series Iguales vs Por Serie / Pirámide */}
               <div className="inline-flex items-center bg-slate-900 border border-slate-700 rounded-lg p-0.5">
                 <button
                   type="button"
-                  onClick={() => {
-                    setLoadMode('pct');
-                    setActivePlatePreview(null);
-                  }}
+                  onClick={() => setSetScheme('uniform')}
                   className={`px-2.5 py-1 rounded-md text-[11px] font-black transition-colors cursor-pointer ${
-                    loadMode === 'pct'
-                      ? 'bg-amber-500 text-slate-950 shadow'
+                    setScheme === 'uniform'
+                      ? 'bg-red-600 text-white shadow'
                       : 'text-slate-400 hover:text-white'
                   }`}
                 >
-                  % 1RM
+                  Series Iguales
                 </button>
                 <button
                   type="button"
-                  onClick={() => {
-                    setLoadMode('kg');
-                    setActivePlatePreview(null);
-                  }}
+                  onClick={() => setSetScheme('variable')}
                   className={`px-2.5 py-1 rounded-md text-[11px] font-black transition-colors cursor-pointer ${
-                    loadMode === 'kg'
-                      ? 'bg-emerald-500 text-slate-950 shadow'
+                    setScheme === 'variable'
+                      ? 'bg-sky-500 text-slate-950 shadow'
                       : 'text-slate-400 hover:text-white'
                   }`}
                 >
-                  Peso Fijo (kg)
+                  Por Serie / Pirámide
                 </button>
               </div>
             </div>
+
+            {setScheme === 'uniform' && (
+              <div className="space-y-3">
+                {/* Series y Repeticiones rápidas */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-2.5 rounded-xl bg-slate-900/60 border border-slate-800">
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="text-[10px] font-bold text-slate-400 uppercase">Series</label>
+                      <div className="flex gap-1">
+                        {['2', '3', '4', '5', '6'].map(n => (
+                          <button
+                            key={n}
+                            type="button"
+                            onClick={() => setBlockSets(n)}
+                            className={`px-1.5 py-0.5 rounded text-[10px] font-mono font-bold border transition-colors ${
+                              blockSets === n
+                                ? 'bg-red-600 border-red-500 text-white'
+                                : 'bg-slate-800 border-slate-700 text-slate-400 hover:text-white'
+                            }`}
+                          >
+                            {n}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <input
+                      type="text"
+                      value={blockSets}
+                      onChange={e => setBlockSets(e.target.value)}
+                      placeholder="Ej. 4"
+                      className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white font-mono font-bold focus:outline-none focus:ring-2 focus:ring-red-500"
+                    />
+                  </div>
+
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="text-[10px] font-bold text-slate-400 uppercase">Repeticiones</label>
+                      <div className="flex gap-1">
+                        {['1', '2', '3', '5', '8', '10'].map(r => (
+                          <button
+                            key={r}
+                            type="button"
+                            onClick={() => setBlockReps(r)}
+                            className={`px-1.5 py-0.5 rounded text-[10px] font-mono font-bold border transition-colors ${
+                              blockReps === r
+                                ? 'bg-red-600 border-red-500 text-white'
+                                : 'bg-slate-800 border-slate-700 text-slate-400 hover:text-white'
+                            }`}
+                          >
+                            {r}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <input
+                      type="text"
+                      value={blockReps}
+                      onChange={e => setBlockReps(e.target.value)}
+                      placeholder="Ej. 5 o 2+1"
+                      className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white font-mono font-bold focus:outline-none focus:ring-2 focus:ring-red-500"
+                    />
+                  </div>
+                </div>
+
+                {/* Carga: % 1RM vs Peso Fijo kg */}
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                  <span className="text-[11px] font-bold text-slate-400">
+                    {loadMode === 'pct' ? 'Intensidad (%1RM)' : 'Peso Fijo (kg)'}
+                  </span>
+
+                  <div className="inline-flex items-center bg-slate-900 border border-slate-700 rounded-lg p-0.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setLoadMode('pct');
+                        setActivePlatePreview(null);
+                      }}
+                      className={`px-2.5 py-1 rounded-md text-[11px] font-black transition-colors cursor-pointer ${
+                        loadMode === 'pct'
+                          ? 'bg-amber-500 text-slate-950 shadow'
+                          : 'text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      % 1RM
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setLoadMode('kg');
+                        setActivePlatePreview(null);
+                      }}
+                      className={`px-2.5 py-1 rounded-md text-[11px] font-black transition-colors cursor-pointer ${
+                        loadMode === 'kg'
+                          ? 'bg-emerald-500 text-slate-950 shadow'
+                          : 'text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      Peso Fijo (kg)
+                    </button>
+                  </div>
+                </div>
 
             {loadMode === 'pct' ? (
               <>
@@ -1187,8 +1378,147 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
                 )}
               </div>
             )}
+            </div>
+            )}
 
-            {loadMode === 'pct' && effectivePct && currentBlockExercises.length > 0 && (
+            {setScheme === 'variable' && (
+              <div className="space-y-3">
+                {/* Plantillas rápidas de progresión por serie */}
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => applyVariablePreset('pyramid')}
+                      className="px-2 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[10px] font-bold text-sky-300 transition-colors"
+                    >
+                      Pirámide (5-4-3-2-1)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => applyVariablePreset('ramp')}
+                      className="px-2 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[10px] font-bold text-amber-300 transition-colors"
+                    >
+                      Aprox + 3x3 @80%
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => applyVariablePreset('drop')}
+                      className="px-2 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[10px] font-bold text-emerald-300 transition-colors"
+                    >
+                      Onda 85% → 75%
+                    </button>
+                  </div>
+
+                  {athletes.length > 0 && (
+                    <select
+                      value={calcAthleteId}
+                      onChange={e => setCalcAthleteId(e.target.value)}
+                      className="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-[11px] text-white font-semibold max-w-[160px] truncate"
+                      title="Atleta de referencia para calcular kg desde %"
+                    >
+                      {athletes.map(a => (
+                        <option key={a.id} value={a.id}>{a.name}</option>
+                      ))}
+                    </select>
+                  )}
+                </div>
+
+                {/* Filas editables por serie */}
+                <div className="space-y-1.5">
+                  <div className="grid grid-cols-12 gap-1.5 px-2 text-[10px] font-bold uppercase text-slate-400">
+                    <span className="col-span-2">Serie</span>
+                    <span className="col-span-3">Reps</span>
+                    <span className="col-span-2 text-center">Tipo</span>
+                    <span className="col-span-4">Carga / %</span>
+                    <span className="col-span-1" />
+                  </div>
+
+                  {setDetails.map((sd, sIdx) => {
+                    const firstEx = currentBlockExercises[0] || '';
+                    const targetAthId = calcAthleteId || selectedAttendees[0] || athletes[0]?.id;
+                    let autoKg = null;
+                    if (sd.mode === 'pct' && firstEx && targetAthId && parseFloat(sd.value) > 0) {
+                      const norm = firstEx.trim().toLowerCase();
+                      const bestRM = (rmRecords || [])
+                        .filter(r => r.userId === targetAthId && String(r.exercise || '').trim().toLowerCase() === norm)
+                        .reduce((m, r) => Math.max(m, parseFloat(r.weight) || 0), 0);
+                      if (bestRM > 0) {
+                        autoKg = Math.round((bestRM * parseFloat(sd.value) / 100) * 2) / 2;
+                      }
+                    }
+
+                    return (
+                      <div
+                        key={sIdx}
+                        className="grid grid-cols-12 gap-1.5 items-center bg-slate-900/80 border border-slate-800 rounded-xl px-2 py-1.5"
+                      >
+                        <span className="col-span-2 text-xs font-black font-mono text-sky-400">
+                          S{sIdx + 1}
+                        </span>
+
+                        <input
+                          type="text"
+                          value={sd.reps}
+                          onChange={e => handleUpdateVariableSet(sIdx, 'reps', e.target.value)}
+                          placeholder="3"
+                          className="col-span-3 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs font-mono font-bold text-white text-center focus:outline-none focus:border-sky-500"
+                        />
+
+                        <button
+                          type="button"
+                          onClick={() => handleUpdateVariableSet(sIdx, 'mode', sd.mode === 'pct' ? 'kg' : 'pct')}
+                          className={`col-span-2 py-1 rounded-lg text-[10px] font-black border transition-colors cursor-pointer ${
+                            sd.mode === 'pct'
+                              ? 'bg-amber-500/15 border-amber-500/40 text-amber-300'
+                              : 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                          }`}
+                          title="Cambiar entre % 1RM y kg fijos"
+                        >
+                          {sd.mode === 'pct' ? '%1RM' : 'kg'}
+                        </button>
+
+                        <div className="col-span-4 flex items-center gap-1">
+                          <input
+                            type="number"
+                            step="0.5"
+                            value={sd.value}
+                            onChange={e => handleUpdateVariableSet(sIdx, 'value', e.target.value)}
+                            placeholder={sd.mode === 'pct' ? '80' : '60'}
+                            className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs font-mono font-bold text-white text-center focus:outline-none focus:border-amber-500"
+                          />
+                          {autoKg && (
+                            <span className="text-[10px] font-mono text-emerald-400 shrink-0" title={`Calculado para ${firstEx}`}>
+                              {autoKg}kg
+                            </span>
+                          )}
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveVariableSet(sIdx)}
+                          disabled={setDetails.length <= 1}
+                          className="col-span-1 flex justify-center text-slate-500 hover:text-red-400 disabled:opacity-30"
+                          title="Quitar serie"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleAddVariableSet}
+                  className="w-full py-2 rounded-xl border border-dashed border-sky-500/40 bg-sky-500/10 hover:bg-sky-500/20 text-sky-300 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Agregar Serie ({setDetails.length + 1})</span>
+                </button>
+              </div>
+            )}
+
+            {setScheme === 'uniform' && loadMode === 'pct' && effectivePct && currentBlockExercises.length > 0 && (
               <div className="pt-2.5 border-t border-slate-700/70 space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
@@ -1340,14 +1670,23 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
                     }`}
                   >
                     <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2 mb-0.5">
+                      <div className="flex flex-wrap items-center gap-1.5 mb-1">
                         <span className="text-xs font-bold text-red-400">Bloque #{idx + 1}</span>
-                        {b.percentage && (
+                        {b.setScheme === 'variable' && Array.isArray(b.setDetails) && b.setDetails.length > 0 ? (
+                          <span className="text-[10px] font-mono bg-sky-500/15 text-sky-300 border border-sky-500/30 px-1.5 py-0.5 rounded font-bold">
+                            {b.setDetails.length} series variables
+                          </span>
+                        ) : (b.sets || b.reps) ? (
+                          <span className="text-[10px] font-mono bg-slate-900 text-slate-200 border border-slate-700 px-1.5 py-0.5 rounded font-bold">
+                            {b.sets || 3}×{b.reps || 5}
+                          </span>
+                        ) : null}
+                        {b.setScheme !== 'variable' && b.percentage && (
                           <span className="text-[10px] font-mono bg-amber-500/15 text-amber-300 border border-amber-500/30 px-1.5 py-0.5 rounded font-bold">
                             {b.percentage}% 1RM
                           </span>
                         )}
-                        {b.fixedWeightKg && (
+                        {b.setScheme !== 'variable' && b.fixedWeightKg && (
                           <span className="text-[10px] font-mono bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 px-1.5 py-0.5 rounded font-bold">
                             {b.fixedWeightKg} kg
                           </span>
@@ -1363,6 +1702,11 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
                           ? normalizeBlockExercises(b.exercises).join(' + ')
                           : <span className="text-slate-500 italic">Bloque sin ejercicios (toca editar o eliminar)</span>}
                       </p>
+                      {b.setScheme === 'variable' && Array.isArray(b.setDetails) && b.setDetails.length > 0 && (
+                        <p className="text-[11px] font-mono text-sky-300/90 mt-1 break-words">
+                          {b.setDetails.map((sd, i) => `S${i + 1}: ${sd.reps}r@${sd.value}${sd.mode === 'kg' ? 'kg' : '%'}`).join(' · ')}
+                        </p>
+                      )}
                       {b.notes && (
                         <p className="text-xs text-slate-400 mt-1 break-words italic">
                           {b.notes}

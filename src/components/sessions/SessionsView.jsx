@@ -162,9 +162,16 @@ export const SessionsView = () => {
           .filter(Boolean);
         const exName = exList.length > 0 ? exList.join(' + ') : 'Ejercicio';
         text += `\n*Bloque ${idx + 1}:* ${exName}\n`;
-        if (b.percentage) text += `• Intensidad: @ ${b.percentage}% 1RM\n`;
-        if (b.fixedWeightKg) text += `• Carga fija: ${b.fixedWeightKg} kg\n`;
-        if (b.sets || b.reps) text += `• Series y Reps: ${b.sets || 3}x${b.reps || 5}\n`;
+        if (b.setScheme === 'variable' && Array.isArray(b.setDetails) && b.setDetails.length > 0) {
+          text += `• Progresión por serie:\n`;
+          b.setDetails.forEach((sd, sIdx) => {
+            text += `  - Serie ${sIdx + 1}: ${sd.reps} reps @ ${sd.value}${sd.mode === 'kg' ? ' kg' : '% 1RM'}\n`;
+          });
+        } else {
+          if (b.percentage) text += `• Intensidad: @ ${b.percentage}% 1RM\n`;
+          if (b.fixedWeightKg) text += `• Carga fija: ${b.fixedWeightKg} kg\n`;
+          if (b.sets || b.reps) text += `• Series y Reps: ${b.sets || 3}x${b.reps || 5}\n`;
+        }
         if (b.intensity) text += `• Carga / Intensidad: ${b.intensity}\n`;
         if (b.velocityTarget) text += `• Objetivo VBT: > ${b.velocityTarget} m/s\n`;
         if (b.notes) text += `• Notas: ${b.notes}\n`;
@@ -276,10 +283,13 @@ export const SessionsView = () => {
                 const exNames = (Array.isArray(b?.exercises) ? b.exercises : (b?.exercises ? [b.exercises] : []))
                   .map(ex => typeof ex === 'string' ? ex : (ex?.name || ex?.exercise || ex?.title || ''))
                   .filter(Boolean);
+                const schemeTxt = (b.setScheme === 'variable' && Array.isArray(b.setDetails) && b.setDetails.length > 0)
+                  ? ` (${b.setDetails.map(sd => `${sd.reps}@${sd.value}${sd.mode === 'kg' ? 'kg' : '%'}`).join(' / ')})`
+                  : `${b.sets || b.reps ? ` ${b.sets || 3}×${b.reps || 5}` : ''}${b.fixedWeightKg ? ` (${b.fixedWeightKg} kg)` : b.percentage ? ` (@ ${b.percentage}%)` : ''}`;
                 return (
                   <p key={idx} className="text-xs text-slate-300 font-medium truncate">
                     • {exNames.length > 0 ? exNames.join(' + ') : 'Bloque vacío'}
-                    {b.fixedWeightKg ? ` (${b.fixedWeightKg} kg)` : b.percentage ? ` (@ ${b.percentage}%)` : ''}
+                    {schemeTxt}
                   </p>
                 );
               })}
