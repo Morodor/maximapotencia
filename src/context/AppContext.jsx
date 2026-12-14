@@ -1544,6 +1544,46 @@ export const AppProvider = ({ children }) => {
     return ok;
   };
 
+  // Elimina una ficha de atleta y sus registros (1RM, Potencia y Wellness) únicamente dentro de la sede indicada
+  const cleanupAthleteRecordsInGym = async (gymId, athleteId, athleteUid = '') => {
+    if (!gymId || (!athleteId && !athleteUid)) return;
+    try {
+      const refs = getGymRefs(gymId);
+      const [rmSnap, pwrSnap, wellSnap] = await Promise.all([
+        getDocs(refs.rmRecordsRef),
+        getDocs(refs.powerRecordsRef),
+        getDocs(refs.wellnessLogsRef)
+      ]);
+      const targets = [];
+      rmSnap.docs.forEach(d => {
+        const data = d.data() || {};
+        if ((athleteId && data.userId === athleteId) || (athleteUid && data.athleteUid === athleteUid)) {
+          targets.push(doc(refs.rmRecordsRef, d.id));
+        }
+      });
+      pwrSnap.docs.forEach(d => {
+        const data = d.data() || {};
+        if ((athleteId && data.userId === athleteId) || (athleteUid && data.athleteUid === athleteUid)) {
+          targets.push(doc(refs.powerRecordsRef, d.id));
+        }
+      });
+      wellSnap.docs.forEach(d => {
+        const data = d.data() || {};
+        if ((athleteId && (data.athleteId === athleteId || data.userId === athleteId)) || (athleteUid && data.athleteUid === athleteUid)) {
+          targets.push(doc(refs.wellnessLogsRef, d.id));
+        }
+      });
+      for (let i = 0; i < targets.length; i += 400) {
+        const chunk = targets.slice(i, i + 400);
+        const batch = writeBatch(db);
+        chunk.forEach(ref => batch.delete(ref));
+        await batch.commit();
+      }
+    } catch (e) {
+      console.warn('Aviso limpiando registros de atleta en sede:', e);
+    }
+  };
+
   const deleteAthlete = async (id) => {
     if (!currentUser && !isGuestMode) {
       showNotification('🔒 Debes iniciar sesión para eliminar datos, o activar el Modo Invitado.', true);
@@ -1578,12 +1618,8 @@ export const AppProvider = ({ children }) => {
 
     try {
       const targetAth = athletes.find(a => a.id === id) || null;
-      const batch = writeBatch(db);
-      batch.delete(doc(athletesRef, id));
-      // Borrar registros asociados
-      rmRecords.filter(r => r.userId === id).forEach(r => batch.delete(doc(rmRecordsRef, r.id)));
-      powerRecords.filter(r => r.userId === id).forEach(r => batch.delete(doc(powerRecordsRef, r.id)));
-      await batch.commit();
+      await deleteDoc(doc(athletesRef, id));
+      await cleanupAthleteRecordsInGym(activeGymId, id, targetAth?.uid || '');
       if (targetAth?.uid || targetAth?.email) {
         await syncUserMembershipForAthlete({
           uid: targetAth.uid,
@@ -4075,9 +4111,10 @@ export const AppProvider = ({ children }) => {
           }
           if (resolvedAthleteId) athleteGymCount++;
         } else {
-          // Si se desmarcó "Mantener también ficha de Atleta", eliminar su ficha de atletas en esta sede
+          // Si se desmarcó "Mantener también ficha de Atleta", eliminar su ficha y sus registros espejo en esta sede
           if (existingAthDoc) {
             await deleteDoc(doc(refs.athletesRef, existingAthDoc.id));
+            await cleanupAthleteRecordsInGym(gId, existingAthDoc.id, uid);
           }
           resolvedAthleteId = '';
           resolvedAthleteName = '';
@@ -4142,6 +4179,7 @@ export const AppProvider = ({ children }) => {
           if (oldDoc) await deleteDoc(doc(oldCoachesRef, oldDoc.id));
           if (prevMems[oldGymId]?.linkedAthleteId) {
             await deleteDoc(doc(getGymRefs(oldGymId).athletesRef, prevMems[oldGymId].linkedAthleteId)).catch(() => {});
+            await cleanupAthleteRecordsInGym(oldGymId, prevMems[oldGymId].linkedAthleteId, uid);
           }
         } catch (_) {}
       }
@@ -4772,6 +4810,21 @@ export const AppProvider = ({ children }) => {
     }
   };
 
+  // Aislamiento estricto por sede: solo exponer registros cuyo atleta existe actualmente en la sede activa
+  const activeAthleteIdsSet = React.useMemo(() => new Set((athletes || []).map(a => a.id)), [athletes]);
+  const scopedRmRecords = React.useMemo(() => {
+    if (loading) return rmRecords;
+    return (rmRecords || []).filter(r => activeAthleteIdsSet.has(r.userId));
+  }, [rmRecords, activeAthleteIdsSet, loading]);
+  const scopedPowerRecords = React.useMemo(() => {
+    if (loading) return powerRecords;
+    return (powerRecords || []).filter(p => activeAthleteIdsSet.has(p.userId));
+  }, [powerRecords, activeAthleteIdsSet, loading]);
+  const scopedWellnessLogs = React.useMemo(() => {
+    if (loading) return wellnessLogs;
+    return (wellnessLogs || []).filter(w => activeAthleteIdsSet.has(w.athleteId || w.userId));
+  }, [wellnessLogs, activeAthleteIdsSet, loading]);
+
   return (
     <AppContext.Provider value={{
       currentPanel,
@@ -4787,12 +4840,12 @@ export const AppProvider = ({ children }) => {
       canEditExercises,
       hasAccessToGroup,
       hasAccessToAthlete,
-      rmRecords,
-      powerRecords,
+      rmRecords: scopedRmRecords,
+      powerRecords: scopedPowerRecords,
       duplicateRecordsCount,
       purgeDuplicateRecords,
       sessions,
-      wellnessLogs,
+      wellnessLogs: scopedWellnessLogs,
       mesocycles,
       addWellnessLog,
       deleteWellnessLog,
