@@ -161,7 +161,7 @@ export const SessionsView = () => {
           .map(normalizeExerciseName)
           .filter(Boolean);
         const exName = exList.length > 0 ? exList.join(' + ') : 'Ejercicio';
-        text += `\n*Bloque ${idx + 1}:* ${exName}\n`;
+        text += `\n*Bloque ${idx + 1}${b.supersetTag ? ` (${b.supersetTag})` : ''}:* ${exName}\n`;
         if (b.setScheme === 'variable' && Array.isArray(b.setDetails) && b.setDetails.length > 0) {
           text += `• Progresión por serie:\n`;
           b.setDetails.forEach((sd, sIdx) => {
@@ -288,7 +288,7 @@ export const SessionsView = () => {
                   : `${b.sets || b.reps ? ` ${b.sets || 3}×${b.reps || 5}` : ''}${b.fixedWeightKg ? ` (${b.fixedWeightKg} kg)` : b.percentage ? ` (@ ${b.percentage}%)` : ''}`;
                 return (
                   <p key={idx} className="text-xs text-slate-300 font-medium truncate">
-                    • {exNames.length > 0 ? exNames.join(' + ') : 'Bloque vacío'}
+                    • {b.supersetTag ? `[${b.supersetTag}] ` : ''}{exNames.length > 0 ? exNames.join(' + ') : 'Bloque vacío'}
                     {schemeTxt}
                   </p>
                 );

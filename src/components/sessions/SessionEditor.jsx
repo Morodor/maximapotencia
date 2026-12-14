@@ -92,7 +92,8 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
         setScheme: b?.setScheme || (Array.isArray(b?.setDetails) && b.setDetails.length > 0 ? 'variable' : 'uniform'),
         setDetails: Array.isArray(b?.setDetails) ? b.setDetails : [],
         percentage: b?.percentage || '',
-        fixedWeightKg: b?.fixedWeightKg || ''
+        fixedWeightKg: b?.fixedWeightKg || '',
+        supersetTag: b?.supersetTag || ''
       }));
     }
     if (sourceSession?.exercises && Array.isArray(sourceSession.exercises)) {
@@ -127,6 +128,7 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
   const [loadMode, setLoadMode] = useState('pct'); // 'pct' | 'kg'
   const [blockPercentage, setBlockPercentage] = useState('');
   const [blockFixedWeight, setBlockFixedWeight] = useState('');
+  const [supersetTag, setSupersetTag] = useState('');
 
   // Registro opcional e individual de Carga Interna (sRPE) & Wellness por Atleta
   const DEFAULT_ATH_WELLNESS = {
@@ -247,7 +249,8 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
         setScheme: b.setScheme || 'uniform',
         setDetails: Array.isArray(b.setDetails) ? b.setDetails : [],
         percentage: b.percentage || '',
-        fixedWeightKg: b.fixedWeightKg || ''
+        fixedWeightKg: b.fixedWeightKg || '',
+        supersetTag: b.supersetTag || ''
       })),
       createdAt: new Date().toISOString()
     };
@@ -270,7 +273,8 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
       setScheme: b.setScheme || (Array.isArray(b.setDetails) && b.setDetails.length > 0 ? 'variable' : 'uniform'),
       setDetails: Array.isArray(b.setDetails) ? b.setDetails : [],
       percentage: b.percentage || '',
-      fixedWeightKg: b.fixedWeightKg || ''
+      fixedWeightKg: b.fixedWeightKg || '',
+      supersetTag: b.supersetTag || ''
     }));
 
     setSessionBlocks(prev => (prev.length === 0 ? mapped : [...prev, ...mapped]));
@@ -355,6 +359,7 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
     setSetScheme(isVar ? 'variable' : 'uniform');
     setBlockSets(block.sets ? String(block.sets) : '4');
     setBlockReps(block.reps ? String(block.reps) : '5');
+    setSupersetTag(block.supersetTag || '');
     if (Array.isArray(block.setDetails) && block.setDetails.length > 0) {
       setSetDetails(block.setDetails.map(sd => ({
         reps: String(sd.reps ?? '3'),
@@ -385,7 +390,56 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
     setLoadMode('pct');
     setBlockPercentage('');
     setBlockFixedWeight('');
+    setSupersetTag('');
     setActivePlatePreview(null);
+  };
+
+  // Clona exactamente el bloque justo debajo (ideal para repetir series de superserie)
+  const duplicateBlockInSession = (block, index) => {
+    if (!block) return;
+    const cloned = {
+      ...block,
+      id: Date.now() + Math.floor(Math.random() * 1000),
+      exercises: [...normalizeBlockExercises(block.exercises)],
+      setDetails: Array.isArray(block.setDetails) ? block.setDetails.map(sd => ({ ...sd })) : []
+    };
+    setSessionBlocks(prev => {
+      const next = [...prev];
+      next.splice(index + 1, 0, cloned);
+      return next;
+    });
+    showNotification?.('Bloque repetido en la sesión.');
+  };
+
+  // Carga la estructura del bloque al editor como NUEVO bloque para cambiar solo ejercicio o peso/%
+  const cloneBlockToEditor = (block) => {
+    if (!block) return;
+    setEditingBlockId(null);
+    setCurrentBlockExercises(normalizeBlockExercises(block.exercises));
+    setSessionNotes(typeof block.notes === 'string' ? block.notes : '');
+    const isVar = block.setScheme === 'variable' || (Array.isArray(block.setDetails) && block.setDetails.length > 0);
+    setSetScheme(isVar ? 'variable' : 'uniform');
+    setBlockSets(block.sets ? String(block.sets) : '4');
+    setBlockReps(block.reps ? String(block.reps) : '5');
+    setSupersetTag(block.supersetTag || '');
+    if (Array.isArray(block.setDetails) && block.setDetails.length > 0) {
+      setSetDetails(block.setDetails.map(sd => ({
+        reps: String(sd.reps ?? '3'),
+        mode: sd.mode === 'kg' ? 'kg' : 'pct',
+        value: String(sd.value ?? '')
+      })));
+    }
+    if (block.fixedWeightKg) {
+      setLoadMode('kg');
+      setBlockFixedWeight(String(block.fixedWeightKg));
+      setBlockPercentage('');
+    } else {
+      setLoadMode('pct');
+      setBlockPercentage(block.percentage ? String(block.percentage) : '');
+      setBlockFixedWeight('');
+    }
+    setActivePlatePreview(null);
+    showNotification?.('Estructura copiada al editor como nuevo bloque. Ajusta el ejercicio o carga y pulsa Guardar.');
   };
 
   // Helpers para series progresivas/variables
@@ -469,7 +523,8 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
       setScheme,
       setDetails: resolvedSetDetails,
       percentage: resolvedPct,
-      fixedWeightKg: resolvedFixedKg
+      fixedWeightKg: resolvedFixedKg,
+      supersetTag: supersetTag || ''
     };
 
     if (editingBlockId !== null) {
@@ -487,6 +542,7 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
     setBlockReps('5');
     setBlockPercentage('');
     setBlockFixedWeight('');
+    setSupersetTag('');
     setActivePlatePreview(null);
   };
 
@@ -1631,17 +1687,49 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
             )}
           </div>
 
-          <div>
-            <label className="block text-xs font-semibold text-slate-300 mb-1.5 uppercase">
-              Notas del Bloque (RPE, Series, Descanso, Porcentajes)
-            </label>
-            <textarea
-              rows="2"
-              value={sessionNotes}
-              onChange={e => setSessionNotes(e.target.value)}
-              placeholder="Ej. 4 series x 3 reps @ 80%, 2 min descanso entre rondas..."
-              className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3.5 py-2.5 text-white focus:outline-none focus:ring-2 focus:ring-red-500 text-sm"
-            />
+          <div className="space-y-3">
+            <div>
+              <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1.5">
+                Agrupación / Superserie (Opcional)
+              </label>
+              <div className="flex flex-wrap gap-1.5">
+                {[
+                  { id: '', label: 'Bloque Estándar' },
+                  { id: 'Superserie A', label: 'Superserie A' },
+                  { id: 'Superserie B', label: 'Superserie B' },
+                  { id: 'Superserie C', label: 'Superserie C' },
+                  { id: 'Circuito', label: 'Circuito' }
+                ].map(opt => (
+                  <button
+                    key={opt.id || 'std'}
+                    type="button"
+                    onClick={() => setSupersetTag(opt.id)}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
+                      supersetTag === opt.id
+                        ? opt.id
+                          ? 'bg-purple-600 border-purple-500 text-white shadow'
+                          : 'bg-slate-700 border-slate-600 text-white'
+                        : 'bg-slate-900/70 border-slate-800 text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-300 mb-1.5 uppercase">
+                Notas del Bloque (RPE, Series, Descanso, Porcentajes)
+              </label>
+              <textarea
+                rows="2"
+                value={sessionNotes}
+                onChange={e => setSessionNotes(e.target.value)}
+                placeholder="Ej. 4 series x 3 reps @ 80%, 2 min descanso entre rondas..."
+                className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3.5 py-2.5 text-white focus:outline-none focus:ring-2 focus:ring-red-500 text-sm"
+              />
+            </div>
           </div>
 
           <div className="flex gap-2">
@@ -1694,6 +1782,11 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-1.5 mb-1">
                         <span className="text-xs font-bold text-red-400">Bloque #{idx + 1}</span>
+                        {b.supersetTag && (
+                          <span className="text-[10px] font-bold bg-purple-500/20 text-purple-300 border border-purple-500/40 px-1.5 py-0.5 rounded">
+                            {b.supersetTag}
+                          </span>
+                        )}
                         {b.setScheme === 'variable' && Array.isArray(b.setDetails) && b.setDetails.length > 0 ? (
                           <span className="text-[10px] font-mono bg-sky-500/15 text-sky-300 border border-sky-500/30 px-1.5 py-0.5 rounded font-bold">
                             {b.setDetails.length} series variables
@@ -1736,11 +1829,29 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
                       )}
                     </div>
                     
-                    <div className="flex items-center gap-1 shrink-0">
+                    <div className="flex flex-wrap items-center justify-end gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => duplicateBlockInSession(b, idx)}
+                        className="inline-flex items-center gap-1 px-2 py-1.5 text-[11px] font-bold text-sky-300 hover:text-white bg-sky-500/10 hover:bg-sky-500/25 border border-sky-500/30 rounded-lg transition-colors"
+                        title="Repetir este mismo bloque debajo (ideal para superseries)"
+                      >
+                        <Copy className="w-3.5 h-3.5" />
+                        <span className="hidden sm:inline">Repetir</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => cloneBlockToEditor(b)}
+                        className="inline-flex items-center gap-1 px-2 py-1.5 text-[11px] font-bold text-emerald-300 hover:text-white bg-emerald-500/10 hover:bg-emerald-500/25 border border-emerald-500/30 rounded-lg transition-colors"
+                        title="Copiar estructura al editor como nuevo bloque para cambiar ejercicio o peso"
+                      >
+                        <Layers className="w-3.5 h-3.5" />
+                        <span className="hidden sm:inline">Usar base</span>
+                      </button>
                       <button
                         type="button"
                         onClick={() => startEditingBlock(b)}
-                        className="p-2 text-slate-400 hover:text-amber-400 hover:bg-slate-700/60 rounded-lg transition-colors"
+                        className="p-1.5 text-slate-400 hover:text-amber-400 hover:bg-slate-700/60 rounded-lg transition-colors"
                         title="Modificar este bloque"
                       >
                         <Edit3 className="w-4 h-4" />
@@ -1748,7 +1859,7 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
                       <button
                         type="button"
                         onClick={() => removeBlock(b.id)}
-                        className="p-2 text-slate-400 hover:text-red-400 hover:bg-slate-700/60 rounded-lg transition-colors"
+                        className="p-1.5 text-slate-400 hover:text-red-400 hover:bg-slate-700/60 rounded-lg transition-colors"
                         title="Eliminar este bloque"
                       >
                         <Trash2 className="w-4 h-4" />
