@@ -1,8 +1,8 @@
 {
-  "latestVersion": "2.6.6",
+  "latestVersion": "2.6.7",
   "releaseDate": "2026-12-14",
   "downloadUrl": "https://maximapotencia.web.app/descargar",
   "apkUrl": "https://maximapotencia.web.app/descargar",
   "mandatory": false,
-  "releaseNotes": "• Catálogo ampliado a +230 ejercicios con nueva categoría Ley de Hill — Máquinas y Poleas, nomenclatura Español (English) y nuevo buscador inteligente multi-palabra en 1RM, Sesiones, Mesociclos, Potencia y Análisis.\n• Calendario mensual interactivo en Sesiones marcando días con entrenamientos y marcas de 1RM con vista rápida inferior.\n• Check-in Wellness corregido en Dashboard, integrado en 1RM, pestaña Wellness & Carga en Historial, escalas EVA aclaradas (0=Sin dolor · 10=Dolor máximo), lesiones personalizadas y eliminación automática de registros duplicados."
+  "releaseNotes": "• Nuevo editor ágil de bloques en Sesiones: botones rápidos para Series y Repeticiones iguales, o modo Por Serie / Pirámide con variaciones individuales de repeticiones, % 1RM o kg fijos y cálculo en vivo.\n• Nuevas variantes en catálogo: Arranque de Fuerza Sentado (Seated Muscle Snatch), Deep-Squat Muscle Snatch, Tall Snatch y Complex Muscle Snatch + Overhead Squat.\n• Guía clara para atletas en Historial, Modal Wellness y Guía & Ciencia (Readiness %, sRPE, Carga AU y ACWR) y textos completos sin recorte en tarjetas Wellness."
 }
