@@ -237,15 +237,17 @@ export const computeWellnessAndACWR = (athleteId, wellnessLogs = []) => {
   }
 
   const latest = logs[0];
-  // Wellness score 1-5 por variable: sleep (5 mejor), fatigue (5 menos fatiga), stress (5 menos estrés), doms (5 menos dolor), mood opcional (5 mejor ánimo)
+  // Wellness score 1-5 por variable: sleep, fatigue, stress, doms, y opcionales mood e hydration
   const sleep = Number(latest.sleep) || 3;
   const fatigue = Number(latest.fatigue ?? latest.energy) || 3;
   const stress = Number(latest.stress) || 3;
   const doms = Number(latest.doms ?? latest.soreness) || 3;
   const hasMood = latest.mood !== undefined && latest.mood !== null && Number(latest.mood) > 0;
+  const hasHydration = latest.hydration !== undefined && latest.hydration !== null && Number(latest.hydration) > 0;
   const mood = hasMood ? Number(latest.mood) : 0;
-  const denom = hasMood ? 25 : 20;
-  const readinessPct = Math.round(((sleep + fatigue + stress + doms + mood) / denom) * 100);
+  const hydration = hasHydration ? Number(latest.hydration) : 0;
+  const denom = (4 + (hasMood ? 1 : 0) + (hasHydration ? 1 : 0)) * 5;
+  const readinessPct = Math.round(((sleep + fatigue + stress + doms + mood + hydration) / denom) * 100);
   const readinessStatus = readinessPct >= 75 ? 'green' : readinessPct >= 55 ? 'yellow' : 'red';
 
   // Molestias específicas de vóleibol (0-10: 0 sin dolor, 10 dolor severo)

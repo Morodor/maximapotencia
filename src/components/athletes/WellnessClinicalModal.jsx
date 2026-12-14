@@ -80,6 +80,7 @@ export const WellnessClinicalModal = ({ athlete, isOpen, onClose }) => {
   const [stress, setStress] = useState(4);
   const [doms, setDoms] = useState(4);
   const [mood, setMood] = useState(4);
+  const [hydration, setHydration] = useState(4);
   const [contextTags, setContextTags] = useState([]);
   const [patellarPain, setPatellarPain] = useState(0);
   const [shoulderPain, setShoulderPain] = useState(0);
@@ -126,6 +127,7 @@ export const WellnessClinicalModal = ({ athlete, isOpen, onClose }) => {
       stress: Number(stress),
       doms: Number(doms),
       mood: Number(mood),
+      hydration: Number(hydration),
       tags: contextTags,
       patellarPain: Number(patellarPain),
       shoulderPain: Number(shoulderPain),
@@ -337,7 +339,8 @@ export const WellnessClinicalModal = ({ athlete, isOpen, onClose }) => {
                     { label: 'Energía', val: fatigue, set: setFatigue },
                     { label: 'Calma / Estrés', val: stress, set: setStress },
                     { label: 'Frescura DOMS', val: doms, set: setDoms },
-                    { label: 'Ánimo / Ganas', val: mood, set: setMood }
+                    { label: 'Ánimo / Ganas', val: mood, set: setMood },
+                    { label: 'Hidratación', val: hydration, set: setHydration }
                   ].map(f => (
                     <div key={f.label} className="bg-slate-900/70 border border-slate-800/80 rounded-xl p-2.5">
                       <div className="flex items-start justify-between gap-2 mb-0.5">

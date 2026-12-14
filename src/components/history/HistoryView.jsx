@@ -42,9 +42,10 @@ export const HistoryView = () => {
       const fatigue = Number(w.fatigue ?? w.energy ?? 4);
       const stress = Number(w.stress ?? 4);
       const doms = Number(w.doms ?? w.soreness ?? 4);
-      const mood = w.mood !== undefined && w.mood !== null ? Number(w.mood) : null;
-      const itemCount = mood !== null ? 5 : 4;
-      const sumScore = sleep + fatigue + stress + doms + (mood !== null ? mood : 0);
+      const mood = w.mood !== undefined && w.mood !== null && Number(w.mood) > 0 ? Number(w.mood) : null;
+      const hydration = w.hydration !== undefined && w.hydration !== null && Number(w.hydration) > 0 ? Number(w.hydration) : null;
+      const itemCount = 4 + (mood !== null ? 1 : 0) + (hydration !== null ? 1 : 0);
+      const sumScore = sleep + fatigue + stress + doms + (mood !== null ? mood : 0) + (hydration !== null ? hydration : 0);
       const readinessPct = Math.round((sumScore / (itemCount * 5)) * 100);
       const sRpe = Number(w.sRpe ?? w.srpe ?? 0);
       const dur = Number(w.durationMin ?? 0);
@@ -65,7 +66,7 @@ export const HistoryView = () => {
       if (shoulder > 0) detailParts.push(`Hombro ${shoulder}/10`);
 
       const tagsStr = Array.isArray(w.tags) && w.tags.length > 0 ? ` • ${w.tags.join(', ')}` : '';
-      const subConcept = `Sueño ${sleep}/5 · Energía ${fatigue}/5 · Calma ${stress}/5 · DOMS ${doms}/5${mood !== null ? ` · Ánimo ${mood}/5` : ''}${tagsStr}`;
+      const subConcept = `Sueño ${sleep}/5 · Energía ${fatigue}/5 · Calma ${stress}/5 · DOMS ${doms}/5${mood !== null ? ` · Ánimo ${mood}/5` : ''}${hydration !== null ? ` · Hidratación ${hydration}/5` : ''}${tagsStr}`;
 
       list.push({
         id: w.id,

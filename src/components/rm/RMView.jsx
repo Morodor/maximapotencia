@@ -49,6 +49,7 @@ export const RMView = () => {
   const [wStress, setWStress] = useState(4);
   const [wDoms, setWDoms] = useState(4);
   const [wMood, setWMood] = useState(4);
+  const [wHydration, setWHydration] = useState(4);
   const [wPatellar, setWPatellar] = useState(0);
   const [wShoulder, setWShoulder] = useState(0);
 
@@ -99,6 +100,7 @@ export const RMView = () => {
           stress: Number(wStress),
           doms: Number(wDoms),
           mood: Number(wMood),
+          hydration: Number(wHydration),
           patellarPain: Number(wPatellar),
           shoulderPain: Number(wShoulder),
           sRpe: Number(wSrpe),
@@ -297,7 +299,8 @@ export const RMView = () => {
                     { label: 'Energía', val: wFatigue, set: setWFatigue },
                     { label: 'Calma / Estrés', val: wStress, set: setWStress },
                     { label: 'Frescura DOMS', val: wDoms, set: setWDoms },
-                    { label: 'Ánimo / Ganas', val: wMood, set: setWMood }
+                    { label: 'Ánimo / Ganas', val: wMood, set: setWMood },
+                    { label: 'Hidratación', val: wHydration, set: setWHydration }
                   ].map(item => (
                     <div key={item.label} className="bg-slate-900/80 border border-slate-800 rounded-xl p-2.5">
                       <div className="flex items-start justify-between gap-2 text-slate-200 mb-1">

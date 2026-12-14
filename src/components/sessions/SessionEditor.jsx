@@ -137,6 +137,8 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
     energy: 4,
     stress: 4,
     soreness: 4,
+    mood: 4,
+    hydration: 4,
     kneePain: 0,
     shoulderPain: 0
   };
@@ -536,10 +538,13 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
             fatigue: Number(data.energy),
             stress: Number(data.stress),
             doms: Number(data.soreness),
+            mood: Number(data.mood ?? 4),
+            hydration: Number(data.hydration ?? 4),
             patellarPain: Number(data.kneePain),
             shoulderPain: Number(data.shoulderPain),
             sRpe: Number(data.srpe),
             durationMin: Number(data.durationMin),
+            sessionLoad: Math.round((Number(data.srpe) || 0) * (Number(data.durationMin) || 0)),
             notes: `Sesión: ${payload.title}`
           })
         )
@@ -904,46 +909,63 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
                         Wellness 1–5 (<strong className="text-slate-200">1 = Bajo · 5 = Óptimo</strong>) · Dolor 0–10 (<strong className="text-emerald-400">0 = Sin dolor</strong> · <strong className="text-red-400">10 = Dolor máx</strong>)
                       </p>
 
-                      <div className="grid grid-cols-2 gap-2 text-[11px]">
-                        <div>
-                          <div className="flex justify-between text-slate-400 mb-0.5">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 text-[11px]">
+                        <div className="bg-slate-950/60 border border-slate-800 rounded-xl p-2">
+                          <div className="flex justify-between text-slate-300 mb-0.5">
                             <span>Sueño (1–5)</span>
-                            <strong className="text-white">{currentW.sleep}/5</strong>
+                            <strong className="text-emerald-400 font-mono">{currentW.sleep}/5</strong>
                           </div>
                           <input type="range" min="1" max="5" value={currentW.sleep} onChange={e => updateAthleteWellnessField(activeAth.id, 'sleep', Number(e.target.value))} className="w-full accent-emerald-500" />
                         </div>
-                        <div>
-                          <div className="flex justify-between text-slate-400 mb-0.5">
+                        <div className="bg-slate-950/60 border border-slate-800 rounded-xl p-2">
+                          <div className="flex justify-between text-slate-300 mb-0.5">
                             <span>Energía (1–5)</span>
-                            <strong className="text-white">{currentW.energy}/5</strong>
+                            <strong className="text-emerald-400 font-mono">{currentW.energy}/5</strong>
                           </div>
                           <input type="range" min="1" max="5" value={currentW.energy} onChange={e => updateAthleteWellnessField(activeAth.id, 'energy', Number(e.target.value))} className="w-full accent-emerald-500" />
                         </div>
-                        <div>
-                          <div className="flex justify-between text-slate-400 mb-0.5">
+                        <div className="bg-slate-950/60 border border-slate-800 rounded-xl p-2">
+                          <div className="flex justify-between text-slate-300 mb-0.5">
                             <span>Calma / Estrés (1–5)</span>
-                            <strong className="text-white">{currentW.stress}/5</strong>
+                            <strong className="text-emerald-400 font-mono">{currentW.stress}/5</strong>
                           </div>
                           <input type="range" min="1" max="5" value={currentW.stress} onChange={e => updateAthleteWellnessField(activeAth.id, 'stress', Number(e.target.value))} className="w-full accent-emerald-500" />
                         </div>
-                        <div>
-                          <div className="flex justify-between text-slate-400 mb-0.5">
+                        <div className="bg-slate-950/60 border border-slate-800 rounded-xl p-2">
+                          <div className="flex justify-between text-slate-300 mb-0.5">
                             <span>Frescura DOMS (1–5)</span>
-                            <strong className="text-white">{currentW.soreness}/5</strong>
+                            <strong className="text-emerald-400 font-mono">{currentW.soreness}/5</strong>
                           </div>
                           <input type="range" min="1" max="5" value={currentW.soreness} onChange={e => updateAthleteWellnessField(activeAth.id, 'soreness', Number(e.target.value))} className="w-full accent-emerald-500" />
                         </div>
-                        <div>
+                        <div className="bg-slate-950/60 border border-slate-800 rounded-xl p-2">
+                          <div className="flex justify-between text-slate-300 mb-0.5">
+                            <span>Ánimo / Ganas (1–5)</span>
+                            <strong className="text-emerald-400 font-mono">{currentW.mood ?? 4}/5</strong>
+                          </div>
+                          <input type="range" min="1" max="5" value={currentW.mood ?? 4} onChange={e => updateAthleteWellnessField(activeAth.id, 'mood', Number(e.target.value))} className="w-full accent-emerald-500" />
+                        </div>
+                        <div className="bg-slate-950/60 border border-slate-800 rounded-xl p-2">
+                          <div className="flex justify-between text-slate-300 mb-0.5">
+                            <span>Hidratación (1–5)</span>
+                            <strong className="text-emerald-400 font-mono">{currentW.hydration ?? 4}/5</strong>
+                          </div>
+                          <input type="range" min="1" max="5" value={currentW.hydration ?? 4} onChange={e => updateAthleteWellnessField(activeAth.id, 'hydration', Number(e.target.value))} className="w-full accent-emerald-500" />
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px] pt-1 border-t border-slate-800/80">
+                        <div className="bg-slate-950/60 border border-slate-800 rounded-xl p-2">
                           <div className="flex justify-between text-amber-400 mb-0.5">
                             <span>Dolor Rodilla (0=Sin dolor)</span>
-                            <strong>{currentW.kneePain}/10</strong>
+                            <strong className="font-mono">{currentW.kneePain}/10</strong>
                           </div>
                           <input type="range" min="0" max="10" value={currentW.kneePain} onChange={e => updateAthleteWellnessField(activeAth.id, 'kneePain', Number(e.target.value))} className="w-full accent-amber-500" />
                         </div>
-                        <div>
+                        <div className="bg-slate-950/60 border border-slate-800 rounded-xl p-2">
                           <div className="flex justify-between text-sky-400 mb-0.5">
                             <span>Dolor Hombro (0=Sin dolor)</span>
-                            <strong>{currentW.shoulderPain}/10</strong>
+                            <strong className="font-mono">{currentW.shoulderPain}/10</strong>
                           </div>
                           <input type="range" min="0" max="10" value={currentW.shoulderPain} onChange={e => updateAthleteWellnessField(activeAth.id, 'shoulderPain', Number(e.target.value))} className="w-full accent-sky-500" />
                         </div>
