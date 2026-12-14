@@ -10,7 +10,10 @@ import {
   Plus,
   Trash2,
   Save,
-  ShieldAlert
+  ShieldAlert,
+  HelpCircle,
+  ChevronDown,
+  ChevronUp
 } from 'lucide-react';
 
 const CUSTOM_ZONE_OPTION = '__custom__';
@@ -68,6 +71,7 @@ const QUICK_CONTEXT_TAGS = [
 export const WellnessClinicalModal = ({ athlete, isOpen, onClose }) => {
   const { wellnessLogs, addWellnessLog, deleteWellnessLog, updateAthleteClinical } = useApp();
   const [tab, setTab] = useState('wellness'); // 'wellness' | 'clinical'
+  const [showMetricsGuide, setShowMetricsGuide] = useState(false);
 
   // Check-in rápido Wellness + sRPE + Rodilla/Hombro
   const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
@@ -269,6 +273,35 @@ export const WellnessClinicalModal = ({ athlete, isOpen, onClose }) => {
                     {metrics?.hasData ? `${metrics.shoulder}/10` : '--'}
                   </span>
                 </div>
+              </div>
+
+              {/* Botón desplegable: Guía rápida para el atleta */}
+              <div className="bg-slate-950/80 border border-slate-800 rounded-2xl overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => setShowMetricsGuide(prev => !prev)}
+                  className="w-full px-3.5 py-2.5 flex items-center justify-between text-left text-xs font-bold text-emerald-300 hover:bg-slate-900/70 transition-colors cursor-pointer"
+                >
+                  <span className="flex items-center gap-1.5">
+                    <HelpCircle className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                    <span>¿Qué significan Readiness %, AU, sRPE y ACWR?</span>
+                  </span>
+                  {showMetricsGuide ? <ChevronUp className="w-4 h-4 text-slate-400" /> : <ChevronDown className="w-4 h-4 text-slate-400" />}
+                </button>
+
+                {showMetricsGuide && (
+                  <div className="px-3.5 pb-3.5 pt-2 border-t border-slate-800/80 space-y-2 text-[11px] text-slate-300 leading-relaxed">
+                    <p>
+                      <strong className="text-emerald-400">Readiness (0–100%):</strong> nivel de recuperación diario según sueño, energía, calma, DOMS y ánimo (<strong>75–100% Óptimo</strong> · 55–74% Moderado · &lt;55% Fatiga alta).
+                    </p>
+                    <p>
+                      <strong className="text-amber-400">sRPE (1–10) y Carga AU:</strong> el sRPE mide qué tan duro sentiste el entrenamiento (1 suave a 10 máximo). Al multiplicarlo por los minutos obtienes las <strong>AU (Unidades Arbitrarias de Carga)</strong>. Ejemplo: <code className="font-mono text-white">sRPE 5 × 180 min = 900 AU</code> (&lt;300 Ligera · 300–599 Moderada · 600–849 Alta · ≥850 Muy exigente).
+                    </p>
+                    <p>
+                      <strong className="text-sky-400">ACWR (7d/28d):</strong> compara tu carga de los últimos 7 días frente a tu promedio de 4 semanas. La zona segura anti-lesiones es <strong>0.80 a 1.30</strong>; superar <strong>1.50</strong> indica pico brusco de carga.
+                    </p>
+                  </div>
+                )}
               </div>
 
               {metrics?.alerts?.length > 0 && (

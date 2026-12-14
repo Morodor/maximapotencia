@@ -15,7 +15,8 @@ import {
   Activity,
   Award,
   Scale,
-  AlertTriangle
+  AlertTriangle,
+  HeartPulse
 } from 'lucide-react';
 
 const GUIDE_MODULES = [
@@ -74,6 +75,13 @@ const GUIDE_MODULES = [
     bg: 'bg-purple-500/10',
     title: 'Utilidades, Logros & Compartir',
     desc: 'Conversor kg/lb, cronómetro EMOM/Tabata, insignias de rendimiento, compartir app y envío de informes PDF por WhatsApp.'
+  },
+  {
+    icon: HeartPulse,
+    color: 'text-emerald-400',
+    bg: 'bg-emerald-500/10',
+    title: 'Wellness, Readiness %, AU & ACWR',
+    desc: 'Check-in diario de 15s (sueño, energía, estrés, DOMS, ánimo), dolor EVA 0–10 de rodilla/hombro y control de carga interna (sRPE × min = AU).'
   }
 ];
 
@@ -192,12 +200,32 @@ const SCIENTIFIC_STUDIES = [
   {
     id: 'gabbett2016',
     topic: 'lesiones',
-    topicLabel: 'Asimetrías & Lesiones',
+    topicLabel: 'Wellness, Carga & Lesiones',
     authors: 'Gabbett, T. J. (2016)',
     journal: 'British Journal of Sports Medicine, 50(5), 273–280',
     title: 'The training-injury prevention paradox: should athletes be training smarter and harder?',
     finding: 'Establece el Ratio Carga Aguda:Crónica (ACWR 7d/28d): mantenerse en 0.80–1.30 ("Sweet Spot") minimiza lesiones; picos >1.50 multiplican el riesgo lesional.',
     appUse: 'Potencia el semáforo ACWR en el módulo Wellness & Carga Interna (sRPE × duración).'
+  },
+  {
+    id: 'foster2001',
+    topic: 'lesiones',
+    topicLabel: 'Wellness, Carga & Lesiones',
+    authors: 'Foster, C., Florhaug, J. A., Franklin, J. et al. (2001)',
+    journal: 'Journal of Strength and Conditioning Research, 15(1), 109–115',
+    title: 'A new approach to monitoring exercise training',
+    finding: 'Valida el método Session-RPE: multiplicar el esfuerzo percibido global (1–10) por la duración en minutos cuantifica en Unidades Arbitrarias (AU) la carga interna total de fuerza, cancha o salto.',
+    appUse: 'Base matemática del indicador AU (ej. sRPE 5 × 180 min = 900 AU) en Sesiones, 1RM e Historial.'
+  },
+  {
+    id: 'hooper1995',
+    topic: 'lesiones',
+    topicLabel: 'Wellness, Carga & Lesiones',
+    authors: 'Hooper, S. L. & Mackinnon, L. T. (1995)',
+    journal: 'Sports Medicine, 20(5), 321–327',
+    title: 'Monitoring overtraining in athletes: recommendations',
+    finding: 'Demuestra que las escalas subjetivas breves de calidad de sueño, fatiga, estrés, dolor muscular tardío (DOMS) y estado de ánimo detectan fatiga acumulada antes de que caiga el rendimiento físico.',
+    appUse: 'Sustenta el cálculo porcentual de Readiness (0–100%) en el Check-in Wellness de 15 segundos.'
   },
   {
     id: 'visnes2013',
@@ -410,6 +438,60 @@ export const GuideView = () => {
                     <strong className="text-amber-400">Alerta de Plateau (+45 días):</strong> detecta atletas activos que llevan más de 45 días sin registrar un nuevo récord ni estímulos pesados (≥90% de su 1RM actual), evitando estancamientos silenciosos en el microciclo.
                   </p>
                 </div>
+              </div>
+            </div>
+          </div>
+
+          {/* 2.5 Guía Práctica para el Atleta: Cómo leer Readiness %, sRPE, AU y ACWR */}
+          <div className="bg-slate-900/80 border border-emerald-500/30 rounded-2xl p-5 sm:p-6 space-y-4">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h3 className="text-base font-black text-white flex items-center gap-2">
+                  <HeartPulse className="w-5 h-5 text-emerald-400 shrink-0" />
+                  <span>Guía para el Atleta: Cómo leer Readiness (%), sRPE, Carga (AU) y ACWR</span>
+                </h3>
+                <p className="text-xs text-slate-400 mt-1 leading-relaxed">
+                  Traducción simple de los indicadores que aparecen en tu <strong className="text-slate-200">Check-in Wellness</strong> y en la pestaña <strong className="text-slate-200">Historial</strong>.
+                </p>
+              </div>
+              <code className="text-[11px] font-mono font-bold px-3 py-1.5 rounded-xl bg-slate-950 text-emerald-300 border border-emerald-500/30">
+                Ejemplo: Readiness 80% • 900 AU (sRPE 5x180m)
+              </code>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+              <div className="bg-slate-950/80 border border-slate-800 rounded-xl p-4 space-y-1.5">
+                <p className="font-black text-emerald-400 uppercase tracking-wider text-[11px]">1. Readiness (Disposición %)</p>
+                <p className="text-slate-300 leading-relaxed">
+                  Suma tus 5 respuestas diarias de 1 a 5 (<strong>Sueño, Energía, Calma, Frescura DOMS y Ánimo</strong>) y las expresa de 0% a 100%. Un <strong>80%</strong> significa que tu cuerpo está bien recuperado para entrenar fuerte.
+                </p>
+                <p className="text-[11px] font-mono text-slate-400 pt-1">
+                  75–100% Óptimo (Verde) · 55–74% Moderado (Amarillo) · &lt;55% Fatiga alta (Rojo)
+                </p>
+              </div>
+
+              <div className="bg-slate-950/80 border border-slate-800 rounded-xl p-4 space-y-1.5">
+                <p className="font-black text-amber-400 uppercase tracking-wider text-[11px]">2. sRPE (Esfuerzo 1 a 10)</p>
+                <p className="text-slate-300 leading-relaxed">
+                  Sigla de <em>Session Rating of Perceived Exertion</em> (Foster, 2001): qué tan dura sentiste toda la sesión del <strong>1</strong> (muy suave) al <strong>10</strong> (esfuerzo máximo). En <code className="font-mono text-white">sRPE 5x180m</code> registraste intensidad <strong>5/10</strong> durante <strong>180 minutos</strong>.
+                </p>
+              </div>
+
+              <div className="bg-slate-950/80 border border-slate-800 rounded-xl p-4 space-y-1.5">
+                <p className="font-black text-sky-400 uppercase tracking-wider text-[11px]">3. AU (Unidades de Carga)</p>
+                <p className="text-slate-300 leading-relaxed">
+                  Sigla de <em>Arbitrary Units</em> (Unidades Arbitrarias): se obtiene multiplicando <strong>sRPE × Minutos</strong> (<code className="font-mono text-white">5 × 180 = 900 AU</code>). Permite comparar en un solo número sesiones cortas muy intensas con entrenamientos largos de cancha.
+                </p>
+                <p className="text-[11px] font-mono text-slate-400 pt-1">
+                  &lt;300 Ligera · 300–599 Moderada · 600–849 Alta · ≥850 Muy exigente
+                </p>
+              </div>
+
+              <div className="bg-slate-950/80 border border-slate-800 rounded-xl p-4 space-y-1.5">
+                <p className="font-black text-red-400 uppercase tracking-wider text-[11px]">4. ACWR y Dolor EVA (0–10)</p>
+                <p className="text-slate-300 leading-relaxed">
+                  <strong>ACWR</strong> divide tu carga de la última semana entre tu promedio de 4 semanas (zona segura: <strong>0.80–1.30</strong>; riesgo de lesión: <strong>&gt;1.50</strong>). En rodilla/hombro, <strong>0 = sin dolor</strong> y <strong>10 = dolor máximo</strong>.
+                </p>
               </div>
             </div>
           </div>
