@@ -331,7 +331,7 @@ export const WellnessClinicalModal = ({ athlete, isOpen, onClose }) => {
                   />
                 </div>
 
-                <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 text-xs">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 text-xs">
                   {[
                     { label: 'Sueño', val: sleep, set: setSleep },
                     { label: 'Energía', val: fatigue, set: setFatigue },
@@ -339,12 +339,12 @@ export const WellnessClinicalModal = ({ athlete, isOpen, onClose }) => {
                     { label: 'Frescura DOMS', val: doms, set: setDoms },
                     { label: 'Ánimo / Ganas', val: mood, set: setMood }
                   ].map(f => (
-                    <div key={f.label} className="bg-slate-900/70 border border-slate-800/80 rounded-xl p-2">
-                      <div className="flex items-center justify-between gap-1 mb-0.5">
-                        <span className="text-[10px] font-bold text-slate-300 truncate">{f.label}</span>
-                        <strong className="text-emerald-400 font-mono text-xs">{f.val}/5</strong>
+                    <div key={f.label} className="bg-slate-900/70 border border-slate-800/80 rounded-xl p-2.5">
+                      <div className="flex items-start justify-between gap-2 mb-0.5">
+                        <span className="text-[11px] font-bold text-slate-200 leading-tight">{f.label}</span>
+                        <strong className="text-emerald-400 font-mono text-xs shrink-0">{f.val}/5</strong>
                       </div>
-                      <span className="block text-[9px] text-slate-400 mb-1">{WELLNESS_SCALE_TEXT[f.val] || ''}</span>
+                      <span className="block text-[10px] text-slate-400 mb-1.5">{WELLNESS_SCALE_TEXT[f.val] || ''}</span>
                       <input type="range" min="1" max="5" value={f.val} onChange={e => f.set(Number(e.target.value))} className="w-full accent-emerald-500" />
                     </div>
                   ))}

@@ -291,7 +291,7 @@ export const RMView = () => {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 text-[11px]">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 text-[11px]">
                   {[
                     { label: 'Sueño', val: wSleep, set: setWSleep },
                     { label: 'Energía', val: wFatigue, set: setWFatigue },
@@ -299,10 +299,10 @@ export const RMView = () => {
                     { label: 'Frescura DOMS', val: wDoms, set: setWDoms },
                     { label: 'Ánimo / Ganas', val: wMood, set: setWMood }
                   ].map(item => (
-                    <div key={item.label} className="bg-slate-900/80 border border-slate-800 rounded-xl p-2">
-                      <div className="flex justify-between text-slate-300 mb-0.5">
-                        <span className="truncate">{item.label}</span>
-                        <strong className="text-emerald-400 font-mono">{item.val}/5</strong>
+                    <div key={item.label} className="bg-slate-900/80 border border-slate-800 rounded-xl p-2.5">
+                      <div className="flex items-start justify-between gap-2 text-slate-200 mb-1">
+                        <span className="leading-tight font-semibold">{item.label}</span>
+                        <strong className="text-emerald-400 font-mono shrink-0">{item.val}/5</strong>
                       </div>
                       <input
                         type="range"
