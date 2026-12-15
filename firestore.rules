@@ -1,0 +1,137 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isSuperAdmin() {
+      return isSignedIn()
+        && request.auth.token.email != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email.lower() in [
+          'bayron.quezada@gmail.com',
+          'unchainedfreemusic@gmail.com'
+        ];
+    }
+
+    function userDocPath() {
+      return /databases/$(database)/documents/gyms/oXaFQadDDaLQbTO0k9dL/registered_users/$(request.auth.uid);
+    }
+
+    function hasUserDoc() {
+      return isSignedIn() && exists(userDocPath());
+    }
+
+    function userDocData() {
+      return get(userDocPath()).data;
+    }
+
+    function isCommunityAdmin() {
+      return hasUserDoc()
+        && userDocData().status != 'suspended'
+        && (userDocData().isCommunityAdmin == true || userDocData().role == 'admin');
+    }
+
+    function isPersonalGym(gymId) {
+      return isSignedIn() && gymId == ('personal_' + request.auth.uid);
+    }
+
+    function isGymMember(gymId) {
+      return isSuperAdmin()
+        || isPersonalGym(gymId)
+        || (
+          hasUserDoc()
+          && (
+            (userDocData().gymMemberships != null && gymId in userDocData().gymMemberships)
+            || userDocData().assignedGymId == gymId
+            || userDocData().linkedGymId == gymId
+          )
+        );
+    }
+
+    // Configuración financiera global (planes, datos bancarios, plantillas WhatsApp)
+    match /app_config/{docId} {
+      allow read: if isSuperAdmin() || isCommunityAdmin();
+      allow write: if isSuperAdmin();
+    }
+
+    // Directorio global de usuarios registrados
+    match /gyms/oXaFQadDDaLQbTO0k9dL/registered_users/{uid} {
+      allow read: if isSuperAdmin() || isCommunityAdmin() || (isSignedIn() && request.auth.uid == uid);
+
+      allow create: if isSuperAdmin() || isCommunityAdmin() || (
+        isSignedIn()
+        && request.auth.uid == uid
+        && !('isCommunityAdmin' in request.resource.data)
+        && (!('role' in request.resource.data) || request.resource.data.role in ['pending', 'athlete', 'head_coach'])
+      );
+
+      allow update: if isSuperAdmin() || isCommunityAdmin() || (
+        isSignedIn()
+        && request.auth.uid == uid
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['isCommunityAdmin'])
+        && (
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role'])
+          || request.resource.data.role in ['pending', 'athlete', 'head_coach']
+        )
+      );
+
+      allow delete: if isSuperAdmin();
+    }
+
+    // Directorio global de gimnasios / sedes
+    match /gyms/oXaFQadDDaLQbTO0k9dL/registered_gyms/{gymId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn();
+      allow update: if isSuperAdmin() || isCommunityAdmin() || (
+        isSignedIn() && (resource.data.ownerUid == request.auth.uid || isGymMember(gymId))
+      );
+      allow delete: if isSuperAdmin();
+    }
+
+    // Solicitudes de ingreso por PIN
+    match /gyms/oXaFQadDDaLQbTO0k9dL/join_requests/{reqId} {
+      allow read: if isSuperAdmin() || isCommunityAdmin() || (
+        isSignedIn() && (resource.data.uid == request.auth.uid || isGymMember(resource.data.gymId))
+      );
+      allow create: if isSignedIn() && request.resource.data.uid == request.auth.uid;
+      allow update, delete: if isSuperAdmin() || isCommunityAdmin() || (
+        isSignedIn() && (resource.data.uid == request.auth.uid || isGymMember(resource.data.gymId))
+      );
+    }
+
+    // Bitácora inmutable de auditoría administrativa
+    match /gyms/oXaFQadDDaLQbTO0k9dL/admin_audit_logs/{logId} {
+      allow read: if isSuperAdmin();
+      allow create: if isSuperAdmin() || isCommunityAdmin();
+      allow update, delete: if false;
+    }
+
+    // Metadatos públicos de versión OTA
+    match /gyms/{gymId}/system/{docId} {
+      allow read: if true;
+      allow write: if isSuperAdmin();
+    }
+
+    // Colecciones operativas aisladas por gimnasio / sede (y espacio personal)
+    match /gyms/{gymId}/{subcollection}/{docId} {
+      allow read, write: if subcollection in [
+        'athletes',
+        'groups',
+        'coaches',
+        'rmRecords',
+        'powerRecords',
+        'sessions',
+        'wellnessLogs',
+        'mesocycles',
+        'user_data'
+      ] && (isSuperAdmin() || isCommunityAdmin() || isGymMember(gymId));
+    }
+
+    // Denegar cualquier otra ruta por defecto
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

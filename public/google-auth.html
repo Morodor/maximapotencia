@@ -141,7 +141,6 @@
       let callbackUrl = 'maximapotencia://auth-callback?email=' + encodeURIComponent(user.email || '') + 
                         '&name=' + encodeURIComponent(user.displayName || '');
       if (idToken) callbackUrl += '&idToken=' + encodeURIComponent(idToken);
-      if (accessToken) callbackUrl += '&accessToken=' + encodeURIComponent(accessToken);
 
       document.getElementById('returnBtn').href = callbackUrl;
       document.getElementById('actionArea').style.display = 'block';

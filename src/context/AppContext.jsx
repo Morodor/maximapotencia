@@ -111,6 +111,21 @@ const dedupeGymRecords = (rawList = [], sigBuilder) => {
   return { uniqueList, duplicateIds, autoSyncDuplicateIds };
 };
 
+const hashCoachPin = async (pin = '') => {
+  const clean = String(pin || '').trim();
+  if (!clean) return '';
+  if (clean.startsWith('sha256:')) return clean;
+  try {
+    if (typeof window !== 'undefined' && window.crypto?.subtle) {
+      const bytes = new TextEncoder().encode(clean);
+      const digest = await window.crypto.subtle.digest('SHA-256', bytes);
+      const hex = Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2, '0')).join('');
+      return `sha256:${hex}`;
+    }
+  } catch {}
+  return clean;
+};
+
 const AppContext = createContext();
 
 export const AVAILABLE_THEMES = [
@@ -3452,22 +3467,27 @@ export const AppProvider = ({ children }) => {
     showNotification(`Sesión cambiada a: ${target?.name || 'Entrenador'}`);
   };
 
-  // Verificar PIN de un entrenador
-  const verifyCoachPin = (coachId, enteredPin) => {
+  // Verificar PIN de un entrenador (soporta hash SHA-256 y legado)
+  const verifyCoachPin = async (coachId, enteredPin) => {
     const target = coaches.find(c => c.id === coachId);
     if (!target) return false;
-    if (!target.pin || target.pin === '') return true; // sin PIN requerido
+    if (!target.pin || target.pin === '') return true;
+    if (String(target.pin).startsWith('sha256:')) {
+      const hashed = await hashCoachPin(enteredPin);
+      return target.pin === hashed;
+    }
     return target.pin === enteredPin;
   };
 
   // Operaciones de Entrenadores
   const addCoach = async (data) => {
     try {
+      const safePin = data.pin ? await hashCoachPin(data.pin) : '';
       const docRef = await addDoc(coachesRef, {
         name: data.name,
         role: data.role || 'coach',
         title: data.title || (data.role === 'head_coach' ? 'Head Coach' : 'Entrenador de Cuadrilla'),
-        pin: data.pin || '',
+        pin: safePin,
         color: data.color || '#3b82f6',
         photoUrl: data.photoUrl || '',
         assignedGroupIds: data.assignedGroupIds || [],
@@ -3487,8 +3507,12 @@ export const AppProvider = ({ children }) => {
   const updateCoach = async (id, data) => {
     try {
       const ref = doc(coachesRef, id);
+      const safeData = { ...data };
+      if (safeData.pin !== undefined) {
+        safeData.pin = safeData.pin ? await hashCoachPin(safeData.pin) : '';
+      }
       await updateDoc(ref, {
-        ...data,
+        ...safeData,
         updatedAt: serverTimestamp()
       });
       showNotification(`Perfil de "${data.name || 'Entrenador'}" actualizado.`);
