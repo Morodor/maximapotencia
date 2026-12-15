@@ -5,6 +5,7 @@ import { navItems } from './Sidebar';
 import { hapticTap } from '../../utils/feedback';
 import { DEFAULT_APK_URL, triggerLatestApkDownload } from '../../utils/updateManager';
 import { UserAvatar } from '../common/UserAvatar';
+import { IOSInstallGuideModal, isIOSDevice, isPWAStandalone } from '../common/IOSInstallGuideModal';
 import { 
   LayoutDashboard, 
   Users, 
@@ -24,7 +25,10 @@ import {
 export const MobileNav = () => {
   const { currentPanel, setCurrentPanel, currentUser, currentUserProfile, currentCoach, setIsAuthModalOpen, isGuestMode, isSuperAdmin, canAccessAdminSuite, appUpdateInfo, currentAppVersion } = useApp();
   const [isOpen, setIsOpen] = useState(false);
+  const [isIOSGuideOpen, setIsIOSGuideOpen] = useState(false);
   const isNative = Capacitor.isNativePlatform();
+  const isIOS = isIOSDevice();
+  const isStandalone = isPWAStandalone();
   const apkDownloadUrl = DEFAULT_APK_URL;
   const webAppUrl = 'https://maximapotencia.web.app';
   const shareMessage = `Máxima Potencia Pro\nDescargar App Android (.apk): ${apkDownloadUrl}\nAcceso Web: ${webAppUrl}`;
@@ -283,7 +287,37 @@ export const MobileNav = () => {
                 </span>
               </button>
 
-              {!isNative && (
+              {!isNative && isIOS && !isStandalone && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    hapticTap();
+                    setIsOpen(false);
+                    setIsIOSGuideOpen(true);
+                  }}
+                  className="w-full p-3.5 rounded-2xl bg-gradient-to-r from-sky-950/70 to-slate-900 border border-sky-500/40 flex items-center justify-between gap-3 shadow-md active:scale-98 transition-all cursor-pointer"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-9 h-9 rounded-xl bg-sky-500/20 border border-sky-500/40 text-sky-400 flex items-center justify-center shrink-0">
+                      <Smartphone className="w-5 h-5" />
+                    </div>
+                    <div className="min-w-0 text-left">
+                      <p className="text-xs font-extrabold text-white truncate">
+                        Instalar App en iPhone
+                      </p>
+                      <p className="text-[10px] text-sky-300/90 truncate">
+                        Agregar a pantalla de inicio (Safari)
+                      </p>
+                    </div>
+                  </div>
+                  <span className="px-3 py-1.5 rounded-xl bg-sky-600 text-white text-[11px] font-black flex items-center gap-1 shrink-0">
+                    <Download className="w-3.5 h-3.5" />
+                    <span>Ver</span>
+                  </span>
+                </button>
+              )}
+
+              {!isNative && !isIOS && (
                 <button
                   type="button"
                   onClick={() => {
@@ -351,6 +385,7 @@ export const MobileNav = () => {
           <span className="mt-0.5">Más</span>
         </button>
       </nav>
+      <IOSInstallGuideModal isOpen={isIOSGuideOpen} onClose={() => setIsIOSGuideOpen(false)} />
     </div>
   );
 };

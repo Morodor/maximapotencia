@@ -13,6 +13,7 @@ import {
 import { useApp } from '../../context/AppContext';
 import { AuthModal, GoogleIcon } from './AuthModal';
 import { triggerLatestApkDownload } from '../../utils/updateManager';
+import { IOSInstallGuideModal, isIOSDevice, isPWAStandalone } from '../common/IOSInstallGuideModal';
 import { registeredGymsRef, getDocs } from '../../config/firebase';
 
 export const WelcomeAuthGate = () => {
@@ -43,6 +44,9 @@ export const WelcomeAuthGate = () => {
     }
   });
   const [googleLoading, setGoogleLoading] = useState(false);
+  const [showIOSGuide, setShowIOSGuide] = useState(false);
+  const isIOS = isIOSDevice();
+  const isStandalone = isPWAStandalone();
   const isNative = Capacitor.isNativePlatform();
 
   useEffect(() => {
@@ -202,8 +206,22 @@ export const WelcomeAuthGate = () => {
             </ul>
           </div>
 
-          {/* Descarga APK (solo en Web) */}
-          {!isNative && (
+          {/* Descarga APK (Android/Desktop) o Guía de Instalación iPhone (iOS Safari) */}
+          {!isNative && isIOS && !isStandalone && (
+            <button
+              type="button"
+              onClick={() => setShowIOSGuide(true)}
+              className="w-full py-2.5 px-4 rounded-xl bg-sky-600/15 hover:bg-sky-600/25 border border-sky-500/35 text-sky-300 font-bold text-xs flex items-center justify-between transition-colors cursor-pointer"
+            >
+              <span className="flex items-center gap-2">
+                <Smartphone className="w-4 h-4 text-sky-400 shrink-0" />
+                <span>Instalar App en iPhone (Pantalla de Inicio)</span>
+              </span>
+              <Download className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+            </button>
+          )}
+
+          {!isNative && !isIOS && (
             <button
               type="button"
               onClick={triggerLatestApkDownload}
@@ -225,6 +243,7 @@ export const WelcomeAuthGate = () => {
 
       {/* Modal de autenticación con correo */}
       <AuthModal isOpen={isAuthModalOpen} onClose={() => setIsAuthModalOpen(false)} />
+      <IOSInstallGuideModal isOpen={showIOSGuide} onClose={() => setShowIOSGuide(false)} />
     </div>
   );
 };
