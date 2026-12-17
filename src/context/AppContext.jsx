@@ -4070,18 +4070,15 @@ export const AppProvider = ({ children }) => {
         const wantsAthleteProfile = Boolean(gymRole === 'athlete' || cfg.alsoAthlete);
 
         const athSnap = await getDocs(refs.athletesRef);
-        const existingAthDoc =
-          (resolvedAthleteId ? athSnap.docs.find(d => d.id === resolvedAthleteId) : null) ||
-          athSnap.docs.find(d => {
-            const dData = d.data() || {};
-            return (uid && dData.uid === uid) || (targetEmail && dData.email?.toLowerCase().trim() === targetEmail);
-          }) ||
-          athSnap.docs.find(d => {
-            const dData = d.data() || {};
-            if (dData.uid && dData.uid !== uid) return false;
-            const n = normNameStr(dData.name);
-            return Boolean(n && targetNormName && n === targetNormName);
-          });
+        const matchingAthDocs = athSnap.docs.filter(d => {
+          const dData = d.data() || {};
+          if (resolvedAthleteId && d.id === resolvedAthleteId) return true;
+          if (uid && dData.uid === uid) return true;
+          if (targetEmail && dData.email?.toLowerCase().trim() === targetEmail) return true;
+          if (!dData.uid && targetNormName && normNameStr(dData.name) === targetNormName) return true;
+          return false;
+        });
+        const existingAthDoc = matchingAthDocs[0] || null;
 
         if (wantsAthleteProfile) {
           const fallbackAvatarUrl = sourceBio?.avatarUrl || prevUserData.avatarUrl || prevUserData.photoURL || '';
@@ -4135,10 +4132,10 @@ export const AppProvider = ({ children }) => {
           }
           if (resolvedAthleteId) athleteGymCount++;
         } else {
-          // Si se desmarcó "Mantener también ficha de Atleta", eliminar su ficha y sus registros espejo en esta sede
-          if (existingAthDoc) {
-            await deleteDoc(doc(refs.athletesRef, existingAthDoc.id));
-            await cleanupAthleteRecordsInGym(gId, existingAthDoc.id, uid);
+          // Si se desmarcó "Mantener también ficha de Atleta", eliminar TODAS sus fichas y registros espejo en esta sede
+          for (const athDoc of matchingAthDocs) {
+            await deleteDoc(doc(refs.athletesRef, athDoc.id)).catch(() => {});
+            await cleanupAthleteRecordsInGym(gId, athDoc.id, uid);
           }
           resolvedAthleteId = '';
           resolvedAthleteName = '';
@@ -4188,22 +4185,37 @@ export const AppProvider = ({ children }) => {
         };
       }
 
-      // 2. Remover de `coaches` solo en sedes administrables que fueron desmarcadas
-      const removedGymIds = Object.keys(prevMems).filter(
+      // 2. Remover de `coaches` y `athletes` en TODAS las sedes administrables que quedaron desmarcadas
+      const uncheckedGymIds = Array.from(new Set([
+        ...Object.keys(prevMems),
+        ...Object.keys(memberships)
+      ])).filter(
         gId => !selectedGymIds.includes(gId) && (!manageableGymSet || manageableGymSet.has(gId))
       );
-      for (const oldGymId of removedGymIds) {
+      for (const oldGymId of uncheckedGymIds) {
         try {
-          const oldCoachesRef = getGymRefs(oldGymId).coachesRef;
-          const oldSnap = await getDocs(oldCoachesRef);
-          const oldDoc = oldSnap.docs.find(d => {
+          const oldRefs = getGymRefs(oldGymId);
+          const oldCoachSnap = await getDocs(oldRefs.coachesRef);
+          const matchingCoaches = oldCoachSnap.docs.filter(d => {
             const dData = d.data() || {};
             return (uid && dData.uid === uid) || (targetEmail && dData.email?.toLowerCase().trim() === targetEmail);
           });
-          if (oldDoc) await deleteDoc(doc(oldCoachesRef, oldDoc.id));
-          if (prevMems[oldGymId]?.linkedAthleteId) {
-            await deleteDoc(doc(getGymRefs(oldGymId).athletesRef, prevMems[oldGymId].linkedAthleteId)).catch(() => {});
-            await cleanupAthleteRecordsInGym(oldGymId, prevMems[oldGymId].linkedAthleteId, uid);
+          for (const cDoc of matchingCoaches) {
+            await deleteDoc(doc(oldRefs.coachesRef, cDoc.id)).catch(() => {});
+          }
+
+          const oldAthSnap = await getDocs(oldRefs.athletesRef);
+          const prevLinkedId = prevMems[oldGymId]?.linkedAthleteId || '';
+          const matchingOldAths = oldAthSnap.docs.filter(d => {
+            const dData = d.data() || {};
+            if (prevLinkedId && d.id === prevLinkedId) return true;
+            if (uid && dData.uid === uid) return true;
+            if (targetEmail && dData.email?.toLowerCase().trim() === targetEmail) return true;
+            return false;
+          });
+          for (const aDoc of matchingOldAths) {
+            await deleteDoc(doc(oldRefs.athletesRef, aDoc.id)).catch(() => {});
+            await cleanupAthleteRecordsInGym(oldGymId, aDoc.id, uid);
           }
         } catch (_) {}
       }
@@ -4229,6 +4241,12 @@ export const AppProvider = ({ children }) => {
         registeredGyms.find(g => g.id === resolvedPrimaryId)?.name ||
         (resolvedPrimaryId === DEFAULT_GYM_ID ? 'Gimnasio Principal (Máxima Potencia)' : resolvedPrimaryId);
 
+      const firstLinkedMem = primaryMem?.linkedAthleteId
+        ? { ...primaryMem, gymId: resolvedPrimaryId }
+        : Object.entries(nextMems)
+            .map(([gId, m]) => ({ ...m, gymId: gId }))
+            .find(m => Boolean(m?.linkedAthleteId)) || null;
+
       // 4. Guardar documento global del usuario (preservando perfil completo y reemplazando gymMemberships exacto)
       const updatePayload = {
         ...prevUserData,
@@ -4251,11 +4269,9 @@ export const AppProvider = ({ children }) => {
           ...(prevUserData.billing || {}),
           ...(hrData.billing || {})
         },
-        ...(primaryMem?.linkedAthleteId ? {
-          linkedAthleteId: primaryMem.linkedAthleteId,
-          linkedAthleteName: primaryMem.linkedAthleteName || targetName,
-          linkedGymId: resolvedPrimaryId
-        } : {}),
+        linkedAthleteId: firstLinkedMem?.linkedAthleteId || '',
+        linkedAthleteName: firstLinkedMem?.linkedAthleteName ? (firstLinkedMem.linkedAthleteName || targetName) : '',
+        linkedGymId: firstLinkedMem?.gymId || '',
         updatedAt: serverTimestamp()
       };
 
