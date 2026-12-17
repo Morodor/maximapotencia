@@ -57,6 +57,21 @@ export const PlanImportModal = ({ isOpen, onClose, defaultImportMode = 'mesocycl
     return list.sort((a, b) => a.localeCompare(b));
   }, [exercises]);
 
+  const selectedMesos = useMemo(
+    () => parsedMesos.filter(m => m.selected && m.items.length > 0),
+    [parsedMesos]
+  );
+
+  // Contar cuántas sesiones diarias se generarían (agrupando por Mesociclo + Día/Opción)
+  const sessionsPreviewCount = useMemo(() => {
+    let count = 0;
+    selectedMesos.forEach(m => {
+      const uniqueDays = new Set(m.items.map(it => it.day || 'Día 1'));
+      count += uniqueDays.size;
+    });
+    return count;
+  }, [selectedMesos]);
+
   if (!isOpen) return null;
 
   const runParser = (rawText, sourceLabel = '') => {
@@ -133,18 +148,6 @@ export const PlanImportModal = ({ isOpen, onClose, defaultImportMode = 'mesocycl
     }
     return (athletes || []).map(a => a.id);
   };
-
-  const selectedMesos = parsedMesos.filter(m => m.selected && m.items.length > 0);
-
-  // Contar cuántas sesiones diarias se generarían (agrupando por Mesociclo + Día/Opción)
-  const sessionsPreviewCount = useMemo(() => {
-    let count = 0;
-    selectedMesos.forEach(m => {
-      const uniqueDays = new Set(m.items.map(it => it.day || 'Día 1'));
-      count += uniqueDays.size;
-    });
-    return count;
-  }, [selectedMesos]);
 
   const handleImportConfirm = async () => {
     if (selectedMesos.length === 0) return;
