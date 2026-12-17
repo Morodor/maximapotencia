@@ -4,6 +4,7 @@ import { isSameExercise } from '../../utils/vbtAnalysis';
 import { roundToPlate } from '../../utils/sportsScienceEngine';
 import { parseLocalDate } from '../../utils/dateUtils';
 import { ExerciseSearchSelect } from '../common/ExerciseSearchSelect';
+import { PlanImportModal } from './PlanImportModal';
 import {
   Layers,
   Plus,
@@ -17,7 +18,8 @@ import {
   Circle,
   Sparkles,
   X,
-  ClipboardCheck
+  ClipboardCheck,
+  FileUp
 } from 'lucide-react';
 
 const PHASE_PRESETS = [
@@ -67,6 +69,7 @@ export const MesocyclePlanner = () => {
   const isStaffInActiveGym = Boolean(isSuperAdmin || canInviteInActiveGym || isFreeSoloPlan);
 
   const [showCreator, setShowCreator] = useState(false);
+  const [showImportModal, setShowImportModal] = useState(false);
   const [selectedMesoId, setSelectedMesoId] = useState('');
   const [previewAthleteId, setPreviewAthleteId] = useState('');
   const [selectedWeek, setSelectedWeek] = useState(1);
@@ -260,14 +263,25 @@ export const MesocyclePlanner = () => {
           </p>
         </div>
         {isStaffInActiveGym && (
-          <button
-            type="button"
-            onClick={() => setShowCreator(!showCreator)}
-            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs shrink-0"
-          >
-            {showCreator ? <X className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
-            <span>{showCreator ? 'Cerrar Editor' : 'Nuevo Mesociclo'}</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setShowImportModal(true)}
+              className="inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-amber-300 font-bold text-xs shrink-0"
+              title="Importar mesociclos desde PDF o texto"
+            >
+              <FileUp className="w-4 h-4" />
+              <span>Importar PDF</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowCreator(!showCreator)}
+              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs shrink-0"
+            >
+              {showCreator ? <X className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
+              <span>{showCreator ? 'Cerrar Editor' : 'Nuevo Mesociclo'}</span>
+            </button>
+          </div>
         )}
       </div>
 
@@ -780,6 +794,12 @@ export const MesocyclePlanner = () => {
           )}
         </div>
       )}
+
+      <PlanImportModal
+        isOpen={showImportModal}
+        onClose={() => setShowImportModal(false)}
+        defaultImportMode="mesocycles"
+      />
     </div>
   );
 };

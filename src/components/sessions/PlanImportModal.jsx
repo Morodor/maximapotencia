@@ -1,0 +1,719 @@
+import React, { useMemo, useState, useRef } from 'react';
+import { useApp } from '../../context/AppContext';
+import { extractStructuredTextFromPdf, parseTrainingPlanText } from '../../utils/pdfPlanParser';
+import { toLocalISODate, parseLocalDate } from '../../utils/dateUtils';
+import { ExerciseSearchSelect } from '../common/ExerciseSearchSelect';
+import {
+  X,
+  FileUp,
+  FileText,
+  Layers,
+  ClipboardList,
+  CheckCircle2,
+  Circle,
+  Trash2,
+  Building2,
+  Users,
+  UserCheck,
+  Sparkles,
+  AlertCircle,
+  Loader2,
+  Check
+} from 'lucide-react';
+
+export const PlanImportModal = ({ isOpen, onClose, defaultImportMode = 'mesocycles' }) => {
+  const {
+    athletes,
+    groups,
+    exercises,
+    addMesocycle,
+    addSession,
+    showNotification
+  } = useApp();
+
+  const fileInputRef = useRef(null);
+  const [activeTab, setActiveTab] = useState('source'); // 'source' | 'preview'
+  const [pastedText, setPastedText] = useState('');
+  const [fileName, setFileName] = useState('');
+  const [isParsing, setIsParsing] = useState(false);
+  const [parseError, setParseError] = useState('');
+
+  // Datos parseados editables
+  const [parsedMesos, setParsedMesos] = useState([]);
+  const [importMode, setImportMode] = useState(defaultImportMode); // 'mesocycles' | 'sessions'
+  const [startDate, setStartDate] = useState(() => toLocalISODate(new Date()));
+  const [targetScope, setTargetScope] = useState('all'); // 'all' | 'group' | 'athletes'
+  const [groupId, setGroupId] = useState('');
+  const [selectedAthleteIds, setSelectedAthleteIds] = useState([]);
+  const [isSaving, setIsSaving] = useState(false);
+
+  const allExerciseNames = useMemo(() => {
+    const list = [];
+    Object.values(exercises || {}).forEach(arr => {
+      (arr || []).forEach(e => {
+        if (e?.name && !list.includes(e.name)) list.push(e.name);
+      });
+    });
+    return list.sort((a, b) => a.localeCompare(b));
+  }, [exercises]);
+
+  if (!isOpen) return null;
+
+  const runParser = (rawText, sourceLabel = '') => {
+    setParseError('');
+    const result = parseTrainingPlanText(rawText, allExerciseNames);
+    if (!result.mesocycles || result.mesocycles.length === 0) {
+      setParseError('No se detectaron ejercicios en el documento. Verifica que el PDF tenga texto seleccionable (no solo imagen escaneada) o pega el texto manualmente.');
+      return;
+    }
+    setParsedMesos(result.mesocycles);
+    if (sourceLabel) setFileName(sourceLabel);
+    setImportMode(result.mesocycles.length > 1 ? 'mesocycles' : defaultImportMode);
+    setActiveTab('preview');
+  };
+
+  const handleFileChange = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setIsParsing(true);
+    setParseError('');
+    try {
+      const text = await extractStructuredTextFromPdf(file);
+      if (!text || text.trim().length < 15) {
+        setParseError('El PDF parece ser una imagen escaneada sin capa de texto. Copia y pega el texto en el cuadro inferior.');
+        return;
+      }
+      setPastedText(text);
+      runParser(text, file.name);
+    } catch (err) {
+      console.error('Error leyendo PDF:', err);
+      setParseError(`No se pudo leer el PDF: ${err.message || 'archivo inválido'}`);
+    } finally {
+      setIsParsing(false);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    }
+  };
+
+  const handleToggleMeso = (mesoId) => {
+    setParsedMesos(prev => prev.map(m => (m.id === mesoId ? { ...m, selected: !m.selected } : m)));
+  };
+
+  const handleUpdateMesoField = (mesoId, field, value) => {
+    setParsedMesos(prev => prev.map(m => (m.id === mesoId ? { ...m, [field]: value } : m)));
+  };
+
+  const handleUpdateItem = (mesoId, itemId, field, value) => {
+    setParsedMesos(prev => prev.map(m => {
+      if (m.id !== mesoId) return m;
+      return {
+        ...m,
+        items: m.items.map(it => (it.id === itemId ? { ...it, [field]: value } : it))
+      };
+    }));
+  };
+
+  const handleDeleteItem = (mesoId, itemId) => {
+    setParsedMesos(prev => prev.map(m => {
+      if (m.id !== mesoId) return m;
+      return { ...m, items: m.items.filter(it => it.id !== itemId) };
+    }));
+  };
+
+  const toggleAthleteId = (id) => {
+    setSelectedAthleteIds(prev => (prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]));
+  };
+
+  const resolveTargetAttendees = () => {
+    if (targetScope === 'athletes') return selectedAthleteIds;
+    if (targetScope === 'group' && groupId) {
+      const grp = (groups || []).find(g => g.id === groupId);
+      return (athletes || [])
+        .filter(a => (a.groupIds || []).includes(groupId) || (grp?.athleteIds || []).includes(a.id))
+        .map(a => a.id);
+    }
+    return (athletes || []).map(a => a.id);
+  };
+
+  const selectedMesos = parsedMesos.filter(m => m.selected && m.items.length > 0);
+
+  // Contar cuántas sesiones diarias se generarían (agrupando por Mesociclo + Día/Opción)
+  const sessionsPreviewCount = useMemo(() => {
+    let count = 0;
+    selectedMesos.forEach(m => {
+      const uniqueDays = new Set(m.items.map(it => it.day || 'Día 1'));
+      count += uniqueDays.size;
+    });
+    return count;
+  }, [selectedMesos]);
+
+  const handleImportConfirm = async () => {
+    if (selectedMesos.length === 0) return;
+    if (targetScope === 'group' && !groupId) {
+      showNotification('Selecciona una cuadrilla de destino.', true);
+      return;
+    }
+    if (targetScope === 'athletes' && selectedAthleteIds.length === 0) {
+      showNotification('Selecciona al menos un atleta de destino.', true);
+      return;
+    }
+
+    setIsSaving(true);
+    try {
+      const attendeeIds = resolveTargetAttendees();
+
+      if (importMode === 'mesocycles') {
+        let scopeLabel = 'Toda la sede';
+        let finalGroupId = '';
+        let finalAthleteIds = [];
+        if (targetScope === 'group' && groupId) {
+          finalGroupId = groupId;
+          scopeLabel = (groups || []).find(g => g.id === groupId)?.name || 'Cuadrilla';
+        } else if (targetScope === 'athletes') {
+          finalAthleteIds = selectedAthleteIds;
+          scopeLabel = selectedAthleteIds.length === 1
+            ? ((athletes || []).find(a => a.id === selectedAthleteIds[0])?.name || '1 atleta')
+            : `${selectedAthleteIds.length} atletas`;
+        }
+
+        let offsetWeeks = 0;
+        let created = 0;
+        for (const m of selectedMesos) {
+          const baseDate = parseLocalDate(startDate);
+          baseDate.setDate(baseDate.getDate() + offsetWeeks * 7);
+          const mesoStart = toLocalISODate(baseDate);
+          offsetWeeks += Number(m.weeks) || 4;
+
+          const ok = await addMesocycle({
+            name: m.name.trim() || 'Mesociclo Importado',
+            phase: m.phase || 'potencia_vbt',
+            weeks: Number(m.weeks) || 4,
+            targetScope: finalAthleteIds.length > 0 ? 'athletes' : finalGroupId ? 'group' : 'all',
+            groupId: finalGroupId,
+            athleteIds: finalAthleteIds,
+            groupName: scopeLabel,
+            startDate: mesoStart,
+            notes: m.focus || '',
+            items: m.items.map(it => ({
+              day: it.day || 'Día 1',
+              exercise: it.exercise,
+              sets: Number(it.sets) || 3,
+              reps: String(it.reps || '5'),
+              pct1rm: Number(it.pct1rm) || 0,
+              fixedWeightKg: it.fixedWeightKg || '',
+              vbtTarget: it.vbtTarget || '',
+              notes: it.notes || ''
+            }))
+          });
+          if (ok) created += 1;
+        }
+        showNotification(`Importación completada: ${created} mesociclo(s) creados.`);
+      } else {
+        // Modo Sesiones Diarias: 1 sesión por cada (Mesociclo + Día/Opción)
+        let dayOffset = 0;
+        let created = 0;
+        for (const m of selectedMesos) {
+          const byDay = new Map();
+          m.items.forEach(it => {
+            const dKey = it.day || 'Día 1';
+            if (!byDay.has(dKey)) byDay.set(dKey, []);
+            byDay.get(dKey).push(it);
+          });
+
+          for (const [dayLabel, dayItems] of byDay.entries()) {
+            const d = parseLocalDate(startDate);
+            d.setDate(d.getDate() + dayOffset * 2);
+            dayOffset += 1;
+
+            const shortMeso = m.name.split(':')[0].trim();
+            const title = selectedMesos.length > 1
+              ? `${shortMeso} — ${dayLabel}`
+              : `${m.name} — ${dayLabel}`;
+
+            const blocks = dayItems.map((it, idx) => ({
+              id: `blk_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 6)}`,
+              exercises: [it.exercise],
+              sets: Number(it.sets) || 3,
+              reps: String(it.reps || '5'),
+              percentage: Number(it.pct1rm) > 0 ? String(it.pct1rm) : '',
+              fixedWeightKg: it.fixedWeightKg ? String(it.fixedWeightKg) : '',
+              velocityTarget: it.vbtTarget ? it.vbtTarget.replace(/[^0-9.,–\-><]/g, '').trim() : '',
+              notes: [it.vbtTarget ? `VBT: ${it.vbtTarget}` : '', it.notes].filter(Boolean).join(' · '),
+              setScheme: 'uniform',
+              setDetails: []
+            }));
+
+            const ok = await addSession({
+              title,
+              date: toLocalISODate(d),
+              attendees: attendeeIds,
+              blocks,
+              notes: m.focus || `Importado desde ${fileName || 'texto'}`
+            });
+            if (ok) created += 1;
+          }
+        }
+        showNotification(`Importación completada: ${created} sesión(es) creadas.`);
+      }
+
+      onClose();
+    } catch (err) {
+      console.error('Error importando plan:', err);
+      showNotification('Error al guardar el plan importado: ' + (err.message || ''), true);
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const totalItemsSelected = selectedMesos.reduce((acc, m) => acc + m.items.length, 0);
+
+  return (
+    <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-in fade-in duration-150">
+      <div className="bg-slate-900 border border-slate-700/80 rounded-2xl shadow-2xl w-full max-w-3xl h-[86dvh] sm:h-[700px] max-h-[90dvh] flex flex-col overflow-hidden">
+        {/* Cabecera fija */}
+        <div className="shrink-0 px-5 py-4 border-b border-slate-800 bg-slate-950/60 flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 text-[11px] font-bold text-amber-400 uppercase tracking-wider">
+              <FileUp className="w-4 h-4 shrink-0" />
+              <span>Importador Inteligente de Planes (PDF / Texto)</span>
+            </div>
+            <h3 className="text-base sm:text-lg font-black text-white truncate mt-0.5">
+              Leer PDF y crear Mesociclos o Sesiones automáticamente
+            </h3>
+            <p className="text-xs text-slate-400 mt-0.5">
+              Procesamiento 100% local y gratuito. Detecta columnas, días, opciones A/B, % 1RM y objetivos VBT.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition-colors shrink-0"
+            aria-label="Cerrar"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        {/* Pestañas fijas */}
+        <div className="shrink-0 px-5 py-2.5 border-b border-slate-800 bg-slate-900/90 flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setActiveTab('source')}
+            className={`flex-1 flex items-center justify-center gap-2 py-2 px-3 rounded-xl text-xs font-bold transition-all ${
+              activeTab === 'source'
+                ? 'bg-red-600 text-white shadow'
+                : 'bg-slate-800/70 text-slate-400 hover:text-white'
+            }`}
+          >
+            <FileUp className="w-3.5 h-3.5 shrink-0" />
+            <span>1. Cargar PDF o Texto</span>
+          </button>
+          <button
+            type="button"
+            disabled={parsedMesos.length === 0}
+            onClick={() => setActiveTab('preview')}
+            className={`flex-1 flex items-center justify-center gap-2 py-2 px-3 rounded-xl text-xs font-bold transition-all disabled:opacity-40 ${
+              activeTab === 'preview'
+                ? 'bg-amber-500 text-slate-950 shadow'
+                : 'bg-slate-800/70 text-slate-400 hover:text-white'
+            }`}
+          >
+            <Sparkles className="w-3.5 h-3.5 shrink-0" />
+            <span>2. Revisar y Destino ({parsedMesos.length})</span>
+          </button>
+        </div>
+
+        {/* Contenido scrollable */}
+        <div className="flex-1 overflow-y-auto custom-scrollbar p-5 space-y-4">
+          {activeTab === 'source' ? (
+            <>
+              {/* Selector de archivo PDF */}
+              <div
+                onClick={() => !isParsing && fileInputRef.current?.click()}
+                className="border-2 border-dashed border-slate-700 hover:border-amber-400/70 bg-slate-950/60 hover:bg-slate-950 rounded-2xl p-6 text-center cursor-pointer transition-all space-y-2.5"
+              >
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="application/pdf,.pdf"
+                  onChange={handleFileChange}
+                  className="hidden"
+                />
+                {isParsing ? (
+                  <>
+                    <Loader2 className="w-9 h-9 text-amber-400 mx-auto animate-spin" />
+                    <p className="text-sm font-bold text-white">Analizando columnas y ejercicios del PDF...</p>
+                  </>
+                ) : (
+                  <>
+                    <div className="w-12 h-12 rounded-2xl bg-amber-500/15 border border-amber-500/35 flex items-center justify-center mx-auto">
+                      <FileUp className="w-6 h-6 text-amber-400" />
+                    </div>
+                    <p className="text-sm font-extrabold text-white">
+                      Toca aquí para seleccionar tu archivo PDF
+                    </p>
+                    <p className="text-xs text-slate-400 max-w-md mx-auto">
+                      Compatible con planificaciones de 1 o 2 columnas (Día 1 | Día 2), múltiples Mesociclos, Opción A / B, % 1RM y rangos VBT.
+                    </p>
+                    {fileName && (
+                      <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-xs font-bold text-emerald-300">
+                        <FileText className="w-3.5 h-3.5" />
+                        <span>Último cargado: {fileName}</span>
+                      </span>
+                    )}
+                  </>
+                )}
+              </div>
+
+              {parseError && (
+                <div className="p-3.5 rounded-xl bg-red-950/30 border border-red-500/40 flex items-start gap-2.5 text-xs text-red-200">
+                  <AlertCircle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
+                  <span>{parseError}</span>
+                </div>
+              )}
+
+              {/* Alternativa: pegar texto desde WhatsApp / Word */}
+              <div className="bg-slate-950/60 border border-slate-800 rounded-2xl p-4 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-xs font-extrabold text-slate-200 flex items-center gap-1.5">
+                    <FileText className="w-4 h-4 text-sky-400 shrink-0" />
+                    <span>O pega el texto de tu rutina (WhatsApp / Word / Excel)</span>
+                  </label>
+                  {pastedText.trim().length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => runParser(pastedText, fileName || 'Texto pegado')}
+                      className="px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold transition-colors"
+                    >
+                      Analizar Texto
+                    </button>
+                  )}
+                </div>
+                <textarea
+                  rows={6}
+                  value={pastedText}
+                  onChange={e => setPastedText(e.target.value)}
+                  placeholder={'Ejemplo:\nMesociclo 1: Fuerza Base (Semanas 1-4)\nDía 1\n1. Sentadilla Trasera: 4x5 (80% 1RM) · VBT: 0.60 m/s\n2. Cargada de Potencia Colgante: 4x3 (75% 1RM)'}
+                  className="w-full bg-slate-900 border border-slate-700 rounded-xl p-3 text-xs text-slate-200 font-mono focus:outline-none focus:border-amber-400 resize-none"
+                />
+              </div>
+            </>
+          ) : (
+            /* PESTAÑA 2: VISTA PREVIA EDITABLE Y DESTINO */
+            <div className="space-y-4">
+              {/* Configuración de destino e importación */}
+              <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-4 space-y-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[10px] font-black uppercase tracking-wider text-amber-400 mb-1.5">
+                      ¿Cómo deseas guardar esto?
+                    </label>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setImportMode('mesocycles')}
+                        className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-xl border text-xs font-bold transition-all ${
+                          importMode === 'mesocycles'
+                            ? 'bg-amber-500/20 border-amber-400 text-amber-300'
+                            : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-white'
+                        }`}
+                      >
+                        <Layers className="w-3.5 h-3.5 shrink-0" />
+                        <span>Mesociclos ({selectedMesos.length})</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setImportMode('sessions')}
+                        className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-xl border text-xs font-bold transition-all ${
+                          importMode === 'sessions'
+                            ? 'bg-red-500/20 border-red-400 text-red-300'
+                            : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-white'
+                        }`}
+                      >
+                        <ClipboardList className="w-3.5 h-3.5 shrink-0" />
+                        <span>Sesiones ({sessionsPreviewCount})</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1.5">
+                      Fecha de Inicio
+                    </label>
+                    <input
+                      type="date"
+                      value={startDate}
+                      onChange={e => setStartDate(e.target.value)}
+                      className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white"
+                    />
+                  </div>
+                </div>
+
+                {/* Destino: Toda la sede | Cuadrilla | Atletas */}
+                <div className="space-y-2 pt-1">
+                  <label className="block text-[10px] font-black uppercase tracking-wider text-sky-400">
+                    Asignar a:
+                  </label>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setTargetScope('all')}
+                      className={`flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-xl border text-xs font-bold ${
+                        targetScope === 'all'
+                          ? 'bg-sky-500/20 border-sky-400 text-sky-300'
+                          : 'bg-slate-900 border-slate-800 text-slate-400'
+                      }`}
+                    >
+                      <Building2 className="w-3.5 h-3.5 shrink-0" />
+                      <span>Toda la sede</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setTargetScope('group')}
+                      className={`flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-xl border text-xs font-bold ${
+                        targetScope === 'group'
+                          ? 'bg-sky-500/20 border-sky-400 text-sky-300'
+                          : 'bg-slate-900 border-slate-800 text-slate-400'
+                      }`}
+                    >
+                      <Users className="w-3.5 h-3.5 shrink-0" />
+                      <span>Cuadrilla</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setTargetScope('athletes')}
+                      className={`flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-xl border text-xs font-bold ${
+                        targetScope === 'athletes'
+                          ? 'bg-sky-500/20 border-sky-400 text-sky-300'
+                          : 'bg-slate-900 border-slate-800 text-slate-400'
+                      }`}
+                    >
+                      <UserCheck className="w-3.5 h-3.5 shrink-0" />
+                      <span>Atletas ({selectedAthleteIds.length})</span>
+                    </button>
+                  </div>
+
+                  {targetScope === 'group' && (
+                    <select
+                      value={groupId}
+                      onChange={e => setGroupId(e.target.value)}
+                      className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white"
+                    >
+                      <option value="">Selecciona una cuadrilla...</option>
+                      {(groups || []).map(g => (
+                        <option key={g.id} value={g.id}>{g.name}</option>
+                      ))}
+                    </select>
+                  )}
+
+                  {targetScope === 'athletes' && (
+                    <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto custom-scrollbar p-1">
+                      {(athletes || []).map(a => {
+                        const active = selectedAthleteIds.includes(a.id);
+                        return (
+                          <button
+                            key={a.id}
+                            type="button"
+                            onClick={() => toggleAthleteId(a.id)}
+                            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-xs font-bold ${
+                              active
+                                ? 'bg-emerald-500/20 border-emerald-400 text-emerald-300'
+                                : 'bg-slate-900 border-slate-800 text-slate-400'
+                            }`}
+                          >
+                            {active ? <CheckCircle2 className="w-3 h-3" /> : <Circle className="w-3 h-3" />}
+                            <span>{a.name}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Listado editable de Mesociclos detectados */}
+              <div className="space-y-4">
+                {parsedMesos.map(meso => (
+                  <div
+                    key={meso.id}
+                    className={`rounded-xl border p-3.5 space-y-3 transition-all ${
+                      meso.selected
+                        ? 'bg-slate-950/70 border-slate-700'
+                        : 'bg-slate-950/30 border-slate-800/60 opacity-55'
+                    }`}
+                  >
+                    <div className="flex items-start gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => handleToggleMeso(meso.id)}
+                        className="mt-1 text-emerald-400 shrink-0"
+                        title={meso.selected ? 'Excluir de la importación' : 'Incluir en la importación'}
+                      >
+                        {meso.selected ? <CheckCircle2 className="w-5 h-5" /> : <Circle className="w-5 h-5 text-slate-600" />}
+                      </button>
+
+                      <div className="flex-1 grid grid-cols-1 sm:grid-cols-4 gap-2">
+                        <input
+                          type="text"
+                          value={meso.name}
+                          onChange={e => handleUpdateMesoField(meso.id, 'name', e.target.value)}
+                          className="sm:col-span-3 bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs font-bold text-white"
+                        />
+                        <div className="flex items-center gap-1.5">
+                          <input
+                            type="number"
+                            min="1"
+                            max="16"
+                            value={meso.weeks}
+                            onChange={e => handleUpdateMesoField(meso.id, 'weeks', Number(e.target.value) || 4)}
+                            className="w-16 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-xs font-mono text-white text-center"
+                          />
+                          <span className="text-[11px] text-slate-400">sem</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    {meso.focus && (
+                      <p className="text-[11px] text-slate-400 pl-7 italic">{meso.focus}</p>
+                    )}
+
+                    {/* Filas de ejercicios editables */}
+                    <div className="space-y-1.5 pl-0 sm:pl-7">
+                      {meso.items.map(it => (
+                        <div
+                          key={it.id}
+                          className="bg-slate-900 border border-slate-800 rounded-lg p-2 grid grid-cols-12 gap-1.5 items-center text-xs"
+                        >
+                          <input
+                            type="text"
+                            value={it.day}
+                            onChange={e => handleUpdateItem(meso.id, it.id, 'day', e.target.value)}
+                            className="col-span-4 sm:col-span-3 bg-slate-950 border border-slate-800 rounded px-2 py-1 text-[11px] font-mono text-amber-300"
+                            title="Día / Opción"
+                          />
+
+                          <div className="col-span-8 sm:col-span-5">
+                            <ExerciseSearchSelect
+                              size="sm"
+                              value={it.exercise}
+                              onChange={val => handleUpdateItem(meso.id, it.id, 'exercise', val)}
+                              options={allExerciseNames}
+                              exercisesMap={exercises}
+                              placeholder="Ejercicio..."
+                            />
+                          </div>
+
+                          <input
+                            type="text"
+                            value={`${it.sets}x${it.reps}`}
+                            onChange={e => {
+                              const parts = e.target.value.split(/[x×]/i);
+                              handleUpdateItem(meso.id, it.id, 'sets', Number(parts[0]) || 3);
+                              handleUpdateItem(meso.id, it.id, 'reps', parts[1] ?? '5');
+                            }}
+                            className="col-span-4 sm:col-span-2 bg-slate-950 border border-slate-800 rounded px-2 py-1 text-[11px] font-mono text-slate-200 text-center"
+                            title="Series x Reps"
+                          />
+
+                          <div className="col-span-6 sm:col-span-1 flex items-center gap-0.5">
+                            <input
+                              type="number"
+                              min="0"
+                              max="110"
+                              value={it.pct1rm || ''}
+                              placeholder="%"
+                              onChange={e => handleUpdateItem(meso.id, it.id, 'pct1rm', Number(e.target.value) || 0)}
+                              className="w-full bg-slate-950 border border-slate-800 rounded px-1.5 py-1 text-[11px] font-mono text-sky-300 text-center"
+                              title="% 1RM"
+                            />
+                          </div>
+
+                          <div className="col-span-2 sm:col-span-1 flex justify-end">
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteItem(meso.id, it.id)}
+                              className="p-1 text-slate-500 hover:text-red-400 rounded"
+                              title="Quitar ejercicio"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+
+                          {(it.vbtTarget || it.fixedWeightKg || it.notes) && (
+                            <div className="col-span-12 flex flex-wrap items-center gap-2 text-[10px] text-slate-400 pt-0.5 px-1">
+                              {it.isCatalogMatch ? (
+                                <span className="inline-flex items-center gap-0.5 text-emerald-400 font-bold">
+                                  <Check className="w-3 h-3" /> Catálogo (auto-kg)
+                                </span>
+                              ) : (
+                                <span className="text-amber-400/90">Texto libre</span>
+                              )}
+                              {it.fixedWeightKg && (
+                                <span className="font-mono text-emerald-300">Peso: {it.fixedWeightKg} kg</span>
+                              )}
+                              {it.vbtTarget && (
+                                <span className="font-mono text-sky-300">VBT: {it.vbtTarget}</span>
+                              )}
+                              {it.notes && <span className="truncate">{it.notes}</span>}
+                            </div>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Pie fijo */}
+        <div className="shrink-0 px-5 py-3.5 border-t border-slate-800 bg-slate-950/80 flex items-center justify-between gap-3">
+          {activeTab === 'source' ? (
+            <>
+              <span className="text-xs text-slate-400">
+                Sube un PDF o pega texto para previsualizar.
+              </span>
+              <button
+                type="button"
+                onClick={onClose}
+                className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold"
+              >
+                Cancelar
+              </button>
+            </>
+          ) : (
+            <>
+              <span className="text-xs text-slate-400">
+                {totalItemsSelected} ejercicios listos para importar
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('source')}
+                  className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold"
+                >
+                  Cambiar archivo
+                </button>
+                <button
+                  type="button"
+                  disabled={isSaving || selectedMesos.length === 0}
+                  onClick={handleImportConfirm}
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-black shadow-lg shadow-emerald-900/30 transition-all active:scale-95"
+                >
+                  {isSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <FileUp className="w-4 h-4" />}
+                  <span>
+                    {isSaving
+                      ? 'Importando...'
+                      : importMode === 'mesocycles'
+                        ? `Importar ${selectedMesos.length} Mesociclo(s)`
+                        : `Crear ${sessionsPreviewCount} Sesión(es)`}
+                  </span>
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};

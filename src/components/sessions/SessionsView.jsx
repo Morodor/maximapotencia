@@ -3,6 +3,7 @@ import { useApp } from '../../context/AppContext';
 import { SessionEditor } from './SessionEditor';
 import { MesocyclePlanner } from './MesocyclePlanner';
 import { SessionExecutionModal } from './SessionExecutionModal';
+import { PlanImportModal } from './PlanImportModal';
 import { ProFeatureGate } from '../common/ProFeatureGate';
 import { PRShareCardModal } from '../common/PRShareCardModal';
 import { parseLocalDate, toLocalISODate } from '../../utils/dateUtils';
@@ -24,7 +25,8 @@ import {
   ExternalLink,
   CheckCircle2,
   Clock,
-  ClipboardCheck
+  ClipboardCheck,
+  FileUp
 } from 'lucide-react';
 
 const WEEKDAYS_ES = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
@@ -62,6 +64,7 @@ export const SessionsView = () => {
   const [editingSession, setEditingSession] = useState(null);
   const [duplicatingSession, setDuplicatingSession] = useState(null);
   const [executionSessionId, setExecutionSessionId] = useState(null);
+  const [showImportModal, setShowImportModal] = useState(false);
   const [viewMode, setViewMode] = useState('sessions'); // 'sessions' | 'mesocycles'
   const [sharePRData, setSharePRData] = useState(null);
 
@@ -471,17 +474,28 @@ export const SessionsView = () => {
               </p>
             </div>
             {isStaffInActiveGym && (
-              <button
-                onClick={() => {
-                  setEditingSession(null);
-                  setCreateInitialDate(selectedDateISO || null);
-                  setIsCreating(true);
-                }}
-                className="self-start sm:self-auto flex items-center gap-2 bg-red-600 hover:bg-red-700 text-white font-semibold text-xs sm:text-sm px-4 sm:px-5 py-2.5 rounded-xl shadow-lg shadow-red-900/30 transition-colors shrink-0 active:scale-95"
-              >
-                <CalendarPlus className="w-4 h-4" />
-                <span>Nueva Sesión</span>
-              </button>
+              <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setShowImportModal(true)}
+                  className="flex items-center gap-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-amber-300 font-bold text-xs sm:text-sm px-3.5 py-2.5 rounded-xl transition-colors active:scale-95"
+                  title="Importar sesiones o mesociclos desde PDF o texto"
+                >
+                  <FileUp className="w-4 h-4 shrink-0" />
+                  <span>Importar PDF</span>
+                </button>
+                <button
+                  onClick={() => {
+                    setEditingSession(null);
+                    setCreateInitialDate(selectedDateISO || null);
+                    setIsCreating(true);
+                  }}
+                  className="flex items-center gap-2 bg-red-600 hover:bg-red-700 text-white font-semibold text-xs sm:text-sm px-4 sm:px-5 py-2.5 rounded-xl shadow-lg shadow-red-900/30 transition-colors active:scale-95"
+                >
+                  <CalendarPlus className="w-4 h-4" />
+                  <span>Nueva Sesión</span>
+                </button>
+              </div>
             )}
           </div>
 
@@ -728,6 +742,12 @@ export const SessionsView = () => {
         session={liveExecutionSession}
         isOpen={!!liveExecutionSession}
         onClose={() => setExecutionSessionId(null)}
+      />
+
+      <PlanImportModal
+        isOpen={showImportModal}
+        onClose={() => setShowImportModal(false)}
+        defaultImportMode="sessions"
       />
     </div>
   );
