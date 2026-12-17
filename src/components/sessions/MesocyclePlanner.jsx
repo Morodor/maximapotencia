@@ -126,13 +126,23 @@ export const MesocyclePlanner = () => {
     return athletes || [];
   };
 
-  // Mesociclos visibles según rol (atletas solo ven los asignados a ellos, su cuadrilla o toda la sede)
+  // Mesociclos visibles según rol, ordenados cronológicamente (startDate asc) y por número natural (Mesociclo 1, 2, 3...)
   const visibleMesocycles = useMemo(() => {
     const list = mesocycles || [];
-    if (isStaffInActiveGym || !linkedAthlete) return list;
-    return list.filter(m => {
-      const assigned = getAssignedAthletesForMeso(m);
-      return assigned.some(a => a.id === linkedAthlete.id);
+    const filtered = (isStaffInActiveGym || !linkedAthlete)
+      ? list
+      : list.filter(m => {
+          const assigned = getAssignedAthletesForMeso(m);
+          return assigned.some(a => a.id === linkedAthlete.id);
+        });
+
+    return [...filtered].sort((a, b) => {
+      const dateA = String(a.startDate || '');
+      const dateB = String(b.startDate || '');
+      if (dateA && dateB && dateA !== dateB) {
+        return dateA.localeCompare(dateB);
+      }
+      return String(a.name || '').localeCompare(String(b.name || ''), 'es', { numeric: true, sensitivity: 'base' });
     });
   }, [mesocycles, isStaffInActiveGym, linkedAthlete, athletes, groups]);
 
@@ -522,33 +532,65 @@ export const MesocyclePlanner = () => {
         </div>
       ) : (
         <div className="space-y-4">
-          {/* Selector de Mesociclos */}
-          <div className="flex flex-wrap gap-2">
-            {visibleMesocycles.map(m => {
+          {/* Selector ordenado de Mesociclos en cuadrícula */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+            {visibleMesocycles.map((m, idx) => {
               const act = activeMeso?.id === m.id;
               return (
                 <div
                   key={m.id}
-                  className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border text-xs font-bold transition-all ${
-                    act ? 'bg-amber-500 text-slate-950 border-amber-400' : 'bg-slate-900 text-slate-300 border-slate-800'
+                  onClick={() => setSelectedMesoId(m.id)}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') setSelectedMesoId(m.id); }}
+                  className={`group relative flex flex-col justify-between gap-2 p-3.5 rounded-2xl border text-left transition-all cursor-pointer ${
+                    act
+                      ? 'bg-amber-500/15 border-amber-400 ring-1 ring-amber-400/50 shadow-lg shadow-amber-950/20'
+                      : 'bg-slate-900 hover:bg-slate-800/80 border-slate-800 hover:border-slate-700'
                   }`}
                 >
-                  <button type="button" onClick={() => setSelectedMesoId(m.id)} className="flex items-center gap-2">
-                    <Calendar className="w-3.5 h-3.5 shrink-0" />
-                    <span>{m.name}</span>
-                    <span className={`text-[10px] px-1.5 py-0.5 rounded ${act ? 'bg-slate-950 text-amber-300' : 'bg-slate-800 text-slate-400'}`}>
-                      {m.weeks} sem · {m.groupName || 'Toda la sede'}
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-start gap-2 min-w-0">
+                      <span className={`shrink-0 w-6 h-6 rounded-lg flex items-center justify-center text-[11px] font-black font-mono ${
+                        act ? 'bg-amber-500 text-slate-950' : 'bg-slate-800 text-slate-400'
+                      }`}>
+                        {idx + 1}
+                      </span>
+                      <span className={`text-xs font-extrabold leading-snug line-clamp-2 ${act ? 'text-amber-200' : 'text-white'}`}>
+                        {m.name}
+                      </span>
+                    </div>
+                    {isStaffInActiveGym && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (window.confirm(`¿Eliminar mesociclo "${m.name}"?`)) deleteMesocycle(m.id);
+                        }}
+                        className="shrink-0 p-1 rounded-lg text-slate-500 hover:text-red-400 hover:bg-red-500/10 transition-colors"
+                        title="Eliminar mesociclo"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1.5 pl-8">
+                    <span className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-md ${
+                      act ? 'bg-amber-500/20 text-amber-300 border border-amber-400/30' : 'bg-slate-800 text-slate-400'
+                    }`}>
+                      <Calendar className="w-3 h-3 shrink-0" />
+                      <span>{m.weeks} sem</span>
                     </span>
-                  </button>
-                  {isStaffInActiveGym && (
-                    <button
-                      type="button"
-                      onClick={() => { if (window.confirm(`¿Eliminar mesociclo "${m.name}"?`)) deleteMesocycle(m.id); }}
-                      className={act ? 'text-slate-900 hover:text-red-800' : 'text-slate-500 hover:text-red-400'}
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  )}
+                    <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-slate-950/70 text-slate-300 border border-slate-800 truncate max-w-[140px]">
+                      {m.groupName || 'Toda la sede'}
+                    </span>
+                    {m.startDate && (
+                      <span className="text-[10px] font-mono text-slate-500 ml-auto">
+                        {formatShortDate(m.startDate)}
+                      </span>
+                    )}
+                  </div>
                 </div>
               );
             })}
@@ -693,7 +735,9 @@ export const MesocyclePlanner = () => {
                                   <tr key={it._idx} className="border-b border-slate-800/40 last:border-b-0 hover:bg-slate-900/40">
                                     <td className="py-2.5 pr-3 font-bold text-white">{it.exercise}</td>
                                     <td className="py-2.5 px-2 text-center font-mono text-slate-300 whitespace-nowrap">{it.sets}×{it.reps}</td>
-                                    <td className="py-2.5 px-2 text-center font-mono text-sky-300 font-bold">{it.pct1rm}%</td>
+                                    <td className="py-2.5 px-2 text-center font-mono text-sky-300 font-bold whitespace-nowrap">
+                                      {it.pct1rm > 0 ? `${it.pct1rm}%` : (it.fixedWeightKg ? `${it.fixedWeightKg} kg` : '—')}
+                                    </td>
                                     <td className="py-2.5 px-2 text-center font-mono text-slate-400 whitespace-nowrap">
                                       {best1RM > 0 ? `${best1RM} kg` : 'Sin 1RM'}
                                     </td>
