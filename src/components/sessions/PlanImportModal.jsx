@@ -36,6 +36,7 @@ export const PlanImportModal = ({ isOpen, onClose, defaultImportMode = 'mesocycl
   const [pastedText, setPastedText] = useState('');
   const [fileName, setFileName] = useState('');
   const [isParsing, setIsParsing] = useState(false);
+  const [isDragging, setIsDragging] = useState(false);
   const [parseError, setParseError] = useState('');
 
   // Datos parseados editables
@@ -87,13 +88,21 @@ export const PlanImportModal = ({ isOpen, onClose, defaultImportMode = 'mesocycl
     setActiveTab('preview');
   };
 
-  const handleFileChange = async (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  const processFile = async (file) => {
+    if (!file || isParsing) return;
+    const lowerName = (file.name || '').toLowerCase();
+    const isPdf = file.type === 'application/pdf' || lowerName.endsWith('.pdf');
+    const isTxt = file.type === 'text/plain' || lowerName.endsWith('.txt');
+
+    if (!isPdf && !isTxt) {
+      setParseError('Formato no soportado. Arrastra o selecciona un archivo PDF (.pdf) o texto (.txt).');
+      return;
+    }
+
     setIsParsing(true);
     setParseError('');
     try {
-      const text = await extractStructuredTextFromPdf(file);
+      const text = isTxt ? await file.text() : await extractStructuredTextFromPdf(file);
       if (!text || text.trim().length < 15) {
         setParseError('El PDF parece ser una imagen escaneada sin capa de texto. Copia y pega el texto en el cuadro inferior.');
         return;
@@ -101,12 +110,40 @@ export const PlanImportModal = ({ isOpen, onClose, defaultImportMode = 'mesocycl
       setPastedText(text);
       runParser(text, file.name);
     } catch (err) {
-      console.error('Error leyendo PDF:', err);
-      setParseError(`No se pudo leer el PDF: ${err.message || 'archivo inválido'}`);
+      console.error('Error leyendo archivo:', err);
+      setParseError(`No se pudo leer el archivo: ${err.message || 'archivo inválido'}`);
     } finally {
       setIsParsing(false);
       if (fileInputRef.current) fileInputRef.current.value = '';
     }
+  };
+
+  const handleFileChange = async (e) => {
+    const file = e.target.files?.[0];
+    if (file) await processFile(file);
+  };
+
+  const handleDragOver = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!isDragging) setIsDragging(true);
+  };
+
+  const handleDragLeave = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    // Solo desactivar si salimos realmente del contenedor
+    if (!e.currentTarget.contains(e.relatedTarget)) {
+      setIsDragging(false);
+    }
+  };
+
+  const handleDrop = async (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragging(false);
+    const file = e.dataTransfer?.files?.[0];
+    if (file) await processFile(file);
   };
 
   const handleToggleMeso = (mesoId) => {
@@ -329,15 +366,23 @@ export const PlanImportModal = ({ isOpen, onClose, defaultImportMode = 'mesocycl
         <div className="flex-1 overflow-y-auto custom-scrollbar p-5 space-y-4">
           {activeTab === 'source' ? (
             <>
-              {/* Selector de archivo PDF */}
+              {/* Selector de archivo PDF con Arrastrar y Soltar */}
               <div
                 onClick={() => !isParsing && fileInputRef.current?.click()}
-                className="border-2 border-dashed border-slate-700 hover:border-amber-400/70 bg-slate-950/60 hover:bg-slate-950 rounded-2xl p-6 text-center cursor-pointer transition-all space-y-2.5"
+                onDragEnter={handleDragOver}
+                onDragOver={handleDragOver}
+                onDragLeave={handleDragLeave}
+                onDrop={handleDrop}
+                className={`border-2 border-dashed rounded-2xl p-6 text-center cursor-pointer transition-all space-y-2.5 ${
+                  isDragging
+                    ? 'border-amber-400 bg-amber-500/10 ring-2 ring-amber-400/40 scale-[1.01]'
+                    : 'border-slate-700 hover:border-amber-400/70 bg-slate-950/60 hover:bg-slate-950'
+                }`}
               >
                 <input
                   ref={fileInputRef}
                   type="file"
-                  accept="application/pdf,.pdf"
+                  accept="application/pdf,.pdf,.txt"
                   onChange={handleFileChange}
                   className="hidden"
                 />
@@ -348,11 +393,17 @@ export const PlanImportModal = ({ isOpen, onClose, defaultImportMode = 'mesocycl
                   </>
                 ) : (
                   <>
-                    <div className="w-12 h-12 rounded-2xl bg-amber-500/15 border border-amber-500/35 flex items-center justify-center mx-auto">
+                    <div className={`w-12 h-12 rounded-2xl border flex items-center justify-center mx-auto transition-transform ${
+                      isDragging
+                        ? 'bg-amber-500/25 border-amber-400 scale-110'
+                        : 'bg-amber-500/15 border-amber-500/35'
+                    }`}>
                       <FileUp className="w-6 h-6 text-amber-400" />
                     </div>
                     <p className="text-sm font-extrabold text-white">
-                      Toca aquí para seleccionar tu archivo PDF
+                      {isDragging
+                        ? 'Suelta el archivo PDF aquí para analizarlo'
+                        : 'Arrastra y suelta tu PDF aquí, o toca para seleccionar'}
                     </p>
                     <p className="text-xs text-slate-400 max-w-md mx-auto">
                       Compatible con planificaciones de 1 o 2 columnas (Día 1 | Día 2), múltiples Mesociclos, Opción A / B, % 1RM y rangos VBT.
