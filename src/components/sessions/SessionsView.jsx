@@ -2,6 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { useApp } from '../../context/AppContext';
 import { SessionEditor } from './SessionEditor';
 import { MesocyclePlanner } from './MesocyclePlanner';
+import { SessionExecutionModal } from './SessionExecutionModal';
 import { ProFeatureGate } from '../common/ProFeatureGate';
 import { PRShareCardModal } from '../common/PRShareCardModal';
 import { parseLocalDate, toLocalISODate } from '../../utils/dateUtils';
@@ -20,7 +21,10 @@ import {
   TrendingUp,
   Share2,
   X,
-  ExternalLink
+  ExternalLink,
+  CheckCircle2,
+  Clock,
+  ClipboardCheck
 } from 'lucide-react';
 
 const WEEKDAYS_ES = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
@@ -44,16 +48,37 @@ export const SessionsView = () => {
     deleteSession,
     athletes,
     rmRecords,
+    linkedAthlete,
+    isSuperAdmin,
+    canInviteInActiveGym,
     isFreeSoloPlan,
     setCurrentPanel
   } = useApp();
+
+  const isStaffInActiveGym = Boolean(isSuperAdmin || canInviteInActiveGym || isFreeSoloPlan);
 
   const [isCreating, setIsCreating] = useState(false);
   const [createInitialDate, setCreateInitialDate] = useState(null);
   const [editingSession, setEditingSession] = useState(null);
   const [duplicatingSession, setDuplicatingSession] = useState(null);
+  const [executionSessionId, setExecutionSessionId] = useState(null);
   const [viewMode, setViewMode] = useState('sessions'); // 'sessions' | 'mesocycles'
   const [sharePRData, setSharePRData] = useState(null);
+
+  const liveExecutionSession = useMemo(
+    () => (executionSessionId ? (sessions || []).find(s => s.id === executionSessionId) || null : null),
+    [sessions, executionSessionId]
+  );
+
+  // Sesiones visibles según rol: atletas ven las sesiones asignadas a ellos (o abiertas a toda la sede)
+  const roleScopedSessions = useMemo(() => {
+    const list = sessions || [];
+    if (isStaffInActiveGym || !linkedAthlete) return list;
+    return list.filter(s => {
+      if (!Array.isArray(s.attendees) || s.attendees.length === 0) return true;
+      return s.attendees.includes(linkedAthlete.id);
+    });
+  }, [sessions, isStaffInActiveGym, linkedAthlete]);
 
   // Estado del Calendario de Actividad (Sesiones + 1RM)
   const todayISO = useMemo(() => toLocalISODate(new Date()), []);
@@ -72,7 +97,7 @@ export const SessionsView = () => {
       return map[iso];
     };
 
-    for (const s of (sessions || [])) {
+    for (const s of roleScopedSessions) {
       if (calendarAthleteFilter && !(Array.isArray(s.attendees) && s.attendees.includes(calendarAthleteFilter))) {
         continue;
       }
@@ -89,7 +114,7 @@ export const SessionsView = () => {
     }
 
     return map;
-  }, [sessions, rmRecords, calendarAthleteFilter]);
+  }, [roleScopedSessions, rmRecords, calendarAthleteFilter]);
 
   // Celdas del mes visible (Lunes a Domingo)
   const calendarCells = useMemo(() => {
@@ -204,7 +229,7 @@ export const SessionsView = () => {
     );
   }
 
-  const sortedSessions = [...sessions]
+  const sortedSessions = [...roleScopedSessions]
     .filter(s => !calendarAthleteFilter || (Array.isArray(s.attendees) && s.attendees.includes(calendarAthleteFilter)))
     .sort((a, b) => parseLocalDate(b.date) - parseLocalDate(a.date));
 
@@ -225,6 +250,18 @@ export const SessionsView = () => {
       day: 'numeric'
     });
 
+    const completionsMap = (s.completions && typeof s.completions === 'object') ? s.completions : {};
+    const attendeeIds = Array.isArray(s.attendees) && s.attendees.length > 0
+      ? s.attendees
+      : (athletes || []).map(a => a.id);
+    const totalAssigned = attendeeIds.length;
+    const completedCount = attendeeIds.filter(id => completionsMap[id]?.completed).length;
+    const myComp = linkedAthlete ? completionsMap[linkedAthlete.id] : null;
+    const myDone = Boolean(myComp?.completed);
+    const myDoneDateShort = myComp?.completedDate
+      ? parseLocalDate(myComp.completedDate).toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit' })
+      : '';
+
     return (
       <div
         key={s.id}
@@ -236,37 +273,39 @@ export const SessionsView = () => {
               <Calendar className="w-3.5 h-3.5" />
               {dateStr}
             </span>
-            <div className="flex items-center gap-1">
-              <button
-                onClick={() => setEditingSession(s)}
-                className="text-slate-400 hover:text-amber-400 p-1.5 rounded-lg hover:bg-slate-800 transition-colors"
-                title="Abrir / Modificar sesión"
-              >
-                <Edit3 className="w-4 h-4 text-amber-400" />
-              </button>
-              <button
-                onClick={() => {
-                  if (window.confirm('¿Seguro que deseas eliminar esta sesión?')) {
-                    deleteSession(s.id);
-                  }
-                }}
-                className="text-slate-400 hover:text-red-400 p-1.5 rounded-lg hover:bg-slate-800 transition-colors"
-                title="Eliminar sesión"
-              >
-                <Trash2 className="w-4 h-4" />
-              </button>
-            </div>
+            {isStaffInActiveGym && (
+              <div className="flex items-center gap-1">
+                <button
+                  onClick={() => setEditingSession(s)}
+                  className="text-slate-400 hover:text-amber-400 p-1.5 rounded-lg hover:bg-slate-800 transition-colors"
+                  title="Abrir / Modificar sesión"
+                >
+                  <Edit3 className="w-4 h-4 text-amber-400" />
+                </button>
+                <button
+                  onClick={() => {
+                    if (window.confirm('¿Seguro que deseas eliminar esta sesión?')) {
+                      deleteSession(s.id);
+                    }
+                  }}
+                  className="text-slate-400 hover:text-red-400 p-1.5 rounded-lg hover:bg-slate-800 transition-colors"
+                  title="Eliminar sesión"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </div>
+            )}
           </div>
 
           <button
             type="button"
-            onClick={() => setEditingSession(s)}
+            onClick={() => isStaffInActiveGym ? setEditingSession(s) : setExecutionSessionId(s.id)}
             className="text-left text-lg font-bold text-white hover:text-amber-300 transition-colors mb-2 block w-full"
           >
             {s.title || 'Sesión de Equipo'}
           </button>
 
-          <div className="flex gap-4 text-xs text-slate-400 font-medium mb-4">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-slate-400 font-medium mb-4">
             <span className="flex items-center gap-1">
               <Users className="w-3.5 h-3.5 text-blue-400" />
               {s.attendees?.length || 0} Atletas
@@ -275,6 +314,33 @@ export const SessionsView = () => {
               <ClipboardList className="w-3.5 h-3.5 text-emerald-400" />
               {s.blocks?.length || s.exercises?.length || 0} Bloques
             </span>
+
+            {/* Badge de Cumplimiento */}
+            {isStaffInActiveGym ? (
+              <span
+                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold border ${
+                  totalAssigned > 0 && completedCount >= totalAssigned
+                    ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                    : completedCount > 0
+                      ? 'bg-amber-500/15 border-amber-500/40 text-amber-300'
+                      : 'bg-slate-800/80 border-slate-700 text-slate-400'
+                }`}
+              >
+                <CheckCircle2 className="w-3 h-3 shrink-0" />
+                <span>Cumplimiento: {completedCount}/{totalAssigned}</span>
+              </span>
+            ) : (
+              <span
+                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold border ${
+                  myDone
+                    ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                    : 'bg-amber-500/15 border-amber-500/35 text-amber-300'
+                }`}
+              >
+                {myDone ? <CheckCircle2 className="w-3 h-3 shrink-0" /> : <Clock className="w-3 h-3 shrink-0" />}
+                <span>{myDone ? `Cumplida ${myDoneDateShort}` : 'Pendiente'}</span>
+              </span>
+            )}
           </div>
 
           {s.blocks && s.blocks.length > 0 && (
@@ -302,34 +368,48 @@ export const SessionsView = () => {
           )}
         </div>
 
-        {/* Pie de tarjeta con WhatsApp, Duplicar y Abrir */}
+        {/* Pie de tarjeta con Kilos & Check, WhatsApp, Duplicar y Abrir */}
         <div className="mt-4 pt-3 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-2">
           <button
-            onClick={() => handleShareWhatsApp(s)}
-            className="flex items-center gap-1.5 text-xs font-bold text-emerald-400 hover:text-emerald-300 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 px-2.5 py-1.5 rounded-xl transition-all active:scale-95"
-            title="Compartir resumen por WhatsApp"
+            type="button"
+            onClick={() => setExecutionSessionId(s.id)}
+            className="flex items-center gap-1.5 text-xs font-extrabold text-white bg-emerald-600 hover:bg-emerald-500 px-3 py-1.5 rounded-xl shadow-sm transition-all active:scale-95"
+            title="Ver kilos exactos según 1RM y marcar cumplimiento"
           >
-            <MessageCircle className="w-3.5 h-3.5 text-emerald-400" />
-            <span>WhatsApp</span>
+            <ClipboardCheck className="w-3.5 h-3.5 shrink-0" />
+            <span>{isStaffInActiveGym ? 'Kilos & Check' : 'Mis Kilos & Check'}</span>
           </button>
 
           <div className="flex items-center gap-1.5">
             <button
-              onClick={() => setDuplicatingSession(s)}
-              className="flex items-center gap-1 text-xs font-bold text-sky-400 hover:text-sky-300 bg-sky-500/10 hover:bg-sky-500/20 border border-sky-500/30 px-2.5 py-1.5 rounded-xl transition-all active:scale-95"
-              title="Clonar esta sesión con fecha de hoy"
+              onClick={() => handleShareWhatsApp(s)}
+              className="flex items-center gap-1 text-xs font-bold text-emerald-400 hover:text-emerald-300 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 px-2.5 py-1.5 rounded-xl transition-all active:scale-95"
+              title="Compartir resumen por WhatsApp"
             >
-              <Copy className="w-3.5 h-3.5" />
-              <span>Duplicar</span>
+              <MessageCircle className="w-3.5 h-3.5 text-emerald-400" />
+              <span className="hidden sm:inline">WhatsApp</span>
             </button>
 
-            <button
-              onClick={() => setEditingSession(s)}
-              className="flex items-center gap-1 text-xs font-bold text-amber-400 hover:text-amber-300 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 px-3 py-1.5 rounded-xl transition-all active:scale-95"
-            >
-              <Edit3 className="w-3.5 h-3.5" />
-              <span>Abrir / Editar</span>
-            </button>
+            {isStaffInActiveGym && (
+              <>
+                <button
+                  onClick={() => setDuplicatingSession(s)}
+                  className="flex items-center gap-1 text-xs font-bold text-sky-400 hover:text-sky-300 bg-sky-500/10 hover:bg-sky-500/20 border border-sky-500/30 px-2.5 py-1.5 rounded-xl transition-all active:scale-95"
+                  title="Clonar esta sesión con fecha de hoy"
+                >
+                  <Copy className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Duplicar</span>
+                </button>
+
+                <button
+                  onClick={() => setEditingSession(s)}
+                  className="flex items-center gap-1 text-xs font-bold text-amber-400 hover:text-amber-300 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 px-2.5 py-1.5 rounded-xl transition-all active:scale-95"
+                >
+                  <Edit3 className="w-3.5 h-3.5" />
+                  <span>Editar</span>
+                </button>
+              </>
+            )}
           </div>
         </div>
       </div>
@@ -390,17 +470,19 @@ export const SessionsView = () => {
                 Calendario interactivo de sesiones y marcas de 1RM registradas
               </p>
             </div>
-            <button
-              onClick={() => {
-                setEditingSession(null);
-                setCreateInitialDate(selectedDateISO || null);
-                setIsCreating(true);
-              }}
-              className="self-start sm:self-auto flex items-center gap-2 bg-red-600 hover:bg-red-700 text-white font-semibold text-xs sm:text-sm px-4 sm:px-5 py-2.5 rounded-xl shadow-lg shadow-red-900/30 transition-colors shrink-0 active:scale-95"
-            >
-              <CalendarPlus className="w-4 h-4" />
-              <span>Nueva Sesión</span>
-            </button>
+            {isStaffInActiveGym && (
+              <button
+                onClick={() => {
+                  setEditingSession(null);
+                  setCreateInitialDate(selectedDateISO || null);
+                  setIsCreating(true);
+                }}
+                className="self-start sm:self-auto flex items-center gap-2 bg-red-600 hover:bg-red-700 text-white font-semibold text-xs sm:text-sm px-4 sm:px-5 py-2.5 rounded-xl shadow-lg shadow-red-900/30 transition-colors shrink-0 active:scale-95"
+              >
+                <CalendarPlus className="w-4 h-4" />
+                <span>Nueva Sesión</span>
+              </button>
+            )}
           </div>
 
           {/* Calendario Mensual Interactivo de Actividad (Sesiones + 1RM) */}
@@ -613,7 +695,7 @@ export const SessionsView = () => {
                   ? 'No hay sesiones de entrenamiento registradas en esta fecha.'
                   : 'No hay sesiones guardadas todavía. Haz clic en "Nueva Sesión" para registrar una.'}
               </p>
-              {selectedDateISO && (
+              {selectedDateISO && isStaffInActiveGym && (
                 <button
                   type="button"
                   onClick={() => {
@@ -640,6 +722,12 @@ export const SessionsView = () => {
         isOpen={!!sharePRData}
         onClose={() => setSharePRData(null)}
         prData={sharePRData}
+      />
+
+      <SessionExecutionModal
+        session={liveExecutionSession}
+        isOpen={!!liveExecutionSession}
+        onClose={() => setExecutionSessionId(null)}
       />
     </div>
   );

@@ -1,19 +1,23 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useState, useEffect } from 'react';
 import { useApp } from '../../context/AppContext';
 import { isSameExercise } from '../../utils/vbtAnalysis';
 import { roundToPlate } from '../../utils/sportsScienceEngine';
+import { parseLocalDate } from '../../utils/dateUtils';
 import { ExerciseSearchSelect } from '../common/ExerciseSearchSelect';
 import {
   Layers,
   Plus,
   Trash2,
   Users,
-  Dumbbell,
+  UserCheck,
+  Building2,
   Calendar,
   AlertTriangle,
   CheckCircle2,
+  Circle,
   Sparkles,
-  X
+  X,
+  ClipboardCheck
 } from 'lucide-react';
 
 const PHASE_PRESETS = [
@@ -30,6 +34,20 @@ const DEFAULT_TEMPLATE_ITEMS = [
   { exercise: 'Press Banca (Bench Press)', sets: 4, reps: '5', pct1rm: 80, vbtTarget: '0.45–0.60 m/s', day: 'Día 2 (MD-2)' }
 ];
 
+const getMesoCompletionKey = (athleteId, week, dayLabel) => {
+  const cleanDay = String(dayLabel || '').trim().replace(/[./#[\]$]/g, '_');
+  return `${athleteId}__w${Number(week) || 1}__${cleanDay}`;
+};
+
+const formatShortDate = (iso) => {
+  if (!iso) return '';
+  try {
+    return parseLocalDate(iso).toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit' });
+  } catch {
+    return iso;
+  }
+};
+
 export const MesocyclePlanner = () => {
   const {
     athletes,
@@ -39,18 +57,28 @@ export const MesocyclePlanner = () => {
     mesocycles,
     addMesocycle,
     deleteMesocycle,
-    canRegister
+    toggleMesocycleDayCompletion,
+    linkedAthlete,
+    isSuperAdmin,
+    canInviteInActiveGym,
+    isFreeSoloPlan
   } = useApp();
+
+  const isStaffInActiveGym = Boolean(isSuperAdmin || canInviteInActiveGym || isFreeSoloPlan);
 
   const [showCreator, setShowCreator] = useState(false);
   const [selectedMesoId, setSelectedMesoId] = useState('');
   const [previewAthleteId, setPreviewAthleteId] = useState('');
+  const [selectedWeek, setSelectedWeek] = useState(1);
+  const [busyKey, setBusyKey] = useState(null);
 
   // Formulario nuevo mesociclo
   const [name, setName] = useState('');
   const [phase, setPhase] = useState('potencia_vbt');
   const [weeks, setWeeks] = useState(4);
+  const [targetScope, setTargetScope] = useState('all'); // 'all' | 'group' | 'athletes'
   const [groupId, setGroupId] = useState('');
+  const [selectedAthleteIds, setSelectedAthleteIds] = useState([]);
   const [startDate, setStartDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [items, setItems] = useState(DEFAULT_TEMPLATE_ITEMS);
   const [newRow, setNewRow] = useState({
@@ -72,26 +100,72 @@ export const MesocyclePlanner = () => {
     return list.sort((a, b) => a.localeCompare(b));
   }, [exercises]);
 
-  const activeMeso = useMemo(
-    () => mesocycles.find(m => m.id === selectedMesoId) || mesocycles[0] || null,
-    [mesocycles, selectedMesoId]
-  );
-
-  // Atletas pertenecientes a la cuadrilla del mesociclo (o todos si no tiene cuadrilla)
-  const mesoAthletes = useMemo(() => {
-    if (!activeMeso) return athletes;
-    if (!activeMeso.groupId) return athletes;
-    const grp = groups.find(g => g.id === activeMeso.groupId);
-    return athletes.filter(a =>
-      (a.groupIds || []).includes(activeMeso.groupId) ||
-      (grp?.athleteIds || []).includes(a.id)
+  // Determinar atletas asignados a un mesociclo dado
+  const getAssignedAthletesForMeso = (meso) => {
+    if (!meso) return athletes || [];
+    const scope = meso.targetScope || (
+      Array.isArray(meso.athleteIds) && meso.athleteIds.length > 0
+        ? 'athletes'
+        : meso.groupId
+          ? 'group'
+          : 'all'
     );
-  }, [activeMeso, athletes, groups]);
+    if (scope === 'athletes' && Array.isArray(meso.athleteIds) && meso.athleteIds.length > 0) {
+      return (athletes || []).filter(a => meso.athleteIds.includes(a.id));
+    }
+    if (scope === 'group' && meso.groupId) {
+      const grp = (groups || []).find(g => g.id === meso.groupId);
+      return (athletes || []).filter(a =>
+        (a.groupIds || []).includes(meso.groupId) ||
+        (grp?.athleteIds || []).includes(a.id)
+      );
+    }
+    return athletes || [];
+  };
 
-  const activeAthlete = useMemo(
-    () => mesoAthletes.find(a => a.id === previewAthleteId) || mesoAthletes[0] || null,
-    [mesoAthletes, previewAthleteId]
+  // Mesociclos visibles según rol (atletas solo ven los asignados a ellos, su cuadrilla o toda la sede)
+  const visibleMesocycles = useMemo(() => {
+    const list = mesocycles || [];
+    if (isStaffInActiveGym || !linkedAthlete) return list;
+    return list.filter(m => {
+      const assigned = getAssignedAthletesForMeso(m);
+      return assigned.some(a => a.id === linkedAthlete.id);
+    });
+  }, [mesocycles, isStaffInActiveGym, linkedAthlete, athletes, groups]);
+
+  const activeMeso = useMemo(
+    () => visibleMesocycles.find(m => m.id === selectedMesoId) || visibleMesocycles[0] || null,
+    [visibleMesocycles, selectedMesoId]
   );
+
+  // Reiniciar semana a 1 si cambia de mesociclo o excede el número de semanas
+  useEffect(() => {
+    if (activeMeso && selectedWeek > (Number(activeMeso.weeks) || 4)) {
+      setSelectedWeek(1);
+    }
+  }, [activeMeso?.id, activeMeso?.weeks]);
+
+  const mesoAthletes = useMemo(
+    () => getAssignedAthletesForMeso(activeMeso),
+    [activeMeso, athletes, groups]
+  );
+
+  const activeAthlete = useMemo(() => {
+    if (!isStaffInActiveGym && linkedAthlete) return linkedAthlete;
+    return mesoAthletes.find(a => a.id === previewAthleteId) || mesoAthletes[0] || null;
+  }, [isStaffInActiveGym, linkedAthlete, mesoAthletes, previewAthleteId]);
+
+  // Agrupar ítems por día manteniendo orden de aparición
+  const groupedDays = useMemo(() => {
+    if (!activeMeso || !Array.isArray(activeMeso.items)) return [];
+    const map = new Map();
+    activeMeso.items.forEach((it, idx) => {
+      const dayLabel = (it.day || 'Día 1').trim();
+      if (!map.has(dayLabel)) map.set(dayLabel, []);
+      map.get(dayLabel).push({ ...it, _idx: idx });
+    });
+    return Array.from(map.entries()).map(([day, rows]) => ({ day, rows }));
+  }, [activeMeso]);
 
   const getAthleteBest1RM = (athleteId, exerciseName) => {
     if (!athleteId || !exerciseName) return 0;
@@ -99,6 +173,12 @@ export const MesocyclePlanner = () => {
       r => r.userId === athleteId && isSameExercise(r.exercise, exerciseName)
     );
     return matches.reduce((max, r) => Math.max(max, Number(r.weight) || 0), 0);
+  };
+
+  const toggleAthleteSelection = (id) => {
+    setSelectedAthleteIds(prev =>
+      prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]
+    );
   };
 
   const handleAddRow = () => {
@@ -109,20 +189,60 @@ export const MesocyclePlanner = () => {
   const handleCreateMeso = async (e) => {
     e.preventDefault();
     if (!name.trim() || items.length === 0) return;
+
+    let scopeLabel = 'Toda la sede';
+    let finalGroupId = '';
+    let finalAthleteIds = [];
+
+    if (targetScope === 'group' && groupId) {
+      finalGroupId = groupId;
+      scopeLabel = groups.find(g => g.id === groupId)?.name || 'Cuadrilla';
+    } else if (targetScope === 'athletes') {
+      if (selectedAthleteIds.length === 0) return;
+      finalAthleteIds = selectedAthleteIds;
+      if (selectedAthleteIds.length === 1) {
+        scopeLabel = athletes.find(a => a.id === selectedAthleteIds[0])?.name || '1 atleta';
+      } else {
+        scopeLabel = `${selectedAthleteIds.length} atletas`;
+      }
+    }
+
     const ok = await addMesocycle({
       name: name.trim(),
       phase,
       weeks: Number(weeks) || 4,
-      groupId,
-      groupName: groups.find(g => g.id === groupId)?.name || 'Todos los atletas',
+      targetScope: finalAthleteIds.length > 0 ? 'athletes' : finalGroupId ? 'group' : 'all',
+      groupId: finalGroupId,
+      athleteIds: finalAthleteIds,
+      groupName: scopeLabel,
       startDate,
       items
     });
     if (ok) {
       setName('');
+      setSelectedAthleteIds([]);
+      setGroupId('');
+      setTargetScope('all');
       setShowCreator(false);
     }
   };
+
+  const handleToggleDay = async (athleteId, dayLabel, nextState) => {
+    if (!activeMeso || !athleteId) return;
+    const key = getMesoCompletionKey(athleteId, selectedWeek, dayLabel);
+    setBusyKey(key);
+    try {
+      await toggleMesocycleDayCompletion(activeMeso.id, athleteId, selectedWeek, dayLabel, nextState);
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const completionsMap = (activeMeso?.completions && typeof activeMeso.completions === 'object')
+    ? activeMeso.completions
+    : {};
+
+  const totalWeeks = Math.max(1, Number(activeMeso?.weeks) || 4);
 
   return (
     <div className="space-y-5 animate-in fade-in">
@@ -134,10 +254,12 @@ export const MesocyclePlanner = () => {
             <span>Planificación por Mesociclos & Auto-Cálculo de Kilos</span>
           </h3>
           <p className="text-xs text-slate-400 mt-0.5">
-            Crea bloques de 4–8 semanas para tus cuadrillas (ej. UOH Hombres / Mujeres) y calcula automáticamente los kilos exactos de cada atleta según su 1RM vigente.
+            {isStaffInActiveGym
+              ? 'Asigna bloques de 4–8 semanas a toda la sede, una cuadrilla o atletas específicos. Cada jugador ve sus kilos exactos según su 1RM y marca sus días cumplidos.'
+              : 'Consulta tus bloques asignados con kilos auto-calculados según tu 1RM vigente y marca cada día completado.'}
           </p>
         </div>
-        {canRegister && (
+        {isStaffInActiveGym && (
           <button
             type="button"
             onClick={() => setShowCreator(!showCreator)}
@@ -149,10 +271,10 @@ export const MesocyclePlanner = () => {
         )}
       </div>
 
-      {/* Editor de Nuevo Mesociclo */}
-      {showCreator && (
+      {/* Editor de Nuevo Mesociclo (Solo Staff) */}
+      {showCreator && isStaffInActiveGym && (
         <form onSubmit={handleCreateMeso} className="bg-slate-900 border border-amber-500/40 rounded-2xl p-5 space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
             <div>
               <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Nombre del Bloque</label>
               <input
@@ -174,27 +296,121 @@ export const MesocyclePlanner = () => {
                 {PHASE_PRESETS.map(p => <option key={p.id} value={p.id}>{p.label}</option>)}
               </select>
             </div>
-            <div>
-              <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Cuadrilla Destino (1 clic)</label>
-              <select
-                value={groupId}
-                onChange={e => setGroupId(e.target.value)}
-                className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white"
-              >
-                <option value="">Todos los atletas de la sede</option>
-                {groups.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
-              </select>
-            </div>
             <div className="grid grid-cols-2 gap-2">
               <div>
                 <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Semanas</label>
-                <input type="number" min="1" max="12" value={weeks} onChange={e => setWeeks(Number(e.target.value))} className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white" />
+                <input
+                  type="number"
+                  min="1"
+                  max="12"
+                  value={weeks}
+                  onChange={e => setWeeks(Number(e.target.value))}
+                  className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white"
+                />
               </div>
               <div>
                 <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Inicio</label>
-                <input type="date" value={startDate} onChange={e => setStartDate(e.target.value)} className="w-full bg-slate-950 border border-slate-700 rounded-xl px-2 py-2 text-xs text-white" />
+                <input
+                  type="date"
+                  value={startDate}
+                  onChange={e => setStartDate(e.target.value)}
+                  className="w-full bg-slate-950 border border-slate-700 rounded-xl px-2 py-2 text-xs text-white"
+                />
               </div>
             </div>
+          </div>
+
+          {/* Selector de Alcance de Asignación: Toda la sede | Cuadrilla | Atletas individuales */}
+          <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-3.5 space-y-3">
+            <p className="text-[10px] font-black uppercase tracking-wider text-sky-400">
+              ¿A quién se asigna este mesociclo?
+            </p>
+            <div className="grid grid-cols-3 gap-2">
+              <button
+                type="button"
+                onClick={() => setTargetScope('all')}
+                className={`flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl border text-xs font-bold transition-all ${
+                  targetScope === 'all'
+                    ? 'bg-amber-500/20 border-amber-400 text-amber-300'
+                    : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-white'
+                }`}
+              >
+                <Building2 className="w-3.5 h-3.5 shrink-0" />
+                <span>Toda la sede</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setTargetScope('group')}
+                className={`flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl border text-xs font-bold transition-all ${
+                  targetScope === 'group'
+                    ? 'bg-amber-500/20 border-amber-400 text-amber-300'
+                    : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-white'
+                }`}
+              >
+                <Users className="w-3.5 h-3.5 shrink-0" />
+                <span>Cuadrilla</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setTargetScope('athletes')}
+                className={`flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl border text-xs font-bold transition-all ${
+                  targetScope === 'athletes'
+                    ? 'bg-amber-500/20 border-amber-400 text-amber-300'
+                    : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-white'
+                }`}
+              >
+                <UserCheck className="w-3.5 h-3.5 shrink-0" />
+                <span>Atletas ({selectedAthleteIds.length})</span>
+              </button>
+            </div>
+
+            {targetScope === 'group' && (
+              <select
+                value={groupId}
+                onChange={e => setGroupId(e.target.value)}
+                required
+                className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white"
+              >
+                <option value="">Selecciona una cuadrilla...</option>
+                {(groups || []).map(g => (
+                  <option key={g.id} value={g.id}>{g.name}</option>
+                ))}
+              </select>
+            )}
+
+            {targetScope === 'athletes' && (
+              <div className="space-y-2">
+                {athletes.length === 0 ? (
+                  <p className="text-xs text-slate-500">No hay atletas registrados en esta sede.</p>
+                ) : (
+                  <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto custom-scrollbar p-1">
+                    {athletes.map(a => {
+                      const active = selectedAthleteIds.includes(a.id);
+                      return (
+                        <button
+                          key={a.id}
+                          type="button"
+                          onClick={() => toggleAthleteSelection(a.id)}
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-bold transition-all ${
+                            active
+                              ? 'bg-emerald-500/20 border-emerald-400 text-emerald-300'
+                              : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-white'
+                          }`}
+                        >
+                          {active ? <CheckCircle2 className="w-3.5 h-3.5 shrink-0" /> : <Circle className="w-3.5 h-3.5 shrink-0" />}
+                          <span>{a.name}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+                {selectedAthleteIds.length === 0 && (
+                  <p className="text-[11px] text-amber-400">
+                    Selecciona al menos un atleta para asignar este plan individual.
+                  </p>
+                )}
+              </div>
+            )}
           </div>
 
           {/* Agregar ejercicio al bloque */}
@@ -266,24 +482,35 @@ export const MesocyclePlanner = () => {
             <button type="button" onClick={() => setShowCreator(false)} className="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 text-xs font-bold">
               Cancelar
             </button>
-            <button type="submit" className="px-5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black">
+            <button
+              type="submit"
+              disabled={targetScope === 'athletes' && selectedAthleteIds.length === 0}
+              className="px-5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-slate-950 text-xs font-black"
+            >
               Guardar y Asignar Bloque
             </button>
           </div>
         </form>
       )}
 
-      {/* Lista de Mesociclos + Vista Auto-Calculada por Atleta */}
-      {mesocycles.length === 0 ? (
+      {/* Lista de Mesociclos + Vista Auto-Calculada por Atleta + Cumplimiento */}
+      {visibleMesocycles.length === 0 ? (
         <div className="bg-slate-900 border border-slate-800 rounded-2xl p-10 text-center space-y-2">
           <Sparkles className="w-8 h-8 text-amber-400 mx-auto" />
-          <p className="text-sm font-bold text-white">Aún no hay mesociclos creados en esta sede</p>
-          <p className="text-xs text-slate-400">Crea tu primer bloque de 4–8 semanas para calcular kilos exactos por atleta en 1 clic.</p>
+          <p className="text-sm font-bold text-white">
+            {isStaffInActiveGym ? 'Aún no hay mesociclos creados en esta sede' : 'Aún no tienes mesociclos asignados'}
+          </p>
+          <p className="text-xs text-slate-400">
+            {isStaffInActiveGym
+              ? 'Crea tu primer bloque de 4–8 semanas y asígnalo a toda la sede, una cuadrilla o atletas específicos.'
+              : 'Cuando tu entrenador te asigne un bloque de entrenamiento, aparecerá aquí con tus kilos exactos.'}
+          </p>
         </div>
       ) : (
         <div className="space-y-4">
+          {/* Selector de Mesociclos */}
           <div className="flex flex-wrap gap-2">
-            {mesocycles.map(m => {
+            {visibleMesocycles.map(m => {
               const act = activeMeso?.id === m.id;
               return (
                 <div
@@ -296,10 +523,10 @@ export const MesocyclePlanner = () => {
                     <Calendar className="w-3.5 h-3.5 shrink-0" />
                     <span>{m.name}</span>
                     <span className={`text-[10px] px-1.5 py-0.5 rounded ${act ? 'bg-slate-950 text-amber-300' : 'bg-slate-800 text-slate-400'}`}>
-                      {m.weeks} sem · {m.groupName || 'Todos'}
+                      {m.weeks} sem · {m.groupName || 'Toda la sede'}
                     </span>
                   </button>
-                  {canRegister && (
+                  {isStaffInActiveGym && (
                     <button
                       type="button"
                       onClick={() => { if (window.confirm(`¿Eliminar mesociclo "${m.name}"?`)) deleteMesocycle(m.id); }}
@@ -314,91 +541,241 @@ export const MesocyclePlanner = () => {
           </div>
 
           {activeMeso && (
-            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 space-y-4">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-800">
-                <div>
-                  <h4 className="text-sm font-black text-white">{activeMeso.name}</h4>
-                  <p className="text-xs text-slate-400">
-                    Cuadrilla: <strong className="text-amber-300">{activeMeso.groupName || 'Todos'}</strong> · {activeMeso.weeks} semanas · Inicio {activeMeso.startDate}
-                  </p>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <Users className="w-4 h-4 text-sky-400 shrink-0" />
-                  <select
-                    value={activeAthlete?.id || ''}
-                    onChange={e => setPreviewAthleteId(e.target.value)}
-                    className="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs font-bold text-white"
-                  >
-                    {mesoAthletes.map(a => (
-                      <option key={a.id} value={a.id}>{a.name}</option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              {/* Alerta Clínica si el atleta seleccionado tiene lesión o restricción */}
-              {activeAthlete && (activeAthlete.clinicalStatus === 'limited' || activeAthlete.clinicalStatus === 'rehab' || (activeAthlete.restrictedExercises || []).length > 0) && (
-                <div className="p-3 rounded-xl bg-red-950/25 border border-red-500/40 flex items-start gap-2.5 text-xs">
-                  <AlertTriangle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
+            <div className="space-y-4">
+              <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-800">
                   <div>
-                    <p className="font-bold text-red-300">
-                      Alerta Clínica ({activeAthlete.clinicalStatus === 'rehab' ? 'Rehab / Baja' : 'Limitado'}): {activeAthlete.name}
+                    <h4 className="text-sm font-black text-white">{activeMeso.name}</h4>
+                    <p className="text-xs text-slate-400">
+                      Destino: <strong className="text-amber-300">{activeMeso.groupName || 'Toda la sede'}</strong> ({mesoAthletes.length} atletas) · {activeMeso.weeks} semanas · Inicio {activeMeso.startDate}
                     </p>
-                    {(activeAthlete.restrictedExercises || []).length > 0 && (
-                      <p className="text-red-200 text-[11px] mt-0.5">
-                        Restricciones: {activeAthlete.restrictedExercises.join(' · ')}
-                      </p>
+                  </div>
+
+                  {/* Selector de Atleta (Staff) o etiqueta fija (Atleta) */}
+                  <div className="flex items-center gap-2">
+                    <Users className="w-4 h-4 text-sky-400 shrink-0" />
+                    {isStaffInActiveGym ? (
+                      <select
+                        value={activeAthlete?.id || ''}
+                        onChange={e => setPreviewAthleteId(e.target.value)}
+                        className="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs font-bold text-white"
+                      >
+                        {mesoAthletes.map(a => (
+                          <option key={a.id} value={a.id}>{a.name}</option>
+                        ))}
+                      </select>
+                    ) : (
+                      <span className="px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-800 text-xs font-bold text-white">
+                        {activeAthlete?.name || 'Mi Perfil'}
+                      </span>
                     )}
                   </div>
                 </div>
-              )}
 
-              {/* Tabla Auto-Calculada de Kilos Exactos */}
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs border-collapse">
-                  <thead>
-                    <tr className="border-b border-slate-800 text-[10px] uppercase tracking-wider text-slate-400">
-                      <th className="py-2 pr-3">Día</th>
-                      <th className="py-2 pr-3">Ejercicio</th>
-                      <th className="py-2 px-2 text-center">Series × Reps</th>
-                      <th className="py-2 px-2 text-center">% 1RM</th>
-                      <th className="py-2 px-2 text-center">1RM Base</th>
-                      <th className="py-2 px-2 text-center text-emerald-400">Carga Exacta</th>
-                      <th className="py-2 pl-2 text-right">Objetivo VBT</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {(activeMeso.items || []).map((it, idx) => {
-                      const best1RM = activeAthlete ? getAthleteBest1RM(activeAthlete.id, it.exercise) : 0;
-                      const targetKg = best1RM > 0 && it.pct1rm > 0 ? roundToPlate((best1RM * it.pct1rm) / 100, 2.5) : 0;
-                      return (
-                        <tr key={idx} className="border-b border-slate-800/60 hover:bg-slate-950/50">
-                          <td className="py-2.5 pr-3 font-mono text-[11px] text-amber-400 whitespace-nowrap">{it.day}</td>
-                          <td className="py-2.5 pr-3 font-bold text-white">{it.exercise}</td>
-                          <td className="py-2.5 px-2 text-center font-mono text-slate-300 whitespace-nowrap">{it.sets}×{it.reps}</td>
-                          <td className="py-2.5 px-2 text-center font-mono text-sky-300 font-bold">{it.pct1rm}%</td>
-                          <td className="py-2.5 px-2 text-center font-mono text-slate-400 whitespace-nowrap">
-                            {best1RM > 0 ? `${best1RM} kg` : 'Sin 1RM'}
-                          </td>
-                          <td className="py-2.5 px-2 text-center whitespace-nowrap">
-                            {targetKg > 0 ? (
-                              <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 font-mono font-black">
-                                {targetKg} kg
+                {/* Selector de Semana (Sem 1 .. Sem N) */}
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {Array.from({ length: totalWeeks }, (_, i) => i + 1).map(w => (
+                      <button
+                        key={w}
+                        type="button"
+                        onClick={() => setSelectedWeek(w)}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-extrabold border transition-all ${
+                          selectedWeek === w
+                            ? 'bg-red-600 border-red-500 text-white shadow'
+                            : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-white'
+                        }`}
+                      >
+                        Semana {w}
+                      </button>
+                    ))}
+                  </div>
+                  <span className="text-[11px] text-slate-400">
+                    Marca cada día al finalizar para registrar tu fecha real de cumplimiento.
+                  </span>
+                </div>
+
+                {/* Alerta Clínica si el atleta seleccionado tiene lesión o restricción */}
+                {activeAthlete && (activeAthlete.clinicalStatus === 'limited' || activeAthlete.clinicalStatus === 'rehab' || (activeAthlete.restrictedExercises || []).length > 0) && (
+                  <div className="p-3 rounded-xl bg-red-950/25 border border-red-500/40 flex items-start gap-2.5 text-xs">
+                    <AlertTriangle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
+                    <div>
+                      <p className="font-bold text-red-300">
+                        Alerta Clínica ({activeAthlete.clinicalStatus === 'rehab' ? 'Rehab / Baja' : 'Limitado'}): {activeAthlete.name}
+                      </p>
+                      {(activeAthlete.restrictedExercises || []).length > 0 && (
+                        <p className="text-red-200 text-[11px] mt-0.5">
+                          Restricciones: {activeAthlete.restrictedExercises.join(' · ')}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {/* Días agrupados con botón de Cumplimiento + Tabla Auto-Calculada */}
+                <div className="space-y-4">
+                  {groupedDays.map(({ day, rows }) => {
+                    const compKey = activeAthlete ? getMesoCompletionKey(activeAthlete.id, selectedWeek, day) : '';
+                    const compEntry = compKey ? completionsMap[compKey] : null;
+                    const isDayDone = Boolean(compEntry?.completed);
+
+                    return (
+                      <div
+                        key={day}
+                        className={`rounded-xl border overflow-hidden transition-all ${
+                          isDayDone
+                            ? 'border-emerald-500/40 bg-emerald-950/10'
+                            : 'border-slate-800 bg-slate-950/40'
+                        }`}
+                      >
+                        {/* Cabecera del Día con Check-off */}
+                        <div className="px-3.5 py-2.5 bg-slate-950/80 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            <span className="text-xs font-black font-mono text-amber-400">{day}</span>
+                            <span className="text-[11px] text-slate-500">· Semana {selectedWeek}</span>
+                            {isDayDone && compEntry?.completedDate && (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-[10px] font-extrabold text-emerald-300">
+                                <CheckCircle2 className="w-3 h-3 shrink-0" />
+                                <span>Cumplido el {formatShortDate(compEntry.completedDate)}</span>
                               </span>
-                            ) : (
-                              <span className="text-slate-500 italic">--</span>
                             )}
-                          </td>
-                          <td className="py-2.5 pl-2 text-right font-mono text-[11px] text-slate-400 whitespace-nowrap">
-                            {it.vbtTarget || '--'}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
+                          </div>
+
+                          {activeAthlete && (
+                            <button
+                              type="button"
+                              disabled={busyKey === compKey}
+                              onClick={() => handleToggleDay(activeAthlete.id, day, !isDayDone)}
+                              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-extrabold transition-all active:scale-95 ${
+                                isDayDone
+                                  ? 'bg-slate-800 hover:bg-red-900/40 text-slate-300 hover:text-red-300 border border-slate-700'
+                                  : 'bg-emerald-600 hover:bg-emerald-500 text-white'
+                              }`}
+                            >
+                              <ClipboardCheck className="w-3.5 h-3.5 shrink-0" />
+                              <span>{isDayDone ? 'Desmarcar Día' : 'Marcar Día Cumplido'}</span>
+                            </button>
+                          )}
+                        </div>
+
+                        {/* Tabla de ejercicios del día */}
+                        <div className="overflow-x-auto px-3.5 py-2">
+                          <table className="w-full text-left text-xs border-collapse">
+                            <thead>
+                              <tr className="border-b border-slate-800/80 text-[10px] uppercase tracking-wider text-slate-400">
+                                <th className="py-2 pr-3">Ejercicio</th>
+                                <th className="py-2 px-2 text-center">Series × Reps</th>
+                                <th className="py-2 px-2 text-center">% 1RM</th>
+                                <th className="py-2 px-2 text-center">1RM Base</th>
+                                <th className="py-2 px-2 text-center text-emerald-400">Carga Exacta</th>
+                                <th className="py-2 pl-2 text-right">Objetivo VBT</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {rows.map((it) => {
+                                const best1RM = activeAthlete ? getAthleteBest1RM(activeAthlete.id, it.exercise) : 0;
+                                const targetKg = best1RM > 0 && it.pct1rm > 0 ? roundToPlate((best1RM * it.pct1rm) / 100, 2.5) : 0;
+                                return (
+                                  <tr key={it._idx} className="border-b border-slate-800/40 last:border-b-0 hover:bg-slate-900/40">
+                                    <td className="py-2.5 pr-3 font-bold text-white">{it.exercise}</td>
+                                    <td className="py-2.5 px-2 text-center font-mono text-slate-300 whitespace-nowrap">{it.sets}×{it.reps}</td>
+                                    <td className="py-2.5 px-2 text-center font-mono text-sky-300 font-bold">{it.pct1rm}%</td>
+                                    <td className="py-2.5 px-2 text-center font-mono text-slate-400 whitespace-nowrap">
+                                      {best1RM > 0 ? `${best1RM} kg` : 'Sin 1RM'}
+                                    </td>
+                                    <td className="py-2.5 px-2 text-center whitespace-nowrap">
+                                      {targetKg > 0 ? (
+                                        <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 font-mono font-black">
+                                          {targetKg} kg
+                                        </span>
+                                      ) : (
+                                        <span className="text-slate-500 italic">--</span>
+                                      )}
+                                    </td>
+                                    <td className="py-2.5 pl-2 text-right font-mono text-[11px] text-slate-400 whitespace-nowrap">
+                                      {it.vbtTarget || '--'}
+                                    </td>
+                                  </tr>
+                                );
+                              })}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
+
+              {/* Panel de Cumplimiento del Mesociclo por Equipo (Solo Staff) */}
+              {isStaffInActiveGym && mesoAthletes.length > 0 && groupedDays.length > 0 && (
+                <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h5 className="text-sm font-black text-white flex items-center gap-2">
+                        <ClipboardCheck className="w-4 h-4 text-emerald-400 shrink-0" />
+                        <span>Cumplimiento del Mesociclo — Semana {selectedWeek}</span>
+                      </h5>
+                      <p className="text-[11px] text-slate-400">
+                        Toca cualquier día para marcar o desmarcar cumplimiento en nombre del atleta.
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-xs border-collapse">
+                      <thead>
+                        <tr className="border-b border-slate-800 text-[10px] uppercase tracking-wider text-slate-400">
+                          <th className="py-2 pr-3">Atleta</th>
+                          {groupedDays.map(({ day }) => (
+                            <th key={day} className="py-2 px-2 text-center whitespace-nowrap">{day}</th>
+                          ))}
+                          <th className="py-2 pl-2 text-right">Avance</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {mesoAthletes.map(ath => {
+                          let doneInWeek = 0;
+                          return (
+                            <tr key={ath.id} className="border-b border-slate-800/50 last:border-b-0">
+                              <td className="py-2.5 pr-3 font-bold text-white whitespace-nowrap">{ath.name}</td>
+                              {groupedDays.map(({ day }) => {
+                                const k = getMesoCompletionKey(ath.id, selectedWeek, day);
+                                const c = completionsMap[k];
+                                const ok = Boolean(c?.completed);
+                                if (ok) doneInWeek += 1;
+                                return (
+                                  <td key={day} className="py-2 px-2 text-center">
+                                    <button
+                                      type="button"
+                                      disabled={busyKey === k}
+                                      onClick={() => handleToggleDay(ath.id, day, !ok)}
+                                      className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-[10px] font-bold transition-all ${
+                                        ok
+                                          ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                                          : 'bg-slate-950 border-slate-800 text-slate-500 hover:text-slate-200'
+                                      }`}
+                                      title={ok ? `Cumplido el ${formatShortDate(c.completedDate)} — clic para desmarcar` : 'Marcar cumplido'}
+                                    >
+                                      {ok ? <CheckCircle2 className="w-3 h-3 shrink-0" /> : <Circle className="w-3 h-3 shrink-0" />}
+                                      <span>{ok ? formatShortDate(c.completedDate) : 'Pend.'}</span>
+                                    </button>
+                                  </td>
+                                );
+                              })}
+                              <td className="py-2.5 pl-2 text-right font-mono font-bold whitespace-nowrap">
+                                <span className={doneInWeek >= groupedDays.length ? 'text-emerald-400' : doneInWeek > 0 ? 'text-amber-400' : 'text-slate-500'}>
+                                  {doneInWeek}/{groupedDays.length}
+                                </span>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </div>

@@ -4591,6 +4591,97 @@ export const AppProvider = ({ children }) => {
     }
   };
 
+  // Registrar o actualizar el cumplimiento (check + fecha real + bloques + sRPE) de un atleta en una sesión
+  const toggleSessionCompletion = async (sessionId, athleteId, payload = {}) => {
+    if (!sessionId || !athleteId) return false;
+    if (!currentUser && !isGuestMode) {
+      showNotification('Debes iniciar sesión para marcar entrenamientos.', true);
+      setIsAuthModalOpen(true);
+      return false;
+    }
+
+    const todayStr = toLocalISODate(new Date());
+    const completed = payload.completed !== undefined ? Boolean(payload.completed) : true;
+    const entry = {
+      completed,
+      completedDate: completed ? (payload.completedDate || todayStr) : '',
+      completedAt: completed ? new Date().toISOString() : '',
+      completedBlocks: Array.isArray(payload.completedBlocks) ? payload.completedBlocks : [],
+      sRpe: payload.sRpe !== undefined && payload.sRpe !== null && payload.sRpe !== '' ? Number(payload.sRpe) : null,
+      notes: payload.notes || '',
+      updatedBy: currentUser?.email || 'athlete'
+    };
+
+    if (!currentUser && isGuestMode) {
+      try {
+        const currentList = getGuestStorage(GUEST_STORAGE_KEYS.SESSIONS, sessions);
+        const updated = currentList.map(s =>
+          s.id === sessionId
+            ? { ...s, completions: { ...(s.completions || {}), [athleteId]: entry } }
+            : s
+        );
+        setGuestStorage(GUEST_STORAGE_KEYS.SESSIONS, updated);
+        setSessions(updated);
+        return true;
+      } catch (e) {
+        console.error(e);
+        return false;
+      }
+    }
+
+    try {
+      await setDoc(doc(sessionsRef, sessionId), {
+        completions: {
+          [athleteId]: entry
+        },
+        updatedAt: serverTimestamp()
+      }, { merge: true });
+      if (!payload.silent) {
+        showNotification(completed ? 'Sesión marcada como completada.' : 'Cumplimiento de sesión actualizado.');
+      }
+      return true;
+    } catch (e) {
+      console.error('Error guardando cumplimiento de sesión:', e);
+      showNotification('Error al guardar cumplimiento: ' + e.message, true);
+      return false;
+    }
+  };
+
+  // Registrar o desmarcar el cumplimiento de un día específico dentro de un Mesociclo
+  const toggleMesocycleDayCompletion = async (mesoId, athleteId, week, dayLabel, completed = true) => {
+    if (!mesoId || !athleteId || !dayLabel) return false;
+    if (!currentUser) {
+      showNotification('Debes iniciar sesión para registrar cumplimiento.', true);
+      setIsAuthModalOpen(true);
+      return false;
+    }
+    const cleanDay = String(dayLabel).trim().replace(/[./#[\]$]/g, '_');
+    const key = `${athleteId}__w${Number(week) || 1}__${cleanDay}`;
+    const todayStr = toLocalISODate(new Date());
+    try {
+      await setDoc(doc(mesocyclesRef, mesoId), {
+        completions: {
+          [key]: {
+            athleteId,
+            week: Number(week) || 1,
+            day: dayLabel,
+            completed: Boolean(completed),
+            completedDate: completed ? todayStr : '',
+            completedAt: completed ? new Date().toISOString() : '',
+            updatedBy: currentUser?.email || 'athlete'
+          }
+        },
+        updatedAt: serverTimestamp()
+      }, { merge: true });
+      showNotification(completed ? `Día "${dayLabel}" (Sem ${week}) marcado como cumplido.` : `Marca retirada para "${dayLabel}" (Sem ${week}).`);
+      return true;
+    } catch (e) {
+      console.error('Error guardando cumplimiento de mesociclo:', e);
+      showNotification('Error al registrar cumplimiento: ' + e.message, true);
+      return false;
+    }
+  };
+
   const createOrUpdateGym = async ({ id, name, description = '' }) => {
     try {
       const cleanId = id.trim().replace(/[^a-zA-Z0-9_-]/g, '_');
@@ -4877,6 +4968,8 @@ export const AppProvider = ({ children }) => {
       addMesocycle,
       updateMesocycle,
       deleteMesocycle,
+      toggleSessionCompletion,
+      toggleMesocycleDayCompletion,
       exercises,
       profile,
       loading,

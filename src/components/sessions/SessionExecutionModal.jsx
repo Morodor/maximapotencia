@@ -1,0 +1,629 @@
+import React, { useMemo, useState, useEffect } from 'react';
+import { useApp } from '../../context/AppContext';
+import { isSameExercise } from '../../utils/vbtAnalysis';
+import { roundToPlate } from '../../utils/sportsScienceEngine';
+import { parseLocalDate, toLocalISODate } from '../../utils/dateUtils';
+import {
+  X,
+  CheckCircle2,
+  Circle,
+  Dumbbell,
+  Users,
+  Calendar,
+  Activity,
+  AlertTriangle,
+  ClipboardCheck,
+  Clock,
+  Gauge,
+  CheckSquare,
+  Square
+} from 'lucide-react';
+
+const normalizeExerciseName = (ex) => {
+  if (!ex) return '';
+  if (typeof ex === 'string') return ex;
+  if (typeof ex === 'object') {
+    return ex.name || ex.exercise || ex.title || ex.label || '';
+  }
+  return String(ex);
+};
+
+const formatShortDate = (iso) => {
+  if (!iso) return '';
+  try {
+    const d = parseLocalDate(iso);
+    return d.toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit', year: 'numeric' });
+  } catch {
+    return iso;
+  }
+};
+
+export const SessionExecutionModal = ({ session, isOpen, onClose }) => {
+  const {
+    athletes,
+    rmRecords,
+    linkedAthlete,
+    isSuperAdmin,
+    canInviteInActiveGym,
+    isFreeSoloPlan,
+    toggleSessionCompletion
+  } = useApp();
+
+  const isStaffInActiveGym = Boolean(isSuperAdmin || canInviteInActiveGym || isFreeSoloPlan);
+  const [activeTab, setActiveTab] = useState('execution'); // 'execution' | 'compliance'
+  const [selectedAthleteId, setSelectedAthleteId] = useState('');
+  const [sRpeInput, setSRpeInput] = useState('');
+  const [busyId, setBusyId] = useState(null);
+
+  const sessionAttendees = useMemo(() => {
+    if (!session) return [];
+    const ids = Array.isArray(session.attendees) && session.attendees.length > 0
+      ? session.attendees
+      : (athletes || []).map(a => a.id);
+    return ids
+      .map(id => (athletes || []).find(a => a.id === id))
+      .filter(Boolean);
+  }, [session, athletes]);
+
+  useEffect(() => {
+    if (!isOpen || !session) return;
+    setActiveTab('execution');
+    if (!isStaffInActiveGym && linkedAthlete) {
+      setSelectedAthleteId(linkedAthlete.id);
+    } else if (linkedAthlete && sessionAttendees.some(a => a.id === linkedAthlete.id)) {
+      setSelectedAthleteId(linkedAthlete.id);
+    } else if (sessionAttendees.length > 0) {
+      setSelectedAthleteId(sessionAttendees[0].id);
+    } else if ((athletes || []).length > 0) {
+      setSelectedAthleteId(athletes[0].id);
+    } else {
+      setSelectedAthleteId('');
+    }
+  }, [isOpen, session?.id, isStaffInActiveGym, linkedAthlete?.id]);
+
+  const currentAthlete = useMemo(() => {
+    if (!isStaffInActiveGym && linkedAthlete) return linkedAthlete;
+    return (
+      sessionAttendees.find(a => a.id === selectedAthleteId) ||
+      (athletes || []).find(a => a.id === selectedAthleteId) ||
+      sessionAttendees[0] ||
+      null
+    );
+  }, [isStaffInActiveGym, linkedAthlete, sessionAttendees, athletes, selectedAthleteId]);
+
+  const completionsMap = (session && typeof session.completions === 'object' && session.completions) || {};
+  const currentCompletion = currentAthlete ? completionsMap[currentAthlete.id] || null : null;
+  const completedBlocksSet = useMemo(
+    () => new Set(Array.isArray(currentCompletion?.completedBlocks) ? currentCompletion.completedBlocks : []),
+    [currentCompletion]
+  );
+
+  useEffect(() => {
+    if (currentCompletion?.sRpe) {
+      setSRpeInput(String(currentCompletion.sRpe));
+    } else {
+      setSRpeInput('');
+    }
+  }, [currentAthlete?.id, currentCompletion?.sRpe]);
+
+  const getBest1RM = (athleteId, exerciseName) => {
+    if (!athleteId || !exerciseName) return 0;
+    const matches = (rmRecords || []).filter(
+      r => r.userId === athleteId && isSameExercise(r.exercise, exerciseName)
+    );
+    return matches.reduce((max, r) => Math.max(max, Number(r.weight) || 0), 0);
+  };
+
+  if (!isOpen || !session) return null;
+
+  const blocks = Array.isArray(session.blocks) ? session.blocks : [];
+  const totalAthletes = sessionAttendees.length;
+  const completedAthletesCount = sessionAttendees.filter(a => completionsMap[a.id]?.completed).length;
+  const compliancePct = totalAthletes > 0 ? Math.round((completedAthletesCount / totalAthletes) * 100) : 0;
+
+  const handleToggleBlock = async (blockKey) => {
+    if (!currentAthlete) return;
+    const next = new Set(completedBlocksSet);
+    if (next.has(blockKey)) next.delete(blockKey);
+    else next.add(blockKey);
+    const nextList = Array.from(next);
+    const allBlocksDone = blocks.length > 0 && nextList.length >= blocks.length;
+
+    setBusyId(blockKey);
+    try {
+      await toggleSessionCompletion(session.id, currentAthlete.id, {
+        completed: allBlocksDone ? true : Boolean(currentCompletion?.completed),
+        completedDate: currentCompletion?.completedDate || toLocalISODate(new Date()),
+        completedBlocks: nextList,
+        sRpe: sRpeInput ? Number(sRpeInput) : (currentCompletion?.sRpe || null),
+        silent: true
+      });
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleToggleWholeSession = async (athleteId, forceState = null) => {
+    if (!athleteId) return;
+    const existing = completionsMap[athleteId];
+    const nextCompleted = forceState !== null ? forceState : !existing?.completed;
+    const allBlockKeys = blocks.map((b, idx) => b.id || `blk_${idx}`);
+
+    setBusyId(athleteId);
+    try {
+      await toggleSessionCompletion(session.id, athleteId, {
+        completed: nextCompleted,
+        completedDate: toLocalISODate(new Date()),
+        completedBlocks: nextCompleted ? allBlockKeys : [],
+        sRpe: athleteId === currentAthlete?.id && sRpeInput ? Number(sRpeInput) : (existing?.sRpe || null),
+        silent: false
+      });
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const sessionDateFormatted = formatShortDate(session.date);
+  const isCurrentDone = Boolean(currentCompletion?.completed);
+
+  return (
+    <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-in fade-in duration-150">
+      <div className="bg-slate-900 border border-slate-700/80 rounded-2xl shadow-2xl w-full max-w-2xl h-[84dvh] sm:h-[680px] max-h-[90dvh] flex flex-col overflow-hidden">
+        {/* Cabecera fija */}
+        <div className="shrink-0 px-5 py-4 border-b border-slate-800 bg-slate-950/60 flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 text-[11px] font-bold text-amber-400 uppercase tracking-wider">
+              <ClipboardCheck className="w-4 h-4 shrink-0" />
+              <span>Plan de Ejecución & Kilos Exactos</span>
+            </div>
+            <h3 className="text-base sm:text-lg font-black text-white truncate mt-0.5">
+              {session.title || 'Sesión de Entrenamiento'}
+            </h3>
+            <p className="text-xs text-slate-400 flex items-center gap-2 mt-0.5">
+              <Calendar className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+              <span>Programada: {sessionDateFormatted}</span>
+              <span>•</span>
+              <span>{blocks.length} bloques</span>
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition-colors shrink-0"
+            aria-label="Cerrar"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        {/* Barra de pestañas fija (solo visible con 2 pestañas para Staff) */}
+        {isStaffInActiveGym && (
+          <div className="shrink-0 px-5 py-2.5 border-b border-slate-800 bg-slate-900/90 flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setActiveTab('execution')}
+              className={`flex-1 flex items-center justify-center gap-2 py-2 px-3 rounded-xl text-xs font-bold transition-all ${
+                activeTab === 'execution'
+                  ? 'bg-red-600 text-white shadow'
+                  : 'bg-slate-800/70 text-slate-400 hover:text-white'
+              }`}
+            >
+              <Dumbbell className="w-3.5 h-3.5 shrink-0" />
+              <span>Kilos & Check</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('compliance')}
+              className={`flex-1 flex items-center justify-center gap-2 py-2 px-3 rounded-xl text-xs font-bold transition-all ${
+                activeTab === 'compliance'
+                  ? 'bg-emerald-600 text-white shadow'
+                  : 'bg-slate-800/70 text-slate-400 hover:text-white'
+              }`}
+            >
+              <Users className="w-3.5 h-3.5 shrink-0" />
+              <span>Cumplimiento Equipo ({completedAthletesCount}/{totalAthletes})</span>
+            </button>
+          </div>
+        )}
+
+        {/* Área de contenido con scroll interno */}
+        <div className="flex-1 overflow-y-auto custom-scrollbar p-5 space-y-4">
+          {activeTab === 'execution' ? (
+            <>
+              {/* Selector de atleta (para Staff) o ficha fija (para Atleta) */}
+              <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                    {isStaffInActiveGym ? 'Calculando cargas según 1RM de:' : 'Tus cargas personalizadas (1RM vigente)'}
+                  </p>
+                  {isStaffInActiveGym ? (
+                    <select
+                      value={currentAthlete?.id || ''}
+                      onChange={e => setSelectedAthleteId(e.target.value)}
+                      className="mt-1.5 w-full sm:w-64 bg-slate-900 border border-slate-700 rounded-xl px-3 py-1.5 text-xs font-bold text-white focus:outline-none focus:border-red-500"
+                    >
+                      {sessionAttendees.length > 0 ? (
+                        sessionAttendees.map(a => (
+                          <option key={a.id} value={a.id}>
+                            {a.name} {completionsMap[a.id]?.completed ? '(Cumplida)' : '(Pendiente)'}
+                          </option>
+                        ))
+                      ) : (
+                        (athletes || []).map(a => (
+                          <option key={a.id} value={a.id}>{a.name}</option>
+                        ))
+                      )}
+                    </select>
+                  ) : (
+                    <p className="text-sm font-black text-white mt-0.5 truncate">
+                      {currentAthlete?.name || 'Atleta'}
+                    </p>
+                  )}
+                </div>
+
+                {/* Estado de cumplimiento del atleta actual */}
+                <div className="flex items-center gap-2 shrink-0">
+                  {isCurrentDone ? (
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-xs font-extrabold">
+                      <CheckCircle2 className="w-4 h-4 shrink-0" />
+                      <span>Cumplida {formatShortDate(currentCompletion.completedDate)}</span>
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500/15 border border-amber-500/35 text-amber-300 text-xs font-bold">
+                      <Clock className="w-3.5 h-3.5 shrink-0" />
+                      <span>Pendiente ({completedBlocksSet.size}/{blocks.length})</span>
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              {/* Alerta clínica si aplica */}
+              {currentAthlete && (
+                currentAthlete.clinicalStatus === 'limited' ||
+                currentAthlete.clinicalStatus === 'rehab' ||
+                (currentAthlete.restrictedExercises || []).length > 0
+              ) && (
+                <div className="p-3 rounded-xl bg-red-950/30 border border-red-500/40 flex items-start gap-2.5 text-xs">
+                  <AlertTriangle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
+                  <div>
+                    <p className="font-bold text-red-300">
+                      Alerta Clínica ({currentAthlete.clinicalStatus === 'rehab' ? 'Rehab / Baja' : 'Limitado'})
+                    </p>
+                    {(currentAthlete.restrictedExercises || []).length > 0 && (
+                      <p className="text-red-200 text-[11px] mt-0.5">
+                        Ejercicios restringidos: {currentAthlete.restrictedExercises.join(' · ')}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* Lista de Bloques con Kilos Auto-Calculados y Check */}
+              {blocks.length === 0 ? (
+                <div className="p-8 text-center bg-slate-950/40 border border-slate-800 rounded-xl text-xs text-slate-400">
+                  Esta sesión no tiene bloques de ejercicios registrados.
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {blocks.map((block, idx) => {
+                    const blockKey = block.id || `blk_${idx}`;
+                    const isBlockDone = completedBlocksSet.has(blockKey);
+                    const exList = (Array.isArray(block.exercises) ? block.exercises : (block.exercises ? [block.exercises] : []))
+                      .map(normalizeExerciseName)
+                      .filter(Boolean);
+                    const isVariable = block.setScheme === 'variable' && Array.isArray(block.setDetails) && block.setDetails.length > 0;
+                    const pct = Number(block.percentage) || 0;
+                    const fixedKg = Number(block.fixedWeightKg) || 0;
+
+                    return (
+                      <div
+                        key={blockKey}
+                        className={`rounded-xl border p-3.5 transition-all ${
+                          isBlockDone
+                            ? 'bg-emerald-950/20 border-emerald-500/45'
+                            : 'bg-slate-950/70 border-slate-800'
+                        }`}
+                      >
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="min-w-0 flex-1 space-y-2">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-md bg-slate-800 text-slate-300">
+                                Bloque {idx + 1}
+                              </span>
+                              {block.supersetTag && (
+                                <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-md bg-amber-500/15 border border-amber-500/35 text-amber-300">
+                                  {block.supersetTag}
+                                </span>
+                              )}
+                              {block.velocityTarget && (
+                                <span className="inline-flex items-center gap-1 text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-sky-500/15 border border-sky-500/35 text-sky-300">
+                                  <Gauge className="w-3 h-3" />
+                                  <span>VBT &gt; {block.velocityTarget} m/s</span>
+                                </span>
+                              )}
+                            </div>
+
+                            {/* Ejercicios y sus kilos calculados */}
+                            <div className="space-y-2">
+                              {(exList.length > 0 ? exList : ['Ejercicio sin nombre']).map((exName, eIdx) => {
+                                const best1RM = currentAthlete ? getBest1RM(currentAthlete.id, exName) : 0;
+                                const uniformKg = pct > 0 && best1RM > 0 ? roundToPlate((best1RM * pct) / 100, 2.5) : 0;
+
+                                return (
+                                  <div key={eIdx} className="bg-slate-900/90 border border-slate-800/80 rounded-lg p-2.5 space-y-1.5">
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                      <p className={`text-xs sm:text-sm font-extrabold ${isBlockDone ? 'text-emerald-300 line-through decoration-emerald-500/60' : 'text-white'}`}>
+                                        {exName}
+                                      </p>
+                                      <span className="text-[10px] font-mono text-slate-400">
+                                        {best1RM > 0 ? `1RM: ${best1RM} kg` : 'Sin 1RM registrado'}
+                                      </span>
+                                    </div>
+
+                                    {isVariable ? (
+                                      <div className="flex flex-wrap gap-1.5 pt-0.5">
+                                        {block.setDetails.map((sd, sIdx) => {
+                                          const val = Number(sd.value) || 0;
+                                          const calcKg = sd.mode === 'kg'
+                                            ? val
+                                            : (best1RM > 0 && val > 0 ? roundToPlate((best1RM * val) / 100, 2.5) : 0);
+                                          return (
+                                            <div
+                                              key={sIdx}
+                                              className="px-2 py-1 rounded-lg bg-slate-950 border border-slate-800 text-[11px] font-mono flex items-center gap-1.5"
+                                            >
+                                              <span className="text-slate-500">S{sIdx + 1}:</span>
+                                              <span className="text-slate-200 font-bold">{sd.reps}r</span>
+                                              <span className="text-sky-400">
+                                                @{val}{sd.mode === 'kg' ? 'kg' : '%'}
+                                              </span>
+                                              {sd.mode !== 'kg' && calcKg > 0 && (
+                                                <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-black">
+                                                  {calcKg} kg
+                                                </span>
+                                              )}
+                                            </div>
+                                          );
+                                        })}
+                                      </div>
+                                    ) : (
+                                      <div className="flex flex-wrap items-center gap-2 text-xs">
+                                        <span className="px-2 py-0.5 rounded-md bg-slate-950 border border-slate-800 font-mono text-slate-200 font-bold">
+                                          {block.sets || 3} × {block.reps || 5}
+                                        </span>
+                                        {fixedKg > 0 ? (
+                                          <span className="px-2.5 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/40 font-mono font-black text-emerald-300">
+                                            Carga fija: {fixedKg} kg
+                                          </span>
+                                        ) : pct > 0 ? (
+                                          <>
+                                            <span className="font-mono font-bold text-sky-300">
+                                              @ {pct}% 1RM
+                                            </span>
+                                            {uniformKg > 0 ? (
+                                              <span className="px-2.5 py-0.5 rounded-md bg-emerald-500/20 border border-emerald-500/45 font-mono font-black text-emerald-300">
+                                                {uniformKg} kg
+                                              </span>
+                                            ) : (
+                                              <span className="text-[11px] text-amber-400 italic">
+                                                Registra tu 1RM para auto-calcular kg
+                                              </span>
+                                            )}
+                                          </>
+                                        ) : block.intensity ? (
+                                          <span className="text-slate-300 text-xs">{block.intensity}</span>
+                                        ) : null}
+                                      </div>
+                                    )}
+                                  </div>
+                                );
+                              })}
+                            </div>
+
+                            {block.notes && (
+                              <p className="text-[11px] text-slate-400 italic">
+                                Nota: {block.notes}
+                              </p>
+                            )}
+                          </div>
+
+                          {/* Botón Check del Bloque */}
+                          <button
+                            type="button"
+                            disabled={!currentAthlete || busyId === blockKey}
+                            onClick={() => handleToggleBlock(blockKey)}
+                            className={`shrink-0 flex flex-col items-center justify-center gap-1 px-2.5 py-2 rounded-xl border text-[10px] font-black transition-all active:scale-95 ${
+                              isBlockDone
+                                ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-300'
+                                : 'bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-300'
+                            }`}
+                            title={isBlockDone ? 'Desmarcar bloque' : 'Marcar bloque completado'}
+                          >
+                            {isBlockDone ? (
+                              <CheckSquare className="w-4 h-4 text-emerald-400" />
+                            ) : (
+                              <Square className="w-4 h-4 text-slate-500" />
+                            )}
+                            <span>{isBlockDone ? 'Listo' : 'Check'}</span>
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {session.notes && (
+                <div className="bg-slate-950/60 border border-slate-800 rounded-xl p-3 text-xs text-slate-300">
+                  <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 block mb-1">
+                    Indicaciones generales del entrenador
+                  </span>
+                  {session.notes}
+                </div>
+              )}
+            </>
+          ) : (
+            /* PESTAÑA 2: CUMPLIMIENTO DEL EQUIPO (Solo Staff) */
+            <div className="space-y-4">
+              <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-4 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="text-xs font-black text-white">Adherencia de esta sesión</p>
+                    <p className="text-[11px] text-slate-400">
+                      {completedAthletesCount} de {totalAthletes} atletas marcaron la sesión completada
+                    </p>
+                  </div>
+                  <span className={`text-xl font-black font-mono ${
+                    compliancePct >= 80 ? 'text-emerald-400' : compliancePct >= 40 ? 'text-amber-400' : 'text-slate-400'
+                  }`}>
+                    {compliancePct}%
+                  </span>
+                </div>
+                <div className="w-full h-2.5 bg-slate-800 rounded-full overflow-hidden">
+                  <div
+                    className={`h-full transition-all duration-300 ${
+                      compliancePct >= 80 ? 'bg-emerald-500' : compliancePct >= 40 ? 'bg-amber-500' : 'bg-red-500'
+                    }`}
+                    style={{ width: `${compliancePct}%` }}
+                  />
+                </div>
+              </div>
+
+              {sessionAttendees.length === 0 ? (
+                <div className="p-8 text-center bg-slate-950/40 border border-slate-800 rounded-xl text-xs text-slate-400">
+                  No hay atletas asignados en esta sede todavía.
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {sessionAttendees.map(ath => {
+                    const comp = completionsMap[ath.id];
+                    const done = Boolean(comp?.completed);
+                    const blocksDoneCount = Array.isArray(comp?.completedBlocks) ? comp.completedBlocks.length : 0;
+
+                    return (
+                      <div
+                        key={ath.id}
+                        className={`flex items-center justify-between gap-3 p-3 rounded-xl border transition-all ${
+                          done
+                            ? 'bg-emerald-950/15 border-emerald-500/35'
+                            : 'bg-slate-950/70 border-slate-800'
+                        }`}
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-2">
+                            {done ? (
+                              <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                            ) : (
+                              <Circle className="w-4 h-4 text-slate-600 shrink-0" />
+                            )}
+                            <p className="text-xs sm:text-sm font-bold text-white truncate">{ath.name}</p>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-2 mt-1 pl-6 text-[11px] text-slate-400">
+                            {done ? (
+                              <span className="text-emerald-300 font-semibold">
+                                Completada el {formatShortDate(comp.completedDate)}
+                              </span>
+                            ) : (
+                              <span className="text-amber-400/90">Pendiente</span>
+                            )}
+                            <span>•</span>
+                            <span>Bloques: {blocksDoneCount}/{blocks.length}</span>
+                            {comp?.sRpe && (
+                              <>
+                                <span>•</span>
+                                <span className="text-sky-300 font-mono font-bold">sRPE {comp.sRpe}/10</span>
+                              </>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedAthleteId(ath.id);
+                              setActiveTab('execution');
+                            }}
+                            className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] font-bold transition-colors"
+                          >
+                            Ver kilos
+                          </button>
+                          <button
+                            type="button"
+                            disabled={busyId === ath.id}
+                            onClick={() => handleToggleWholeSession(ath.id, !done)}
+                            className={`px-3 py-1.5 rounded-lg text-[11px] font-extrabold transition-all active:scale-95 ${
+                              done
+                                ? 'bg-slate-800 hover:bg-red-900/50 text-slate-300 hover:text-red-300 border border-slate-700'
+                                : 'bg-emerald-600 hover:bg-emerald-500 text-white'
+                            }`}
+                          >
+                            {done ? 'Desmarcar' : 'Marcar'}
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Pie fijo */}
+        <div className="shrink-0 px-5 py-3.5 border-t border-slate-800 bg-slate-950/80 flex flex-wrap items-center justify-between gap-3">
+          {activeTab === 'execution' && currentAthlete ? (
+            <>
+              <div className="flex items-center gap-2">
+                <Activity className="w-4 h-4 text-sky-400 shrink-0" />
+                <label className="text-[11px] font-bold text-slate-300 whitespace-nowrap">
+                  sRPE (1–10):
+                </label>
+                <input
+                  type="number"
+                  min="1"
+                  max="10"
+                  placeholder="Ej. 7"
+                  value={sRpeInput}
+                  onChange={e => setSRpeInput(e.target.value)}
+                  className="w-16 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-xs font-mono text-white text-center focus:outline-none focus:border-sky-500"
+                />
+              </div>
+
+              <button
+                type="button"
+                disabled={busyId === currentAthlete.id}
+                onClick={() => handleToggleWholeSession(currentAthlete.id, !isCurrentDone)}
+                className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-black transition-all active:scale-95 ${
+                  isCurrentDone
+                    ? 'bg-slate-800 hover:bg-red-900/40 text-slate-200 hover:text-red-300 border border-slate-700'
+                    : 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-lg shadow-emerald-900/30'
+                }`}
+              >
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+                <span>
+                  {isCurrentDone
+                    ? 'Desmarcar Cumplimiento'
+                    : 'Marcar Sesión Completada (Hoy)'}
+                </span>
+              </button>
+            </>
+          ) : (
+            <div className="w-full flex items-center justify-between">
+              <span className="text-xs text-slate-400">
+                Haz clic en Marcar para registrar asistencia sin teléfono.
+              </span>
+              <button
+                type="button"
+                onClick={onClose}
+                className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold"
+              >
+                Cerrar
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
