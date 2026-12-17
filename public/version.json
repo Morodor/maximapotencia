@@ -1,8 +1,8 @@
 {
-  "latestVersion": "2.6.9",
+  "latestVersion": "2.6.10",
   "releaseDate": "2026-12-17",
   "downloadUrl": "https://maximapotencia.web.app/descargar",
   "apkUrl": "https://maximapotencia.web.app/descargar",
   "mandatory": false,
-  "releaseNotes": "• Planes de entrenamiento y Mesociclos asignables a toda la sede, una cuadrilla o atletas individuales.\n• Auto-cálculo exacto de kilos (% 1RM → kg redondeado a discos de 2.5 kg) por bloque, serie variable/pirámide y día de mesociclo.\n• Control de cumplimiento por atleta con fecha real de ejecución, check por bloque, sRPE y panel de adherencia del equipo.\n• Endurecimiento de seguridad (reglas Firestore, cabeceras HTTP, PINs con hash SHA-256) y guía de instalación iOS Safari (PWA)."
+  "releaseNotes": "• Importador local de planes desde PDF (arrastrar y soltar) y texto: detecta columnas Día 1/Día 2, Mesociclos, Opciones A/B, % 1RM y VBT con vista previa editable.\n• Planes y Mesociclos ordenados cronológicamente en cuadrícula con asignación por Sede, Cuadrilla o Atletas individuales.\n• Auto-cálculo exacto de kilos (% 1RM → kg) por bloque/día y panel de cumplimiento con fecha real de ejecución.\n• Sincronización exacta de fichas de atleta al marcar o desmarcar sedes en Admin RRHH."
 }
