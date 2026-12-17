@@ -42,6 +42,8 @@ export const PlanImportModal = ({ isOpen, onClose, defaultImportMode = 'mesocycl
   // Datos parseados editables
   const [parsedMesos, setParsedMesos] = useState([]);
   const [importMode, setImportMode] = useState(defaultImportMode); // 'mesocycles' | 'sessions'
+  const [daysPerWeek, setDaysPerWeek] = useState(2); // 2 | 3 | 4 | 7
+  const [optionStrategy, setOptionStrategy] = useState('merge_ab'); // 'merge_ab' | 'only_a' | 'only_b' | 'separate'
   const [startDate, setStartDate] = useState(() => toLocalISODate(new Date()));
   const [targetScope, setTargetScope] = useState('all'); // 'all' | 'group' | 'athletes'
   const [groupId, setGroupId] = useState('');
@@ -63,15 +65,40 @@ export const PlanImportModal = ({ isOpen, onClose, defaultImportMode = 'mesocycl
     [parsedMesos]
   );
 
-  // Contar cuántas sesiones diarias se generarían (agrupando por Mesociclo + Día/Opción)
+  const hasOptionsAB = useMemo(() => {
+    return selectedMesos.some(m => m.items.some(it => /opci[oó]n\s+[ab]/i.test(it.day || '')));
+  }, [selectedMesos]);
+
+  // Construir lista de sesiones agrupadas según optionStrategy
+  const buildGroupedSessionsForMeso = (m) => {
+    const byKey = new Map();
+    m.items.forEach(it => {
+      const rawDay = String(it.day || 'Día 1').trim();
+      const optMatch = rawDay.match(/·\s*(Opci[oó]n\s+[A-Z0-9]+)/i);
+      const optTag = optMatch ? optMatch[1].trim() : '';
+      const baseDay = rawDay.replace(/\s*·\s*Opci[oó]n\s+[A-Z0-9]+/i, '').trim() || 'Día 1';
+
+      if (optionStrategy === 'only_a' && optTag && !/opci[oó]n\s+a\b/i.test(optTag)) return;
+      if (optionStrategy === 'only_b' && optTag && !/opci[oó]n\s+b\b/i.test(optTag)) return;
+
+      const groupKey = optionStrategy === 'separate' ? rawDay : baseDay;
+      if (!byKey.has(groupKey)) byKey.set(groupKey, []);
+      byKey.get(groupKey).push({
+        ...it,
+        _optTag: optionStrategy === 'merge_ab' ? optTag : ''
+      });
+    });
+    return Array.from(byKey.entries());
+  };
+
+  // Contar cuántas sesiones diarias se generarían
   const sessionsPreviewCount = useMemo(() => {
     let count = 0;
     selectedMesos.forEach(m => {
-      const uniqueDays = new Set(m.items.map(it => it.day || 'Día 1'));
-      count += uniqueDays.size;
+      count += buildGroupedSessionsForMeso(m).length;
     });
     return count;
-  }, [selectedMesos]);
+  }, [selectedMesos, optionStrategy]);
 
   if (!isOpen) return null;
 
@@ -248,21 +275,28 @@ export const PlanImportModal = ({ isOpen, onClose, defaultImportMode = 'mesocycl
         }
         showNotification(`Importación completada: ${created} mesociclo(s) creados.`);
       } else {
-        // Modo Sesiones Diarias: 1 sesión por cada (Mesociclo + Día/Opción)
-        let dayOffset = 0;
+        // Modo Sesiones Diarias: espaciado exacto por frecuencia semanal (2, 3, 4 o 7 días/semana)
+        const WEEKLY_OFFSETS = {
+          2: [0, 3],          // Ej. Lun y Jue (2 sesiones por semana)
+          3: [0, 2, 4],       // Ej. Lun, Mié y Vie (3 sesiones por semana)
+          4: [0, 1, 3, 4],    // Ej. Lun, Mar, Jue y Vie (4 sesiones por semana)
+          7: [0, 1, 2, 3, 4, 5, 6]
+        };
+        const offsets = WEEKLY_OFFSETS[daysPerWeek] || WEEKLY_OFFSETS[2];
+        const perWeek = offsets.length;
+
+        let sessionIndex = 0;
         let created = 0;
         for (const m of selectedMesos) {
-          const byDay = new Map();
-          m.items.forEach(it => {
-            const dKey = it.day || 'Día 1';
-            if (!byDay.has(dKey)) byDay.set(dKey, []);
-            byDay.get(dKey).push(it);
-          });
+          const grouped = buildGroupedSessionsForMeso(m);
+          for (const [dayLabel, dayItems] of grouped) {
+            const weekIdx = Math.floor(sessionIndex / perWeek);
+            const slotIdx = sessionIndex % perWeek;
+            const totalDaysOffset = weekIdx * 7 + offsets[slotIdx];
+            sessionIndex += 1;
 
-          for (const [dayLabel, dayItems] of byDay.entries()) {
             const d = parseLocalDate(startDate);
-            d.setDate(d.getDate() + dayOffset * 2);
-            dayOffset += 1;
+            d.setDate(d.getDate() + totalDaysOffset);
 
             const shortMeso = m.name.split(':')[0].trim();
             const title = selectedMesos.length > 1
@@ -271,6 +305,7 @@ export const PlanImportModal = ({ isOpen, onClose, defaultImportMode = 'mesocycl
 
             const blocks = dayItems.map((it, idx) => ({
               id: `blk_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 6)}`,
+              supersetTag: it._optTag || '',
               exercises: [it.exercise],
               sets: Number(it.sets) || 3,
               reps: String(it.reps || '5'),
@@ -292,7 +327,7 @@ export const PlanImportModal = ({ isOpen, onClose, defaultImportMode = 'mesocycl
             if (ok) created += 1;
           }
         }
-        showNotification(`Importación completada: ${created} sesión(es) creadas.`);
+        showNotification(`Importación completada: ${created} sesión(es) creadas (${daysPerWeek} por semana).`);
       }
 
       onClose();
@@ -501,6 +536,51 @@ export const PlanImportModal = ({ isOpen, onClose, defaultImportMode = 'mesocycl
                     />
                   </div>
                 </div>
+
+                {/* Frecuencia semanal y manejo de Opciones A/B (cuando se importan Sesiones Diarias) */}
+                {importMode === 'sessions' && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 border-t border-slate-800/80">
+                    <div>
+                      <label className="block text-[10px] font-black uppercase tracking-wider text-emerald-400 mb-1.5">
+                        Sesiones por semana en calendario
+                      </label>
+                      <div className="grid grid-cols-4 gap-1.5">
+                        {[2, 3, 4, 7].map(n => (
+                          <button
+                            key={n}
+                            type="button"
+                            onClick={() => setDaysPerWeek(n)}
+                            className={`py-1.5 rounded-lg border text-[11px] font-bold transition-all ${
+                              daysPerWeek === n
+                                ? 'bg-emerald-500/20 border-emerald-400 text-emerald-300'
+                                : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-white'
+                            }`}
+                          >
+                            {n === 7 ? 'Diario' : `${n}/sem`}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    {hasOptionsAB && (
+                      <div>
+                        <label className="block text-[10px] font-black uppercase tracking-wider text-amber-400 mb-1.5">
+                          Opciones A / B detectadas
+                        </label>
+                        <select
+                          value={optionStrategy}
+                          onChange={e => setOptionStrategy(e.target.value)}
+                          className="w-full bg-slate-900 border border-slate-700 rounded-xl px-2.5 py-1.5 text-xs text-white"
+                        >
+                          <option value="merge_ab">Unir Opción A + B en el mismo Día (2/sem)</option>
+                          <option value="only_a">Importar solo Opción A</option>
+                          <option value="only_b">Importar solo Opción B</option>
+                          <option value="separate">Crear sesiones separadas por Opción</option>
+                        </select>
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 {/* Destino: Toda la sede | Cuadrilla | Atletas */}
                 <div className="space-y-2 pt-1">
