@@ -1,8 +1,8 @@
 {
-  "latestVersion": "2.6.8",
-  "releaseDate": "2026-12-14",
+  "latestVersion": "2.6.9",
+  "releaseDate": "2026-12-17",
   "downloadUrl": "https://maximapotencia.web.app/descargar",
   "apkUrl": "https://maximapotencia.web.app/descargar",
   "mandatory": false,
-  "releaseNotes": "• Sesiones con botones Repetir (duplicado instantáneo para superseries/rondas) y Usar base (copia estructura al editor para cambiar solo ejercicio o peso/%), más etiquetas Superserie A/B/C y Circuito.\n• Check-in Wellness unificado en cuadrícula simétrica 3x2 (Sueño, Energía, Calma/Estrés, DOMS, Ánimo e Hidratación) en Check-in Diario, Sesiones y 1RM.\n• Textos completos sin recorte y guía interpretativa integrada de Readiness %, sRPE, AU y ACWR."
+  "releaseNotes": "• Planes de entrenamiento y Mesociclos asignables a toda la sede, una cuadrilla o atletas individuales.\n• Auto-cálculo exacto de kilos (% 1RM → kg redondeado a discos de 2.5 kg) por bloque, serie variable/pirámide y día de mesociclo.\n• Control de cumplimiento por atleta con fecha real de ejecución, check por bloque, sRPE y panel de adherencia del equipo.\n• Endurecimiento de seguridad (reglas Firestore, cabeceras HTTP, PINs con hash SHA-256) y guía de instalación iOS Safari (PWA)."
 }
