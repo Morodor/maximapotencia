@@ -1,8 +1,8 @@
 {
-  "latestVersion": "2.6.10",
+  "latestVersion": "2.6.11",
   "releaseDate": "2026-12-17",
   "downloadUrl": "https://maximapotencia.web.app/descargar",
   "apkUrl": "https://maximapotencia.web.app/descargar",
   "mandatory": false,
-  "releaseNotes": "• Importador local de planes desde PDF (arrastrar y soltar) y texto: detecta columnas Día 1/Día 2, Mesociclos, Opciones A/B, % 1RM y VBT con vista previa editable.\n• Planes y Mesociclos ordenados cronológicamente en cuadrícula con asignación por Sede, Cuadrilla o Atletas individuales.\n• Auto-cálculo exacto de kilos (% 1RM → kg) por bloque/día y panel de cumplimiento con fecha real de ejecución.\n• Sincronización exacta de fichas de atleta al marcar o desmarcar sedes en Admin RRHH."
+  "releaseNotes": "• Nueva vista Checklist / Ruta de Progreso en Sesiones con barra de avance, numeración secuencial (#1, #2...) y banner «Tu Próxima Sesión Pendiente».\n• Botón «Ver todas» y ordenamiento cronológico (Más nuevas / Más antiguas) en Sesiones.\n• Semana 5 de Descarga automática (-50% series manteniendo kilos y VBT) en Mesociclos y al importar desde PDF.\n• Importador PDF con frecuencia semanal configurable (2/sem por defecto) y manejo de Opciones A/B."
 }
