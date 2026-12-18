@@ -33,7 +33,7 @@ export const DEFAULT_EXERCISES_DATA = {
     { name: 'Sprints', description: 'Carreras de corta distancia a máxima velocidad para aceleración lineal (Linear Sprints 10m–30m).', requiresVelocity: true },
     { name: 'Lanzamiento Frontal de Balón Medicinal desde Pecho (Med Ball Chest Pass)', description: 'Empuje balístico horizontal de balón medicinal desde el pecho buscando máxima velocidad de salida y potencia de tren superior.', requiresVelocity: true },
     { name: 'Lanzamiento Lateral de Balón Medicinal con Giro (Rotational Med Ball Throw)', description: 'Lanzamiento rotacional lateral con transferencia de cadera y tronco para potencia de ataque y cambios de dirección.', requiresVelocity: true },
-    { name: 'Lanzamiento Vertical de Balón Medicinal (Vertical Med Ball Throw)', description: 'Lanzamiento explosivo vertical con triple extensión buscando máxima altura sin impacto de aterrizaje.', requiresVelocity: true },
+    { name: 'Lanzamiento de Balón Medicinal Hacia Arriba / Vertical (Vertical Med Ball Throw)', description: 'Lanzamiento explosivo vertical hacia arriba con triple extensión buscando máxima altura y velocidad de salida sin impacto de aterrizaje.', requiresVelocity: true },
     { name: 'Subida al Cajón Explosiva (Explosive Step Up)', description: 'Impulso unilateral explosivo desde un pie apoyado en el cajón buscando despegue vertical de la cadera y rodilla libre.', requiresVelocity: true }
   ],
   'DLP (Derivados del Levantamiento Olímpico)': [
