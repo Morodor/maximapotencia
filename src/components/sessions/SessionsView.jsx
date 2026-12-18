@@ -479,17 +479,44 @@ export const SessionsView = () => {
           )}
         </div>
 
-        {/* Pie de tarjeta con Kilos & Check, WhatsApp, Duplicar y Abrir */}
+        {/* Pie de tarjeta con Check rápido 1-clic, Kilos & Check, WhatsApp, Duplicar y Abrir */}
         <div className="mt-4 pt-3 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-2">
-          <button
-            type="button"
-            onClick={() => setExecutionSessionId(s.id)}
-            className="flex items-center gap-1.5 text-xs font-extrabold text-white bg-emerald-600 hover:bg-emerald-500 px-3 py-1.5 rounded-xl shadow-sm transition-all active:scale-95"
-            title="Ver kilos exactos según 1RM y marcar cumplimiento"
-          >
-            <ClipboardCheck className="w-3.5 h-3.5 shrink-0" />
-            <span>{isStaffInActiveGym ? 'Kilos & Check' : 'Mis Kilos & Check'}</span>
-          </button>
+          <div className="flex items-center gap-1.5">
+            {checklistAthlete && (
+              <button
+                type="button"
+                disabled={checklistBusyId === s.id}
+                onClick={() => handleQuickChecklistToggle(s)}
+                className={`flex items-center gap-1.5 text-xs font-extrabold px-2.5 py-1.5 rounded-xl border transition-all active:scale-95 ${
+                  Boolean(completionsMap[checklistAthlete.id]?.completed)
+                    ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-300 hover:bg-red-950/40 hover:border-red-500/40 hover:text-red-300'
+                    : 'bg-slate-800 hover:bg-emerald-600 border-slate-700 hover:border-emerald-500 text-slate-200 hover:text-white'
+                }`}
+                title={
+                  Boolean(completionsMap[checklistAthlete.id]?.completed)
+                    ? `Desmarcar cumplimiento (${checklistAthlete.name})`
+                    : `Marcar toda la sesión como cumplida hoy (${checklistAthlete.name})`
+                }
+              >
+                {Boolean(completionsMap[checklistAthlete.id]?.completed) ? (
+                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                ) : (
+                  <Circle className="w-3.5 h-3.5 shrink-0" />
+                )}
+                <span>{Boolean(completionsMap[checklistAthlete.id]?.completed) ? 'Hecha' : 'Check'}</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setExecutionSessionId(s.id)}
+              className="flex items-center gap-1.5 text-xs font-extrabold text-white bg-emerald-600 hover:bg-emerald-500 px-3 py-1.5 rounded-xl shadow-sm transition-all active:scale-95"
+              title="Ver kilos exactos según 1RM, ajustar checks por ejercicio o agregar notas"
+            >
+              <ClipboardCheck className="w-3.5 h-3.5 shrink-0" />
+              <span>{isStaffInActiveGym ? 'Kilos & Detalle' : 'Mis Kilos'}</span>
+            </button>
+          </div>
 
           <div className="flex items-center gap-1.5">
             <button

@@ -53,6 +53,7 @@ export const SessionExecutionModal = ({ session, isOpen, onClose }) => {
   const [activeTab, setActiveTab] = useState('execution'); // 'execution' | 'compliance'
   const [selectedAthleteId, setSelectedAthleteId] = useState('');
   const [sRpeInput, setSRpeInput] = useState('');
+  const [notesInput, setNotesInput] = useState('');
   const [busyId, setBusyId] = useState(null);
 
   const sessionAttendees = useMemo(() => {
@@ -99,12 +100,9 @@ export const SessionExecutionModal = ({ session, isOpen, onClose }) => {
   );
 
   useEffect(() => {
-    if (currentCompletion?.sRpe) {
-      setSRpeInput(String(currentCompletion.sRpe));
-    } else {
-      setSRpeInput('');
-    }
-  }, [currentAthlete?.id, currentCompletion?.sRpe]);
+    setSRpeInput(currentCompletion?.sRpe ? String(currentCompletion.sRpe) : '');
+    setNotesInput(currentCompletion?.notes || '');
+  }, [currentAthlete?.id, currentCompletion?.sRpe, currentCompletion?.notes]);
 
   const getBest1RM = (athleteId, exerciseName) => {
     if (!athleteId || !exerciseName) return 0;
@@ -136,6 +134,7 @@ export const SessionExecutionModal = ({ session, isOpen, onClose }) => {
         completedDate: currentCompletion?.completedDate || toLocalISODate(new Date()),
         completedBlocks: nextList,
         sRpe: sRpeInput ? Number(sRpeInput) : (currentCompletion?.sRpe || null),
+        notes: notesInput.trim(),
         silent: true
       });
     } finally {
@@ -156,6 +155,7 @@ export const SessionExecutionModal = ({ session, isOpen, onClose }) => {
         completedDate: toLocalISODate(new Date()),
         completedBlocks: nextCompleted ? allBlockKeys : [],
         sRpe: athleteId === currentAthlete?.id && sRpeInput ? Number(sRpeInput) : (existing?.sRpe || null),
+        notes: athleteId === currentAthlete?.id ? notesInput.trim() : (existing?.notes || ''),
         silent: false
       });
     } finally {
@@ -453,6 +453,48 @@ export const SessionExecutionModal = ({ session, isOpen, onClose }) => {
                 </div>
               )}
 
+              {/* Notas extra del atleta / entrenador para esta ejecución */}
+              {currentAthlete && (
+                <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-3.5 space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="text-[10px] font-black uppercase tracking-wider text-sky-400">
+                      Notas o sensaciones de la sesión (opcional)
+                    </label>
+                    {notesInput.trim() !== (currentCompletion?.notes || '') && (
+                      <button
+                        type="button"
+                        disabled={busyId === 'notes'}
+                        onClick={async () => {
+                          setBusyId('notes');
+                          try {
+                            await toggleSessionCompletion(session.id, currentAthlete.id, {
+                              completed: Boolean(currentCompletion?.completed),
+                              completedDate: currentCompletion?.completedDate || toLocalISODate(new Date()),
+                              completedBlocks: Array.from(completedBlocksSet),
+                              sRpe: sRpeInput ? Number(sRpeInput) : (currentCompletion?.sRpe || null),
+                              notes: notesInput.trim(),
+                              silent: false
+                            });
+                          } finally {
+                            setBusyId(null);
+                          }
+                        }}
+                        className="px-2.5 py-1 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-[10px] font-bold"
+                      >
+                        Guardar nota
+                      </button>
+                    )}
+                  </div>
+                  <textarea
+                    rows={2}
+                    value={notesInput}
+                    onChange={e => setNotesInput(e.target.value)}
+                    placeholder="Ej. Subí 2.5 kg en sentadilla, barra muy rápida / molestia leve en rodilla..."
+                    className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-sky-500 resize-none"
+                  />
+                </div>
+              )}
+
               {session.notes && (
                 <div className="bg-slate-950/60 border border-slate-800 rounded-xl p-3 text-xs text-slate-300">
                   <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 block mb-1">
@@ -535,6 +577,11 @@ export const SessionExecutionModal = ({ session, isOpen, onClose }) => {
                               </>
                             )}
                           </div>
+                          {comp?.notes && (
+                            <p className="text-[11px] text-slate-300 italic mt-1 pl-6">
+                              «{comp.notes}»
+                            </p>
+                          )}
                         </div>
 
                         <div className="flex items-center gap-1.5 shrink-0">
