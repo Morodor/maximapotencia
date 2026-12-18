@@ -44,36 +44,57 @@ const tokenize = (s = '') =>
 
 // Reglas prioritarias de sinónimos para deportes de fuerza / halterofilia / vóleibol
 const DOMAIN_HINTS = [
-  { pattern: /\b(sentadilla trasera|back squat)\b/i, prefer: ['sentadilla trasera', 'sentadilla (squat)', 'back squat'] },
+  { pattern: /\b(sentadilla trasera.*pausa|pause.*squat)\b/i, prefer: ['sentadilla con pausa', 'sentadilla (squat)'] },
+  { pattern: /\b(sentadilla trasera|back squat)\b/i, prefer: ['sentadilla (squat)', 'sentadilla trasera', 'back squat'] },
   { pattern: /\b(sentadilla frontal|sentadilla anterior|front squat)\b/i, prefer: ['sentadilla anterior', 'sentadilla frontal', 'front squat'] },
-  { pattern: /\b(estocada bulgara|sentadilla bulgara|bulgarian)\b/i, prefer: ['bulgara', 'bulgarian'] },
-  { pattern: /\b(step[\s-]?up|subida al cajon)\b/i, prefer: ['subida al cajon', 'step up', 'step-up'] },
-  { pattern: /\b(high hang clean|clin colgante|hang power clean|cargada colgante)\b/i, prefer: ['cargada de potencia colgante', 'hang power clean', 'cargada colgante'] },
-  { pattern: /\b(muscle snatch)\b/i, prefer: ['muscle snatch', 'arranque de fuerza'] },
+  { pattern: /\b(estocada bulgara|sentadilla bulgara|bulgarian)\b/i, prefer: ['sentadilla bulgara con mancuernas', 'bulgarian split squat'] },
+  { pattern: /\b(step[\s-]?up.*explosivo)\b/i, prefer: ['subida al cajon explosiva'] },
+  { pattern: /\b(step[\s-]?up|subida al cajon)\b/i, prefer: ['subida al cajon (step up)', 'subida al cajon', 'step up'] },
+  { pattern: /\b(muscle snatch.*snatch balance)\b/i, prefer: ['complex: arranque de fuerza + balance de arranque'] },
+  { pattern: /\b(muscle clean.*tall clean)\b/i, prefer: ['complex: cargada de fuerza + tall clean'] },
+  { pattern: /\b(soportes.*tall jerk|blocks.*tall jerk|block clean.*tall jerk)\b/i, prefer: ['complex: cargada desde bloques + tall jerk'] },
+  { pattern: /\b(high hang clean|clin colgante desde cadera)\b/i, prefer: ['cargada colgante desde cadera', 'cargada de potencia colgante'] },
+  { pattern: /\b(hang power clean|cargada colgante)\b/i, prefer: ['cargada de potencia colgante', 'cargada colgante (hang clean)'] },
+  { pattern: /\b(arranque desde soportes|arranque desde bloques|block snatch)\b/i, prefer: ['arranque desde bloques (block snatch)', 'arranque (snatch)'] },
+  { pattern: /\b(muscle snatch)\b/i, prefer: ['arranque de fuerza (muscle snatch)'] },
   { pattern: /\b(tall snatch)\b/i, prefer: ['tall snatch'] },
-  { pattern: /\b(clin completo|clin parado|clean completo|clean)\b/i, prefer: ['cargada (clean)', 'cargada de potencia', 'clean'] },
-  { pattern: /\b(arranque colgante|hang snatch)\b/i, prefer: ['arranque colgante', 'hang snatch', 'arranque de potencia colgante'] },
-  { pattern: /\b(arranque desde soportes|arranque parado|arranque desde el suelo|snatch)\b/i, prefer: ['arranque (snatch)', 'arranque de potencia', 'snatch'] },
-  { pattern: /\b(tiron alto de arranque|snatch high pull)\b/i, prefer: ['tiron alto de arranque', 'snatch high pull', 'tiron de arranque'] },
-  { pattern: /\b(tiron de arranque|snatch pull)\b/i, prefer: ['tiron de arranque', 'snatch pull'] },
-  { pattern: /\b(halon de envion|tiron de envion|clean pull)\b/i, prefer: ['tiron de cargada', 'clean pull', 'halon'] },
-  { pattern: /\b(segundo tiempo|power jerk|push jerk|empuje de envion)\b/i, prefer: ['push jerk', 'power jerk', 'envion', 'jerk'] },
+  { pattern: /\b(tall clean)\b/i, prefer: ['tall clean'] },
+  { pattern: /\b(tall jerk)\b/i, prefer: ['tall jerk'] },
+  { pattern: /\b(halon de envion|tiron de envion|clean pull)\b/i, prefer: ['tirones de cargada (clean pulls)', 'tiron de cargada'] },
+  { pattern: /\b(clin completo|clin parado|clean completo|clean)\b/i, prefer: ['cargada (clean)', 'cargada de potencia'] },
+  { pattern: /\b(arranque colgante|hang snatch)\b/i, prefer: ['arranque colgante (hang snatch)', 'arranque de potencia colgante'] },
+  { pattern: /\b(arranque parado|arranque desde el suelo|snatch)\b/i, prefer: ['arranque (snatch)', 'arranque de potencia'] },
+  { pattern: /\b(tiron alto de arranque|snatch high pull)\b/i, prefer: ['tiron alto de arranque (snatch high pull)'] },
+  { pattern: /\b(tiron de arranque.*pausa)\b/i, prefer: ['tiron de arranque con pausa bajo rodilla'] },
+  { pattern: /\b(tiron de arranque|snatch pull)\b/i, prefer: ['tirones de arranque', 'tiron de arranque'] },
+  { pattern: /\b(segundo tiempo|power jerk)\b/i, prefer: ['power jerk'] },
+  { pattern: /\b(push jerk|empuje de envion)\b/i, prefer: ['push jerk'] },
   { pattern: /\b(push press|empuje de fuerza)\b/i, prefer: ['push press'] },
-  { pattern: /\b(press de banca|press banca|bench press)\b/i, prefer: ['press banca', 'press de banca plano', 'bench press'] },
-  { pattern: /\b(press inclinado|incline press)\b/i, prefer: ['press inclinado', 'incline'] },
-  { pattern: /\b(peso muerto rumano|romanian deadlift|rdl)\b/i, prefer: ['peso muerto rumano', 'romanian deadlift'] },
-  { pattern: /\b(hip thrust|empuje de cadera)\b/i, prefer: ['hip thrust'] },
-  { pattern: /\b(remo pendlay|remo con barra|barbell row)\b/i, prefer: ['remo con barra', 'pendlay'] },
-  { pattern: /\b(pallof press)\b/i, prefer: ['pallof press'] },
-  { pattern: /\b(rollout|rueda abdominal)\b/i, prefer: ['rollout'] },
+  { pattern: /\b(press de banca|press banca|bench press)\b/i, prefer: ['press banca (bench press)', 'press de banca plano'] },
+  { pattern: /\b(press inclinado|incline press)\b/i, prefer: ['press de banca inclinado', 'press inclinado', 'incline'] },
+  { pattern: /\b(peso muerto rumano unipodal|single.?leg.*rdl)\b/i, prefer: ['peso muerto rumano unipodal'] },
+  { pattern: /\b(peso muerto rumano|romanian deadlift|rdl)\b/i, prefer: ['peso muerto rumano (romanian deadlift)'] },
+  { pattern: /\b(hip thrust|empuje de cadera)\b/i, prefer: ['hip thrust', 'puente de gluteo unilateral'] },
+  { pattern: /\b(remo pendlay|pendlay)\b/i, prefer: ['remo pendlay (pendlay row)'] },
+  { pattern: /\b(remo con barra|barbell row)\b/i, prefer: ['remo con barra'] },
+  { pattern: /\b(pallof press)\b/i, prefer: ['press pallof (antirrotacion)', 'press pallof'] },
+  { pattern: /\b(rollout|rueda abdominal)\b/i, prefer: ['rueda abdominal (ab wheel rollout)', 'rollout en fitball'] },
   { pattern: /\b(face pull)\b/i, prefer: ['face pull'] },
-  { pattern: /\b(farmer walk|transporte de maleta|paseo del granjero)\b/i, prefer: ['paseo del granjero', 'farmer', 'maleta'] },
-  { pattern: /\b(plancha lateral|side plank)\b/i, prefer: ['plancha lateral', 'plancha'] },
-  { pattern: /\b(plancha frontal|plank)\b/i, prefer: ['plancha frontal', 'plancha'] },
-  { pattern: /\b(elevacion de piernas|elevaciones de piernas|hanging leg)\b/i, prefer: ['elevaciones de piernas', 'elevacion de piernas'] },
-  { pattern: /\b(lenador|woodchopper)\b/i, prefer: ['lenador', 'woodchopper'] },
-  { pattern: /\b(swing.*kettlebell|kettlebell.*swing)\b/i, prefer: ['swing', 'kettlebell'] },
-  { pattern: /\b(balon medicinal|medball|slam)\b/i, prefer: ['lanzamiento', 'balon medicinal', 'medball'] }
+  { pattern: /\b(transporte de maleta|suitcase carry)\b/i, prefer: ['paseo de maleta unilateral (suitcase carry)'] },
+  { pattern: /\b(farmer walk|paseo del granjero)\b/i, prefer: ['paseo del granjero'] },
+  { pattern: /\b(copenhague|copenhagen)\b/i, prefer: ['plancha copenhague'] },
+  { pattern: /\b(plancha lateral|side plank)\b/i, prefer: ['plancha lateral (side plank)'] },
+  { pattern: /\b(plancha frontal|plank)\b/i, prefer: ['plancha frontal (plank)'] },
+  { pattern: /\b(elevacion de piernas|elevaciones de piernas|hanging leg)\b/i, prefer: ['elevacion de piernas colgado'] },
+  { pattern: /\b(lenador|woodchopper)\b/i, prefer: ['lenador en polea alta a baja', 'lenador'] },
+  { pattern: /\b(floor slides|deslizamientos por el suelo)\b/i, prefer: ['deslizamientos por el suelo (floor slides)'] },
+  { pattern: /\b(foam roller|movilidad con bandas)\b/i, prefer: ['movilidad con bandas y foam roller'] },
+  { pattern: /\b(rotacion de cadera y tobillo)\b/i, prefer: ['rotacion de cadera y tobillo'] },
+  { pattern: /\b(swing.*kettlebell|kettlebell.*swing)\b/i, prefer: ['kettlebell swing'] },
+  { pattern: /\b(slam|balon medicinal al suelo)\b/i, prefer: ['azote de balon medicinal (med ball slam)'] },
+  { pattern: /\b(lanzamiento frontal.*balon medicinal)\b/i, prefer: ['lanzamiento frontal de balon medicinal desde pecho'] },
+  { pattern: /\b(lanzamiento lateral.*balon medicinal|lanzamiento lateral con estocada)\b/i, prefer: ['lanzamiento lateral de balon medicinal con giro'] },
+  { pattern: /\b(lanzamiento vertical.*balon medicinal)\b/i, prefer: ['lanzamiento vertical de balon medicinal'] }
 ];
 
 /**
@@ -89,13 +110,29 @@ export const matchCatalogExercise = (rawName, catalogNames = []) => {
   }
 
   const normRaw = normalizeText(cleanRaw);
-  const catalogIndexed = catalogNames.map(name => ({
-    name,
-    norm: normalizeText(name),
-    tokens: tokenize(name)
-  }));
+  const wantsComplex = cleanRaw.includes('+') || /\bcomplex\b/i.test(normRaw);
+  const wantsMachine = /\b(multipower|smith|maquina|polea|cable)\b/i.test(normRaw);
 
-  const exact = catalogIndexed.find(c => c.norm === normRaw);
+  const catalogIndexed = catalogNames.map(name => {
+    const norm = normalizeText(name);
+    return {
+      name,
+      norm,
+      isComplex: /^complex\b/.test(norm) || name.includes('+'),
+      isMachine: /\b(multipower|smith|maquina)\b/.test(norm),
+      tokens: tokenize(name)
+    };
+  });
+
+  // Filtrar candidatos incompatibles (no asignar Complex ni Multipower/Máquina si el texto no lo pide)
+  const eligibleCatalog = catalogIndexed.filter(c => {
+    if (c.isComplex && !wantsComplex) return false;
+    if (c.isMachine && !wantsMachine) return false;
+    return true;
+  });
+  const pool = eligibleCatalog.length > 0 ? eligibleCatalog : catalogIndexed;
+
+  const exact = pool.find(c => c.norm === normRaw);
   if (exact) {
     return { matchedName: exact.name, originalLabel: cleanRaw, isCatalogMatch: true };
   }
@@ -104,7 +141,11 @@ export const matchCatalogExercise = (rawName, catalogNames = []) => {
     if (hint.pattern.test(normRaw)) {
       for (const pref of hint.prefer) {
         const prefNorm = normalizeText(pref);
-        const found = catalogIndexed.find(c => c.norm.includes(prefNorm));
+        // Preferir coincidencia exacta o que comience igual antes que una subcadena cualquiera
+        const found =
+          pool.find(c => c.norm === prefNorm) ||
+          pool.find(c => c.norm.startsWith(prefNorm)) ||
+          pool.find(c => c.norm.includes(prefNorm));
         if (found) {
           return { matchedName: found.name, originalLabel: cleanRaw, isCatalogMatch: true };
         }
@@ -120,7 +161,7 @@ export const matchCatalogExercise = (rawName, catalogNames = []) => {
   let best = null;
   let bestScore = 0;
 
-  for (const c of catalogIndexed) {
+  for (const c of pool) {
     if (c.tokens.length === 0) continue;
     let hits = 0;
     for (const rt of rawTokens) {

@@ -757,22 +757,15 @@ export const PlanImportModal = ({ isOpen, onClose, defaultImportMode = 'mesocycl
                       <p className="text-[11px] text-slate-400 pl-7 italic">{meso.focus}</p>
                     )}
 
-                    {/* Filas de ejercicios editables */}
-                    <div className="space-y-1.5 pl-0 sm:pl-7">
+                    {/* Filas de ejercicios editables (nombre completo visible sin recortes) */}
+                    <div className="space-y-2 pl-0 sm:pl-7">
                       {meso.items.map(it => (
                         <div
                           key={it.id}
-                          className="bg-slate-900 border border-slate-800 rounded-lg p-2 grid grid-cols-12 gap-1.5 items-center text-xs"
+                          className="bg-slate-900 border border-slate-800 rounded-xl p-2.5 space-y-2 text-xs"
                         >
-                          <input
-                            type="text"
-                            value={it.day}
-                            onChange={e => handleUpdateItem(meso.id, it.id, 'day', e.target.value)}
-                            className="col-span-4 sm:col-span-3 bg-slate-950 border border-slate-800 rounded px-2 py-1 text-[11px] font-mono text-amber-300"
-                            title="Día / Opción"
-                          />
-
-                          <div className="col-span-8 sm:col-span-5">
+                          {/* Fila 1: Nombre completo del ejercicio (ancho completo) */}
+                          <div className="w-full">
                             <ExerciseSearchSelect
                               size="sm"
                               value={it.exercise}
@@ -783,58 +776,68 @@ export const PlanImportModal = ({ isOpen, onClose, defaultImportMode = 'mesocycl
                             />
                           </div>
 
-                          <input
-                            type="text"
-                            value={`${it.sets}x${it.reps}`}
-                            onChange={e => {
-                              const parts = e.target.value.split(/[x×]/i);
-                              handleUpdateItem(meso.id, it.id, 'sets', Number(parts[0]) || 3);
-                              handleUpdateItem(meso.id, it.id, 'reps', parts[1] ?? '5');
-                            }}
-                            className="col-span-4 sm:col-span-2 bg-slate-950 border border-slate-800 rounded px-2 py-1 text-[11px] font-mono text-slate-200 text-center"
-                            title="Series x Reps"
-                          />
-
-                          <div className="col-span-6 sm:col-span-1 flex items-center gap-0.5">
+                          {/* Fila 2: Día, Series x Reps, % 1RM y Eliminar */}
+                          <div className="flex flex-wrap items-center gap-1.5">
                             <input
-                              type="number"
-                              min="0"
-                              max="110"
-                              value={it.pct1rm || ''}
-                              placeholder="%"
-                              onChange={e => handleUpdateItem(meso.id, it.id, 'pct1rm', Number(e.target.value) || 0)}
-                              className="w-full bg-slate-950 border border-slate-800 rounded px-1.5 py-1 text-[11px] font-mono text-sky-300 text-center"
-                              title="% 1RM"
+                              type="text"
+                              value={it.day}
+                              onChange={e => handleUpdateItem(meso.id, it.id, 'day', e.target.value)}
+                              className="w-28 bg-slate-950 border border-slate-800 rounded-lg px-2 py-1 text-[11px] font-mono text-amber-300"
+                              title="Día / Opción"
                             />
-                          </div>
+                            <input
+                              type="text"
+                              value={`${it.sets}x${it.reps}`}
+                              onChange={e => {
+                                const parts = e.target.value.split(/[x×]/i);
+                                handleUpdateItem(meso.id, it.id, 'sets', Number(parts[0]) || 3);
+                                handleUpdateItem(meso.id, it.id, 'reps', parts[1] ?? '5');
+                              }}
+                              className="w-28 bg-slate-950 border border-slate-800 rounded-lg px-2 py-1 text-[11px] font-mono text-slate-200 text-center"
+                              title="Series x Reps"
+                            />
+                            <div className="flex items-center gap-1 bg-slate-950 border border-slate-800 rounded-lg px-2 py-1">
+                              <input
+                                type="number"
+                                min="0"
+                                max="110"
+                                value={it.pct1rm || ''}
+                                placeholder="%"
+                                onChange={e => handleUpdateItem(meso.id, it.id, 'pct1rm', Number(e.target.value) || 0)}
+                                className="w-10 bg-transparent text-[11px] font-mono text-sky-300 text-center focus:outline-none"
+                                title="% 1RM"
+                              />
+                              <span className="text-[10px] text-slate-500">% 1RM</span>
+                            </div>
 
-                          <div className="col-span-2 sm:col-span-1 flex justify-end">
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteItem(meso.id, it.id)}
-                              className="p-1 text-slate-500 hover:text-red-400 rounded"
-                              title="Quitar ejercicio"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
+                            <div className="ml-auto flex items-center gap-2">
+                              {it.isCatalogMatch ? (
+                                <span className="inline-flex items-center gap-0.5 text-[10px] text-emerald-400 font-bold">
+                                  <Check className="w-3 h-3" /> Catálogo
+                                </span>
+                              ) : (
+                                <span className="text-[10px] text-amber-400/90">Texto libre</span>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteItem(meso.id, it.id)}
+                                className="p-1 text-slate-500 hover:text-red-400 rounded"
+                                title="Quitar ejercicio"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
                           </div>
 
                           {(it.vbtTarget || it.fixedWeightKg || it.notes) && (
-                            <div className="col-span-12 flex flex-wrap items-center gap-2 text-[10px] text-slate-400 pt-0.5 px-1">
-                              {it.isCatalogMatch ? (
-                                <span className="inline-flex items-center gap-0.5 text-emerald-400 font-bold">
-                                  <Check className="w-3 h-3" /> Catálogo (auto-kg)
-                                </span>
-                              ) : (
-                                <span className="text-amber-400/90">Texto libre</span>
-                              )}
+                            <div className="flex flex-wrap items-center gap-2 text-[10px] text-slate-400 px-0.5">
                               {it.fixedWeightKg && (
                                 <span className="font-mono text-emerald-300">Peso: {it.fixedWeightKg} kg</span>
                               )}
                               {it.vbtTarget && (
                                 <span className="font-mono text-sky-300">VBT: {it.vbtTarget}</span>
                               )}
-                              {it.notes && <span className="truncate">{it.notes}</span>}
+                              {it.notes && <span>{it.notes}</span>}
                             </div>
                           )}
                         </div>
