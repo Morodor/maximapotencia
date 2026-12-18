@@ -1,8 +1,8 @@
 {
-  "latestVersion": "2.6.11",
-  "releaseDate": "2026-12-17",
+  "latestVersion": "2.6.12",
+  "releaseDate": "2026-12-18",
   "downloadUrl": "https://maximapotencia.web.app/descargar",
   "apkUrl": "https://maximapotencia.web.app/descargar",
   "mandatory": false,
-  "releaseNotes": "• Nueva vista Checklist / Ruta de Progreso en Sesiones con barra de avance, numeración secuencial (#1, #2...) y banner «Tu Próxima Sesión Pendiente».\n• Botón «Ver todas» y ordenamiento cronológico (Más nuevas / Más antiguas) en Sesiones.\n• Semana 5 de Descarga automática (-50% series manteniendo kilos y VBT) en Mesociclos y al importar desde PDF.\n• Importador PDF con frecuencia semanal configurable (2/sem por defecto) y manejo de Opciones A/B."
+  "releaseNotes": "• Importador PDF mejorado: lectura multi-columna de 14 semanas/28 días, decodificador de glifos Google Docs, opción «Ambos (Mesociclos + Calendario)» y nombres completos visibles.\n• Filtro real por Semana (2 sesiones por semana) + botón «Todas las sesiones» en Mesociclos.\n• Check rápido en 1 clic por sesión (Tarjetas y Checklist) + notas/sensaciones del atleta por sesión.\n• +15 ejercicios nuevos en el catálogo oficial (Búlgara con mancuernas, High Hang Clean, Tall Clean/Jerk, RDL Unipodal, Balón Medicinal y Movilidad) sin cruces con Multipower/Complex."
 }
