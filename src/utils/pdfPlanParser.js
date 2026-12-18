@@ -3,6 +3,24 @@ import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
+// Mapa de glifos de Área de Uso Privado (PUA) que Google Docs / Chrome PDF / fuente Inter incrustan al exportar a PDF
+const PDF_PUA_MAP = {
+  '\uE081': '(',
+  '\uE082': ')',
+  '\uE089': '–',
+  '\uE092': ':',
+  '\uE098': '>',
+  '\uE09D': '+',
+  '\uE09F': '×',
+  '\uE0A3': '~'
+};
+
+const sanitizePdfGlyphs = (s = '') =>
+  String(s || '')
+    .replace(/[\uE081\uE082\uE089\uE092\uE098\uE09D\uE09F\uE0A3]/g, ch => PDF_PUA_MAP[ch] || '')
+    .replace(/[\uE000-\uF8FF]/g, '')
+    .replace(/\uFFFD/g, '-');
+
 const normalizeText = (s = '') =>
   String(s)
     .normalize('NFD')
@@ -192,7 +210,7 @@ export const extractStructuredTextFromPdf = async (file) => {
 
     const rawItems = (textContent.items || [])
       .map(it => ({
-        str: it.str || '',
+        str: sanitizePdfGlyphs(it.str || ''),
         x: it.transform ? it.transform[4] : 0,
         y: it.transform ? it.transform[5] : 0,
         w: it.width || 0
@@ -457,7 +475,7 @@ const parseExerciseEntry = (rawEntry, catalogNames = []) => {
  * Parsea texto estructurado (de PDF o pegado) en Mesociclos con Días ordenados y sin duplicar días partidos entre páginas.
  */
 export const parseTrainingPlanText = (rawText, catalogNames = []) => {
-  const lines = String(rawText || '')
+  const lines = sanitizePdfGlyphs(rawText || '')
     .replace(/\r\n/g, '\n')
     .split('\n')
     .map(l => l.trim());

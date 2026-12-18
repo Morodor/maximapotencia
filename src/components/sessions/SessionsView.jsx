@@ -1165,6 +1165,14 @@ export const SessionsView = () => {
         isOpen={showImportModal}
         onClose={() => setShowImportModal(false)}
         defaultImportMode="sessions"
+        onImported={({ startDate }) => {
+          if (startDate) {
+            const d = parseLocalDate(startDate);
+            setCalendarMonth({ year: d.getFullYear(), month: d.getMonth() });
+          }
+          setSelectedDateISO(null);
+          setSessionSortOrder('asc');
+        }}
       />
     </div>
   );

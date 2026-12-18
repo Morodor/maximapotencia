@@ -21,7 +21,7 @@ import {
   Check
 } from 'lucide-react';
 
-export const PlanImportModal = ({ isOpen, onClose, defaultImportMode = 'mesocycles' }) => {
+export const PlanImportModal = ({ isOpen, onClose, defaultImportMode = 'mesocycles', onImported = null }) => {
   const {
     athletes,
     groups,
@@ -334,6 +334,7 @@ export const PlanImportModal = ({ isOpen, onClose, defaultImportMode = 'mesocycl
           }
         }
         showNotification(`Importación completada: ${created} sesión(es) creadas (${daysPerWeek} por semana).`);
+        if (typeof onImported === 'function') onImported({ mode: 'sessions', startDate, created });
       }
 
       onClose();
