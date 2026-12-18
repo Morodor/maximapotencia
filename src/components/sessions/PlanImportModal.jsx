@@ -231,7 +231,12 @@ export const PlanImportModal = ({ isOpen, onClose, defaultImportMode = 'mesocycl
     try {
       const attendeeIds = resolveTargetAttendees();
 
-      if (importMode === 'mesocycles') {
+      const shouldCreateMesos = importMode === 'mesocycles' || importMode === 'both';
+      const shouldCreateSessions = importMode === 'sessions' || importMode === 'both';
+      let createdMesos = 0;
+      let createdSessions = 0;
+
+      if (shouldCreateMesos) {
         let scopeLabel = 'Toda la sede';
         let finalGroupId = '';
         let finalAthleteIds = [];
@@ -246,13 +251,12 @@ export const PlanImportModal = ({ isOpen, onClose, defaultImportMode = 'mesocycl
         }
 
         let offsetWeeks = 0;
-        let created = 0;
         for (const m of selectedMesos) {
           const baseDate = parseLocalDate(startDate);
           baseDate.setDate(baseDate.getDate() + offsetWeeks * 7);
           const mesoStart = toLocalISODate(baseDate);
           const workW = Number(m.weeks) || 4;
-          offsetWeeks += workW + (includeDeloadWeek ? 1 : 0);
+          offsetWeeks += workW + (!m.isDeloadBlock && includeDeloadWeek ? 1 : 0);
 
           const ok = await addMesocycle({
             name: m.name.trim() || 'Mesociclo Importado',
@@ -277,10 +281,11 @@ export const PlanImportModal = ({ isOpen, onClose, defaultImportMode = 'mesocycl
               notes: it.notes || ''
             }))
           });
-          if (ok) created += 1;
+          if (ok) createdMesos += 1;
         }
-        showNotification(`Importación completada: ${created} mesociclo(s) creados.`);
-      } else {
+      }
+
+      if (shouldCreateSessions) {
         // Modo Sesiones Diarias: espaciado exacto por frecuencia semanal (2, 3, 4 o 7 días/semana)
         const WEEKLY_OFFSETS = {
           2: [0, 3],          // Ej. Lun y Jue (2 sesiones por semana)
@@ -292,7 +297,6 @@ export const PlanImportModal = ({ isOpen, onClose, defaultImportMode = 'mesocycl
         const perWeek = offsets.length;
 
         let sessionIndex = 0;
-        let created = 0;
         for (const m of selectedMesos) {
           const grouped = buildGroupedSessionsForMeso(m);
           for (const [dayLabel, dayItems] of grouped) {
@@ -330,11 +334,20 @@ export const PlanImportModal = ({ isOpen, onClose, defaultImportMode = 'mesocycl
               blocks,
               notes: m.focus || `Importado desde ${fileName || 'texto'}`
             });
-            if (ok) created += 1;
+            if (ok) createdSessions += 1;
           }
         }
-        showNotification(`Importación completada: ${created} sesión(es) creadas (${daysPerWeek} por semana).`);
-        if (typeof onImported === 'function') onImported({ mode: 'sessions', startDate, created });
+      }
+
+      if (importMode === 'both') {
+        showNotification(`Importación completada: ${createdMesos} mesociclo(s) y ${createdSessions} sesión(es) en el calendario.`);
+      } else if (importMode === 'mesocycles') {
+        showNotification(`Importación completada: ${createdMesos} mesociclo(s) creados.`);
+      } else {
+        showNotification(`Importación completada: ${createdSessions} sesión(es) creadas (${daysPerWeek} por semana).`);
+      }
+      if (shouldCreateSessions && typeof onImported === 'function') {
+        onImported({ mode: importMode, startDate, created: createdSessions });
       }
 
       onClose();
@@ -503,23 +516,35 @@ export const PlanImportModal = ({ isOpen, onClose, defaultImportMode = 'mesocycl
                     <label className="block text-[10px] font-black uppercase tracking-wider text-amber-400 mb-1.5">
                       ¿Cómo deseas guardar esto?
                     </label>
-                    <div className="grid grid-cols-2 gap-1.5">
+                    <div className="grid grid-cols-3 gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setImportMode('both')}
+                        className={`flex items-center justify-center gap-1 py-2 px-1.5 rounded-xl border text-[11px] font-bold transition-all ${
+                          importMode === 'both'
+                            ? 'bg-emerald-500/20 border-emerald-400 text-emerald-300'
+                            : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-white'
+                        }`}
+                      >
+                        <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                        <span>Ambos</span>
+                      </button>
                       <button
                         type="button"
                         onClick={() => setImportMode('mesocycles')}
-                        className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-xl border text-xs font-bold transition-all ${
+                        className={`flex items-center justify-center gap-1 py-2 px-1.5 rounded-xl border text-[11px] font-bold transition-all ${
                           importMode === 'mesocycles'
                             ? 'bg-amber-500/20 border-amber-400 text-amber-300'
                             : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-white'
                         }`}
                       >
                         <Layers className="w-3.5 h-3.5 shrink-0" />
-                        <span>Mesociclos ({selectedMesos.length})</span>
+                        <span>Mesos ({selectedMesos.length})</span>
                       </button>
                       <button
                         type="button"
                         onClick={() => setImportMode('sessions')}
-                        className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-xl border text-xs font-bold transition-all ${
+                        className={`flex items-center justify-center gap-1 py-2 px-1.5 rounded-xl border text-[11px] font-bold transition-all ${
                           importMode === 'sessions'
                             ? 'bg-red-500/20 border-red-400 text-red-300'
                             : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-white'
@@ -545,7 +570,7 @@ export const PlanImportModal = ({ isOpen, onClose, defaultImportMode = 'mesocycl
                 </div>
 
                 {/* Opción de Semana extra de Descarga (cuando se importan Mesociclos) */}
-                {importMode === 'mesocycles' && (
+                {(importMode === 'mesocycles' || importMode === 'both') && (
                   <label className="flex items-center gap-2 pt-1.5 border-t border-slate-800/80 cursor-pointer">
                     <input
                       type="checkbox"
@@ -560,7 +585,7 @@ export const PlanImportModal = ({ isOpen, onClose, defaultImportMode = 'mesocycl
                 )}
 
                 {/* Frecuencia semanal y manejo de Opciones A/B (cuando se importan Sesiones Diarias) */}
-                {importMode === 'sessions' && (
+                {(importMode === 'sessions' || importMode === 'both') && (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 border-t border-slate-800/80">
                     <div>
                       <label className="block text-[10px] font-black uppercase tracking-wider text-emerald-400 mb-1.5">
@@ -860,9 +885,11 @@ export const PlanImportModal = ({ isOpen, onClose, defaultImportMode = 'mesocycl
                   <span>
                     {isSaving
                       ? 'Importando...'
-                      : importMode === 'mesocycles'
-                        ? `Importar ${selectedMesos.length} Mesociclo(s)`
-                        : `Crear ${sessionsPreviewCount} Sesión(es)`}
+                      : importMode === 'both'
+                        ? `Importar ${selectedMesos.length} Mesos + ${sessionsPreviewCount} Sesiones`
+                        : importMode === 'mesocycles'
+                          ? `Importar ${selectedMesos.length} Mesociclo(s)`
+                          : `Crear ${sessionsPreviewCount} Sesión(es)`}
                   </span>
                 </button>
               </div>

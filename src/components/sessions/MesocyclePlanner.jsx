@@ -157,6 +157,7 @@ export const MesocyclePlanner = () => {
   // Reiniciar semana a 1 si cambia de mesociclo o excede el número total de semanas (incluyendo descarga)
   useEffect(() => {
     if (!activeMeso) return;
+    if (selectedWeek === 'all') return;
     const maxW = (Number(activeMeso.weeks) || 4) + (activeMeso.includeDeloadWeek ? 1 : 0);
     if (selectedWeek > maxW) {
       setSelectedWeek(1);
@@ -173,8 +174,8 @@ export const MesocyclePlanner = () => {
     return mesoAthletes.find(a => a.id === previewAthleteId) || mesoAthletes[0] || null;
   }, [isStaffInActiveGym, linkedAthlete, mesoAthletes, previewAthleteId]);
 
-  // Agrupar ítems por día manteniendo orden de aparición
-  const groupedDays = useMemo(() => {
+  // Agrupar ítems por día manteniendo orden de aparición y asignando su semana correspondiente
+  const allGroupedDays = useMemo(() => {
     if (!activeMeso || !Array.isArray(activeMeso.items)) return [];
     const map = new Map();
     activeMeso.items.forEach((it, idx) => {
@@ -182,8 +183,39 @@ export const MesocyclePlanner = () => {
       if (!map.has(dayLabel)) map.set(dayLabel, []);
       map.get(dayLabel).push({ ...it, _idx: idx });
     });
-    return Array.from(map.entries()).map(([day, rows]) => ({ day, rows }));
+    const list = Array.from(map.entries()).map(([day, rows]) => ({ day, rows }));
+    const wCount = Math.max(1, Number(activeMeso.weeks) || 4);
+    const hasExplicitWeeks = list.some(g => g.rows.some(r => Number(r.week) > 0));
+    const isMultiWeekExpanded = !hasExplicitWeeks && wCount > 1 && list.length > wCount;
+    const perWeek = isMultiWeekExpanded ? Math.ceil(list.length / wCount) : 0;
+
+    return list.map((g, idx) => {
+      const explicitW = Number(g.rows.find(r => Number(r.week) > 0)?.week) || 0;
+      const assignedWeek = explicitW > 0
+        ? explicitW
+        : isMultiWeekExpanded
+          ? Math.min(wCount, Math.floor(idx / perWeek) + 1)
+          : null; // null = plantilla que se repite en cada semana
+      return { ...g, assignedWeek };
+    });
   }, [activeMeso]);
+
+  const workWeeksCount = Math.max(1, Number(activeMeso?.weeks) || 4);
+  const deloadWeekNum = workWeeksCount + 1;
+
+  // Días visibles según la semana marcada (o todos si se elige "Todas las sesiones")
+  const groupedDays = useMemo(() => {
+    if (selectedWeek === 'all') return allGroupedDays;
+    if (activeMeso?.includeDeloadWeek && selectedWeek === deloadWeekNum) {
+      // En semana de descarga mostrar la plantilla base o los últimos días del mesociclo
+      const hasPerWeek = allGroupedDays.some(g => g.assignedWeek !== null);
+      if (!hasPerWeek) return allGroupedDays;
+      const lastWeekDays = allGroupedDays.filter(g => g.assignedWeek === workWeeksCount);
+      return lastWeekDays.length > 0 ? lastWeekDays : allGroupedDays.slice(-2);
+    }
+    const matching = allGroupedDays.filter(g => g.assignedWeek === null || g.assignedWeek === selectedWeek);
+    return matching.length > 0 ? matching : allGroupedDays;
+  }, [allGroupedDays, selectedWeek, activeMeso?.includeDeloadWeek, workWeeksCount, deloadWeekNum]);
 
   const getAthleteBest1RM = (athleteId, exerciseName) => {
     if (!athleteId || !exerciseName) return 0;
@@ -247,12 +279,13 @@ export const MesocyclePlanner = () => {
     }
   };
 
-  const handleToggleDay = async (athleteId, dayLabel, nextState) => {
+  const handleToggleDay = async (athleteId, dayLabel, nextState, weekOverride = null) => {
     if (!activeMeso || !athleteId) return;
-    const key = getMesoCompletionKey(athleteId, selectedWeek, dayLabel);
+    const effWeek = weekOverride || (selectedWeek === 'all' ? 1 : selectedWeek);
+    const key = getMesoCompletionKey(athleteId, effWeek, dayLabel);
     setBusyKey(key);
     try {
-      await toggleMesocycleDayCompletion(activeMeso.id, athleteId, selectedWeek, dayLabel, nextState);
+      await toggleMesocycleDayCompletion(activeMeso.id, athleteId, effWeek, dayLabel, nextState);
     } finally {
       setBusyKey(null);
     }
@@ -664,9 +697,20 @@ export const MesocyclePlanner = () => {
                   </div>
                 </div>
 
-                {/* Selector de Semana (Sem 1 .. Sem N + Semana de Descarga) */}
+                {/* Selector de Semana (Todas las sesiones + Sem 1 .. Sem N + Semana de Descarga) */}
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedWeek('all')}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-extrabold border transition-all ${
+                        selectedWeek === 'all'
+                          ? 'bg-amber-500 border-amber-400 text-slate-950 shadow'
+                          : 'bg-slate-950 border-slate-800 text-slate-300 hover:text-white'
+                      }`}
+                    >
+                      Todas las sesiones ({allGroupedDays.length})
+                    </button>
                     {Array.from({ length: totalWeeks }, (_, i) => i + 1).map(w => {
                       const isDeloadBtn = hasDeloadWeek && w === deloadWeekNumber;
                       const isSel = selectedWeek === w;
@@ -747,14 +791,15 @@ export const MesocyclePlanner = () => {
 
                 {/* Días agrupados con botón de Cumplimiento + Tabla Auto-Calculada */}
                 <div className="space-y-4">
-                  {groupedDays.map(({ day, rows }) => {
-                    const compKey = activeAthlete ? getMesoCompletionKey(activeAthlete.id, selectedWeek, day) : '';
+                  {groupedDays.map(({ day, rows, assignedWeek }) => {
+                    const effWeek = selectedWeek === 'all' ? (assignedWeek || 1) : selectedWeek;
+                    const compKey = activeAthlete ? getMesoCompletionKey(activeAthlete.id, effWeek, day) : '';
                     const compEntry = compKey ? completionsMap[compKey] : null;
                     const isDayDone = Boolean(compEntry?.completed);
 
                     return (
                       <div
-                        key={day}
+                        key={`${day}_${effWeek}`}
                         className={`rounded-xl border overflow-hidden transition-all ${
                           isDayDone
                             ? 'border-emerald-500/40 bg-emerald-950/10'
@@ -765,7 +810,7 @@ export const MesocyclePlanner = () => {
                         <div className="px-3.5 py-2.5 bg-slate-950/80 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">
                           <div className="flex items-center gap-2">
                             <span className="text-xs font-black font-mono text-amber-400">{day}</span>
-                            <span className="text-[11px] text-slate-500">· Semana {selectedWeek}</span>
+                            <span className="text-[11px] text-slate-500">· Semana {effWeek}</span>
                             {isDayDone && compEntry?.completedDate && (
                               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-[10px] font-extrabold text-emerald-300">
                                 <CheckCircle2 className="w-3 h-3 shrink-0" />
@@ -778,7 +823,7 @@ export const MesocyclePlanner = () => {
                             <button
                               type="button"
                               disabled={busyKey === compKey}
-                              onClick={() => handleToggleDay(activeAthlete.id, day, !isDayDone)}
+                              onClick={() => handleToggleDay(activeAthlete.id, day, !isDayDone, effWeek)}
                               className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-extrabold transition-all active:scale-95 ${
                                 isDayDone
                                   ? 'bg-slate-800 hover:bg-red-900/40 text-slate-300 hover:text-red-300 border border-slate-700'
@@ -860,7 +905,9 @@ export const MesocyclePlanner = () => {
                     <div>
                       <h5 className="text-sm font-black text-white flex items-center gap-2">
                         <ClipboardCheck className="w-4 h-4 text-emerald-400 shrink-0" />
-                        <span>Cumplimiento del Mesociclo — Semana {selectedWeek}</span>
+                        <span>
+                          Cumplimiento del Mesociclo — {selectedWeek === 'all' ? 'Todas las sesiones' : `Semana ${selectedWeek}`}
+                        </span>
                       </h5>
                       <p className="text-[11px] text-slate-400">
                         Toca cualquier día para marcar o desmarcar cumplimiento en nombre del atleta.
@@ -885,17 +932,18 @@ export const MesocyclePlanner = () => {
                           return (
                             <tr key={ath.id} className="border-b border-slate-800/50 last:border-b-0">
                               <td className="py-2.5 pr-3 font-bold text-white whitespace-nowrap">{ath.name}</td>
-                              {groupedDays.map(({ day }) => {
-                                const k = getMesoCompletionKey(ath.id, selectedWeek, day);
+                              {groupedDays.map(({ day, assignedWeek }) => {
+                                const effW = selectedWeek === 'all' ? (assignedWeek || 1) : selectedWeek;
+                                const k = getMesoCompletionKey(ath.id, effW, day);
                                 const c = completionsMap[k];
                                 const ok = Boolean(c?.completed);
                                 if (ok) doneInWeek += 1;
                                 return (
-                                  <td key={day} className="py-2 px-2 text-center">
+                                  <td key={`${day}_${effW}`} className="py-2 px-2 text-center">
                                     <button
                                       type="button"
                                       disabled={busyKey === k}
-                                      onClick={() => handleToggleDay(ath.id, day, !ok)}
+                                      onClick={() => handleToggleDay(ath.id, day, !ok, effW)}
                                       className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-[10px] font-bold transition-all ${
                                         ok
                                           ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
