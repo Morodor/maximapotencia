@@ -41,11 +41,32 @@ export const PlanImportModal = ({ isOpen, onClose, defaultImportMode = 'mesocycl
 
   // Datos parseados editables
   const [parsedMesos, setParsedMesos] = useState([]);
-  const [importMode, setImportMode] = useState(defaultImportMode); // 'mesocycles' | 'sessions'
-  const [daysPerWeek, setDaysPerWeek] = useState(2); // 2 | 3 | 4 | 7
+  const [importMode, setImportMode] = useState(defaultImportMode); // 'mesocycles' | 'sessions' | 'both'
+  // Días de la semana elegidos (JS getDay(): 1=Lun, 2=Mar, 3=Mié, 4=Jue, 5=Vie, 6=Sáb, 0=Dom)
+  const [selectedWeekdays, setSelectedWeekdays] = useState([1, 4]); // Por defecto Lun y Jue (2/sem)
   const [optionStrategy, setOptionStrategy] = useState('merge_ab'); // 'merge_ab' | 'only_a' | 'only_b' | 'separate'
   const [includeDeloadWeek, setIncludeDeloadWeek] = useState(true);
   const [startDate, setStartDate] = useState(() => toLocalISODate(new Date()));
+
+  const WEEKDAY_CHIPS = [
+    { day: 1, label: 'Lun' },
+    { day: 2, label: 'Mar' },
+    { day: 3, label: 'Mié' },
+    { day: 4, label: 'Jue' },
+    { day: 5, label: 'Vie' },
+    { day: 6, label: 'Sáb' },
+    { day: 0, label: 'Dom' }
+  ];
+
+  const toggleWeekday = (dNum) => {
+    setSelectedWeekdays(prev => {
+      if (prev.includes(dNum)) {
+        if (prev.length <= 1) return prev; // Siempre dejar al menos 1 día
+        return prev.filter(x => x !== dNum);
+      }
+      return [...prev, dNum];
+    });
+  };
   const [targetScope, setTargetScope] = useState('all'); // 'all' | 'group' | 'athletes'
   const [groupId, setGroupId] = useState('');
   const [selectedAthleteIds, setSelectedAthleteIds] = useState([]);
@@ -286,27 +307,27 @@ export const PlanImportModal = ({ isOpen, onClose, defaultImportMode = 'mesocycl
       }
 
       if (shouldCreateSessions) {
-        // Modo Sesiones Diarias: espaciado exacto por frecuencia semanal (2, 3, 4 o 7 días/semana)
-        const WEEKLY_OFFSETS = {
-          2: [0, 3],          // Ej. Lun y Jue (2 sesiones por semana)
-          3: [0, 2, 4],       // Ej. Lun, Mié y Vie (3 sesiones por semana)
-          4: [0, 1, 3, 4],    // Ej. Lun, Mar, Jue y Vie (4 sesiones por semana)
-          7: [0, 1, 2, 3, 4, 5, 6]
+        // Generar fechas exactas según los días de la semana elegidos (Lun–Dom) a partir de startDate
+        const allowedDaysSet = new Set(selectedWeekdays.length > 0 ? selectedWeekdays : [1, 4]);
+        const cursorDate = parseLocalDate(startDate);
+        const getNextScheduledDateISO = () => {
+          for (let guard = 0; guard < 14; guard++) {
+            if (allowedDaysSet.has(cursorDate.getDay())) {
+              const iso = toLocalISODate(cursorDate);
+              cursorDate.setDate(cursorDate.getDate() + 1);
+              return iso;
+            }
+            cursorDate.setDate(cursorDate.getDate() + 1);
+          }
+          const iso = toLocalISODate(cursorDate);
+          cursorDate.setDate(cursorDate.getDate() + 1);
+          return iso;
         };
-        const offsets = WEEKLY_OFFSETS[daysPerWeek] || WEEKLY_OFFSETS[2];
-        const perWeek = offsets.length;
 
-        let sessionIndex = 0;
         for (const m of selectedMesos) {
           const grouped = buildGroupedSessionsForMeso(m);
           for (const [dayLabel, dayItems] of grouped) {
-            const weekIdx = Math.floor(sessionIndex / perWeek);
-            const slotIdx = sessionIndex % perWeek;
-            const totalDaysOffset = weekIdx * 7 + offsets[slotIdx];
-            sessionIndex += 1;
-
-            const d = parseLocalDate(startDate);
-            d.setDate(d.getDate() + totalDaysOffset);
+            const scheduledDate = getNextScheduledDateISO();
 
             const shortMeso = m.name.split(':')[0].trim();
             const title = selectedMesos.length > 1
@@ -329,7 +350,7 @@ export const PlanImportModal = ({ isOpen, onClose, defaultImportMode = 'mesocycl
 
             const ok = await addSession({
               title,
-              date: toLocalISODate(d),
+              date: scheduledDate,
               attendees: attendeeIds,
               blocks,
               notes: m.focus || `Importado desde ${fileName || 'texto'}`
@@ -344,7 +365,7 @@ export const PlanImportModal = ({ isOpen, onClose, defaultImportMode = 'mesocycl
       } else if (importMode === 'mesocycles') {
         showNotification(`Importación completada: ${createdMesos} mesociclo(s) creados.`);
       } else {
-        showNotification(`Importación completada: ${createdSessions} sesión(es) creadas (${daysPerWeek} por semana).`);
+        showNotification(`Importación completada: ${createdSessions} sesión(es) creadas (${selectedWeekdays.length} días/sem).`);
       }
       if (shouldCreateSessions && typeof onImported === 'function') {
         onImported({ mode: importMode, startDate, created: createdSessions });
@@ -584,28 +605,33 @@ export const PlanImportModal = ({ isOpen, onClose, defaultImportMode = 'mesocycl
                   </label>
                 )}
 
-                {/* Frecuencia semanal y manejo de Opciones A/B (cuando se importan Sesiones Diarias) */}
+                {/* Selección exacta de días de la semana (Lun–Dom) y manejo de Opciones A/B */}
                 {(importMode === 'sessions' || importMode === 'both') && (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 border-t border-slate-800/80">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1.5 border-t border-slate-800/80">
                     <div>
-                      <label className="block text-[10px] font-black uppercase tracking-wider text-emerald-400 mb-1.5">
-                        Sesiones por semana en calendario
-                      </label>
-                      <div className="grid grid-cols-4 gap-1.5">
-                        {[2, 3, 4, 7].map(n => (
-                          <button
-                            key={n}
-                            type="button"
-                            onClick={() => setDaysPerWeek(n)}
-                            className={`py-1.5 rounded-lg border text-[11px] font-bold transition-all ${
-                              daysPerWeek === n
-                                ? 'bg-emerald-500/20 border-emerald-400 text-emerald-300'
-                                : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-white'
-                            }`}
-                          >
-                            {n === 7 ? 'Diario' : `${n}/sem`}
-                          </button>
-                        ))}
+                      <div className="flex items-center justify-between mb-1.5">
+                        <label className="text-[10px] font-black uppercase tracking-wider text-emerald-400">
+                          ¿Qué días de la semana? ({selectedWeekdays.length}/sem)
+                        </label>
+                      </div>
+                      <div className="grid grid-cols-7 gap-1">
+                        {WEEKDAY_CHIPS.map(w => {
+                          const active = selectedWeekdays.includes(w.day);
+                          return (
+                            <button
+                              key={w.day}
+                              type="button"
+                              onClick={() => toggleWeekday(w.day)}
+                              className={`py-1.5 rounded-lg border text-[11px] font-extrabold transition-all ${
+                                active
+                                  ? 'bg-emerald-500/20 border-emerald-400 text-emerald-300 shadow-sm'
+                                  : 'bg-slate-900 border-slate-800 text-slate-500 hover:text-slate-200'
+                              }`}
+                            >
+                              {w.label}
+                            </button>
+                          );
+                        })}
                       </div>
                     </div>
 

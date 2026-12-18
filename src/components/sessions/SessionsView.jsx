@@ -31,7 +31,9 @@ import {
   LayoutGrid,
   ListChecks,
   PlayCircle,
-  Circle
+  Circle,
+  GripVertical,
+  CalendarClock
 } from 'lucide-react';
 
 const WEEKDAYS_ES = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
@@ -54,6 +56,7 @@ export const SessionsView = () => {
     sessions,
     deleteSession,
     toggleSessionCompletion,
+    rescheduleSession,
     athletes,
     rmRecords,
     linkedAthlete,
@@ -100,6 +103,36 @@ export const SessionsView = () => {
   const [sessionSortOrder, setSessionSortOrder] = useState('desc'); // 'desc' (más nuevas) | 'asc' (más antiguas)
   const [listLayout, setListLayout] = useState('cards'); // 'cards' | 'checklist'
   const [checklistBusyId, setChecklistBusyId] = useState(null);
+  const [draggedSessionId, setDraggedSessionId] = useState(null);
+  const [dragOverDateISO, setDragOverDateISO] = useState(null);
+  const [movingSessionId, setMovingSessionId] = useState(null);
+
+  // Atleta dueño de la vista para reprogramación individual (null = cambio global para el equipo)
+  const rescheduleTargetAthleteId = useMemo(() => {
+    if (!isStaffInActiveGym && linkedAthlete) return linkedAthlete.id;
+    if (calendarAthleteFilter) return calendarAthleteFilter;
+    return null;
+  }, [isStaffInActiveGym, linkedAthlete, calendarAthleteFilter]);
+
+  const getEffectiveSessionDate = (s) => {
+    if (!s) return todayISO;
+    if (rescheduleTargetAthleteId && s.athleteDates && s.athleteDates[rescheduleTargetAthleteId]) {
+      return s.athleteDates[rescheduleTargetAthleteId];
+    }
+    return s.date;
+  };
+
+  const handleDropOnCalendarDay = async (targetIso) => {
+    const sId = draggedSessionId;
+    setDraggedSessionId(null);
+    setDragOverDateISO(null);
+    if (!sId || !targetIso) return;
+    const targetSession = (sessions || []).find(x => x.id === sId);
+    if (!targetSession) return;
+    const currentIso = toLocalISODate(parseLocalDate(getEffectiveSessionDate(targetSession)));
+    if (currentIso === targetIso) return;
+    await rescheduleSession(sId, targetIso, rescheduleTargetAthleteId);
+  };
 
   // Mapa diario YYYY-MM-DD -> { sessions: [], rms: [] }
   const activityByDate = useMemo(() => {
@@ -113,7 +146,7 @@ export const SessionsView = () => {
       if (calendarAthleteFilter && !(Array.isArray(s.attendees) && s.attendees.includes(calendarAthleteFilter))) {
         continue;
       }
-      const iso = toLocalISODate(parseLocalDate(s.date));
+      const iso = toLocalISODate(parseLocalDate(getEffectiveSessionDate(s)));
       ensure(iso).sessions.push(s);
     }
 
@@ -126,7 +159,7 @@ export const SessionsView = () => {
     }
 
     return map;
-  }, [roleScopedSessions, rmRecords, calendarAthleteFilter]);
+  }, [roleScopedSessions, rmRecords, calendarAthleteFilter, rescheduleTargetAthleteId]);
 
   // Celdas del mes visible (Lunes a Domingo)
   const calendarCells = useMemo(() => {
@@ -149,6 +182,7 @@ export const SessionsView = () => {
         day: d,
         iso,
         sessionsCount: act.sessions.length,
+        daySessions: act.sessions,
         rmsCount: act.rms.length,
         hasActivity: act.sessions.length > 0 || act.rms.length > 0
       });
@@ -227,7 +261,7 @@ export const SessionsView = () => {
 
   const sortSessionsList = (list) => {
     return [...list].sort((a, b) => {
-      const diff = parseLocalDate(a.date) - parseLocalDate(b.date);
+      const diff = parseLocalDate(getEffectiveSessionDate(a)) - parseLocalDate(getEffectiveSessionDate(b));
       if (diff !== 0) return sessionSortOrder === 'asc' ? diff : -diff;
       return String(a.title || '').localeCompare(String(b.title || ''), 'es', { numeric: true });
     });
@@ -263,11 +297,11 @@ export const SessionsView = () => {
     return [...roleScopedSessions]
       .filter(s => !calendarAthleteFilter || (Array.isArray(s.attendees) && s.attendees.includes(calendarAthleteFilter)))
       .sort((a, b) => {
-        const diff = parseLocalDate(a.date) - parseLocalDate(b.date);
+        const diff = parseLocalDate(getEffectiveSessionDate(a)) - parseLocalDate(getEffectiveSessionDate(b));
         if (diff !== 0) return diff;
         return String(a.title || '').localeCompare(String(b.title || ''), 'es', { numeric: true });
       });
-  }, [roleScopedSessions, calendarAthleteFilter]);
+  }, [roleScopedSessions, calendarAthleteFilter, rescheduleTargetAthleteId]);
 
   const sessionOrderNumberMap = useMemo(() => {
     const map = {};
@@ -355,7 +389,10 @@ export const SessionsView = () => {
   }
 
   const renderSessionCard = (s) => {
-    const sessionDate = parseLocalDate(s.date);
+    const effDateRaw = getEffectiveSessionDate(s);
+    const effDateISO = toLocalISODate(parseLocalDate(effDateRaw));
+    const isPersonalMoved = Boolean(rescheduleTargetAthleteId && s.athleteDates?.[rescheduleTargetAthleteId] && s.athleteDates[rescheduleTargetAthleteId] !== s.date);
+    const sessionDate = parseLocalDate(effDateRaw);
     const dateStr = sessionDate.toLocaleDateString('es-ES', {
       weekday: 'short',
       year: 'numeric',
@@ -378,37 +415,95 @@ export const SessionsView = () => {
     return (
       <div
         key={s.id}
-        className="bg-slate-900 border border-slate-800 hover:border-slate-700/80 rounded-2xl p-5 shadow-lg flex flex-col justify-between transition-all"
+        draggable
+        onDragStart={(e) => {
+          setDraggedSessionId(s.id);
+          e.dataTransfer.setData('text/plain', s.id);
+          e.dataTransfer.effectAllowed = 'move';
+        }}
+        onDragEnd={() => {
+          setDraggedSessionId(null);
+          setDragOverDateISO(null);
+        }}
+        className={`bg-slate-900 border rounded-2xl p-5 shadow-lg flex flex-col justify-between transition-all ${
+          draggedSessionId === s.id
+            ? 'border-amber-400 opacity-60 scale-[0.98]'
+            : 'border-slate-800 hover:border-slate-700/80'
+        }`}
       >
         <div>
           <div className="flex items-center justify-between text-xs text-red-400 font-semibold mb-2">
-            <span className="flex items-center gap-1.5">
+            <span className="flex items-center gap-1.5 flex-wrap">
+              <GripVertical className="w-3.5 h-3.5 text-slate-600 cursor-grab shrink-0" title="Arrastra al calendario para cambiar de día" />
               <Calendar className="w-3.5 h-3.5" />
               {dateStr}
+              {isPersonalMoved && (
+                <span className="px-1.5 py-0.5 rounded bg-sky-500/15 border border-sky-500/35 text-[9px] font-bold text-sky-300">
+                  Reprogramada
+                </span>
+              )}
             </span>
-            {isStaffInActiveGym && (
-              <div className="flex items-center gap-1">
-                <button
-                  onClick={() => setEditingSession(s)}
-                  className="text-slate-400 hover:text-amber-400 p-1.5 rounded-lg hover:bg-slate-800 transition-colors"
-                  title="Abrir / Modificar sesión"
-                >
-                  <Edit3 className="w-4 h-4 text-amber-400" />
-                </button>
-                <button
-                  onClick={() => {
-                    if (window.confirm('¿Seguro que deseas eliminar esta sesión?')) {
-                      deleteSession(s.id);
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => setMovingSessionId(prev => (prev === s.id ? null : s.id))}
+                className="text-slate-400 hover:text-sky-400 p-1.5 rounded-lg hover:bg-slate-800 transition-colors"
+                title={rescheduleTargetAthleteId ? 'Mover fecha solo en tu calendario' : 'Mover fecha para todo el equipo'}
+              >
+                <CalendarClock className="w-4 h-4" />
+              </button>
+              {isStaffInActiveGym && (
+                <>
+                  <button
+                    onClick={() => setEditingSession(s)}
+                    className="text-slate-400 hover:text-amber-400 p-1.5 rounded-lg hover:bg-slate-800 transition-colors"
+                    title="Abrir / Modificar sesión"
+                  >
+                    <Edit3 className="w-4 h-4 text-amber-400" />
+                  </button>
+                  <button
+                    onClick={() => {
+                      if (window.confirm('¿Seguro que deseas eliminar esta sesión?')) {
+                        deleteSession(s.id);
+                      }
+                    }}
+                    className="text-slate-400 hover:text-red-400 p-1.5 rounded-lg hover:bg-slate-800 transition-colors"
+                    title="Eliminar sesión"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+
+          {movingSessionId === s.id && (
+            <div className="mb-3 p-2.5 rounded-xl bg-slate-950 border border-sky-500/40 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="text-[11px] font-bold text-sky-300">
+                {rescheduleTargetAthleteId ? 'Nueva fecha (personal):' : 'Nueva fecha (equipo):'}
+              </span>
+              <div className="flex items-center gap-1.5">
+                <input
+                  type="date"
+                  defaultValue={effDateISO}
+                  onChange={async (e) => {
+                    if (e.target.value) {
+                      await rescheduleSession(s.id, e.target.value, rescheduleTargetAthleteId);
+                      setMovingSessionId(null);
                     }
                   }}
-                  className="text-slate-400 hover:text-red-400 p-1.5 rounded-lg hover:bg-slate-800 transition-colors"
-                  title="Eliminar sesión"
+                  className="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-xs text-white"
+                />
+                <button
+                  type="button"
+                  onClick={() => setMovingSessionId(null)}
+                  className="p-1 text-slate-400 hover:text-white"
                 >
-                  <Trash2 className="w-4 h-4" />
+                  <X className="w-3.5 h-3.5" />
                 </button>
               </div>
-            )}
-          </div>
+            </div>
+          )}
 
           <button
             type="button"
@@ -717,23 +812,54 @@ export const SessionsView = () => {
 
               {calendarCells.map(cell => {
                 if (cell.empty) {
-                  return <div key={cell.key} className="h-11 sm:h-14 rounded-xl bg-slate-950/30" />;
+                  return <div key={cell.key} className="min-h-[3.25rem] sm:min-h-[4.25rem] rounded-xl bg-slate-950/30" />;
                 }
                 const isSelected = selectedDateISO === cell.iso;
                 const isToday = todayISO === cell.iso;
+                const isDropTarget = dragOverDateISO === cell.iso;
 
                 return (
-                  <button
+                  <div
                     key={cell.key}
-                    type="button"
+                    role="button"
+                    tabIndex={0}
                     onClick={() => setSelectedDateISO(prev => (prev === cell.iso ? null : cell.iso))}
-                    className={`h-11 sm:h-14 rounded-xl border p-1 sm:p-1.5 flex flex-col items-center justify-between transition-all cursor-pointer ${
-                      isSelected
-                        ? 'bg-red-600/20 border-red-500 ring-1 ring-red-500/60 text-white shadow'
-                        : cell.hasActivity
-                          ? 'bg-slate-800/80 hover:bg-slate-800 border-slate-700 text-white'
-                          : 'bg-slate-950/50 hover:bg-slate-900 border-slate-800/70 text-slate-400'
-                    } ${isToday && !isSelected ? 'ring-1 ring-amber-400/60' : ''}`}
+                    onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') setSelectedDateISO(prev => (prev === cell.iso ? null : cell.iso)); }}
+                    onDragOver={(e) => {
+                      e.preventDefault();
+                      e.dataTransfer.dropEffect = 'move';
+                      if (dragOverDateISO !== cell.iso) setDragOverDateISO(cell.iso);
+                    }}
+                    onDragLeave={() => {
+                      if (dragOverDateISO === cell.iso) setDragOverDateISO(null);
+                    }}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      const droppedId = e.dataTransfer.getData('text/plain') || draggedSessionId;
+                      if (droppedId) {
+                        setDraggedSessionId(droppedId);
+                        const targetSession = (sessions || []).find(x => x.id === droppedId);
+                        setDragOverDateISO(null);
+                        setDraggedSessionId(null);
+                        if (targetSession) {
+                          const currentIso = toLocalISODate(parseLocalDate(getEffectiveSessionDate(targetSession)));
+                          if (currentIso !== cell.iso) {
+                            rescheduleSession(droppedId, cell.iso, rescheduleTargetAthleteId);
+                          }
+                        }
+                      } else {
+                        handleDropOnCalendarDay(cell.iso);
+                      }
+                    }}
+                    className={`min-h-[3.25rem] sm:min-h-[4.25rem] rounded-xl border p-1 sm:p-1.5 flex flex-col items-center justify-between gap-1 transition-all cursor-pointer select-none ${
+                      isDropTarget
+                        ? 'bg-emerald-500/20 border-emerald-400 ring-2 ring-emerald-400/70 scale-[1.03] text-white shadow-lg'
+                        : isSelected
+                          ? 'bg-red-600/20 border-red-500 ring-1 ring-red-500/60 text-white shadow'
+                          : cell.hasActivity
+                            ? 'bg-slate-800/80 hover:bg-slate-800 border-slate-700 text-white'
+                            : 'bg-slate-950/50 hover:bg-slate-900 border-slate-800/70 text-slate-400'
+                    } ${isToday && !isSelected && !isDropTarget ? 'ring-1 ring-amber-400/60' : ''}`}
                   >
                     <span className={`text-xs font-bold leading-none ${
                       isSelected ? 'text-red-300' : isToday ? 'text-amber-400' : ''
@@ -741,14 +867,38 @@ export const SessionsView = () => {
                       {cell.day}
                     </span>
 
-                    <div className="flex items-center justify-center gap-1">
-                      {cell.sessionsCount > 0 && (
-                        <span
-                          className="inline-flex items-center gap-0.5 px-1 sm:px-1.5 py-0.5 rounded-full bg-red-500/20 border border-red-500/40 text-[9px] font-extrabold text-red-300 leading-none"
-                          title={`${cell.sessionsCount} sesión(es)`}
-                        >
-                          <span className="w-1.5 h-1.5 rounded-full bg-red-500" />
-                          <span className="hidden sm:inline">{cell.sessionsCount}</span>
+                    <div className="w-full flex flex-col items-center gap-0.5">
+                      {(cell.daySessions || []).slice(0, 2).map(ds => {
+                        const shortLabel = (ds.title || 'Sesión').split('—').pop().trim();
+                        return (
+                          <div
+                            key={ds.id}
+                            draggable
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setSelectedDateISO(cell.iso);
+                            }}
+                            onDragStart={(e) => {
+                              e.stopPropagation();
+                              setDraggedSessionId(ds.id);
+                              e.dataTransfer.setData('text/plain', ds.id);
+                              e.dataTransfer.effectAllowed = 'move';
+                            }}
+                            onDragEnd={() => {
+                              setDraggedSessionId(null);
+                              setDragOverDateISO(null);
+                            }}
+                            title={`Arrastra "${ds.title}" a otro día para moverla`}
+                            className="w-full max-w-full inline-flex items-center justify-center gap-0.5 px-1 py-0.5 rounded-md bg-red-500/25 hover:bg-red-500/40 border border-red-500/40 text-[9px] font-extrabold text-red-200 leading-none cursor-grab active:cursor-grabbing truncate"
+                          >
+                            <span className="w-1.5 h-1.5 rounded-full bg-red-400 shrink-0" />
+                            <span className="hidden sm:inline truncate">{shortLabel}</span>
+                          </div>
+                        );
+                      })}
+                      {cell.sessionsCount > 2 && (
+                        <span className="text-[8px] font-bold text-slate-400 leading-none">
+                          +{cell.sessionsCount - 2} más
                         </span>
                       )}
                       {cell.rmsCount > 0 && (
@@ -761,10 +911,18 @@ export const SessionsView = () => {
                         </span>
                       )}
                     </div>
-                  </button>
+                  </div>
                 );
               })}
             </div>
+            <p className="text-[11px] text-slate-500 flex items-center gap-1.5">
+              <GripVertical className="w-3.5 h-3.5 text-slate-600 shrink-0" />
+              <span>
+                {rescheduleTargetAthleteId
+                  ? 'Arrastra cualquier sesión a otro día del calendario (o toca el ícono de reloj) para moverla solo en tu calendario personal.'
+                  : 'Arrastra cualquier sesión a otro día del calendario para reprogramarla (selecciona un atleta arriba si solo quieres moverla para él).'}
+              </span>
+            </p>
 
             {selectedDateISO && (
               <div className="pt-3 border-t border-slate-800 flex flex-wrap items-center justify-between gap-2">

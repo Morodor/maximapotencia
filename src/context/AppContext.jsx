@@ -4663,6 +4663,53 @@ export const AppProvider = ({ children }) => {
     }
   };
 
+  // Reprogramar fecha de una sesión (global para el equipo si athleteId=null, o personalizada solo para ese atleta en athleteDates)
+  const rescheduleSession = async (sessionId, newDateISO, athleteId = null) => {
+    if (!sessionId || !newDateISO) return false;
+    if (!currentUser && !isGuestMode) {
+      showNotification('Debes iniciar sesión para mover sesiones en el calendario.', true);
+      setIsAuthModalOpen(true);
+      return false;
+    }
+
+    if (!currentUser && isGuestMode) {
+      try {
+        const currentList = getGuestStorage(GUEST_STORAGE_KEYS.SESSIONS, sessions);
+        const updated = currentList.map(s => {
+          if (s.id !== sessionId) return s;
+          if (athleteId) {
+            return { ...s, athleteDates: { ...(s.athleteDates || {}), [athleteId]: newDateISO } };
+          }
+          return { ...s, date: newDateISO };
+        });
+        setGuestStorage(GUEST_STORAGE_KEYS.SESSIONS, updated);
+        setSessions(updated);
+        showNotification(`Sesión movida al ${newDateISO}.`);
+        return true;
+      } catch (e) {
+        showNotification('Error al mover sesión local: ' + e.message, true);
+        return false;
+      }
+    }
+
+    try {
+      const payload = athleteId
+        ? { athleteDates: { [athleteId]: newDateISO }, updatedAt: serverTimestamp() }
+        : { date: newDateISO, updatedAt: serverTimestamp() };
+      await setDoc(doc(sessionsRef, sessionId), payload, { merge: true });
+      showNotification(
+        athleteId
+          ? `Sesión reprogramada al ${newDateISO} solo para este atleta.`
+          : `Sesión reprogramada al ${newDateISO} para todo el equipo.`
+      );
+      return true;
+    } catch (e) {
+      console.error('Error reprogramando sesión:', e);
+      showNotification('Error al mover sesión: ' + e.message, true);
+      return false;
+    }
+  };
+
   // Registrar o desmarcar el cumplimiento de un día específico dentro de un Mesociclo
   const toggleMesocycleDayCompletion = async (mesoId, athleteId, week, dayLabel, completed = true) => {
     if (!mesoId || !athleteId || !dayLabel) return false;
@@ -4985,6 +5032,7 @@ export const AppProvider = ({ children }) => {
       updateMesocycle,
       deleteMesocycle,
       toggleSessionCompletion,
+      rescheduleSession,
       toggleMesocycleDayCompletion,
       exercises,
       profile,
