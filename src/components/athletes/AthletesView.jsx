@@ -46,6 +46,7 @@ export const AthletesView = () => {
     hasAccessToAthlete,
     isFreeSoloPlan,
     canInviteInActiveGym,
+    linkedAthlete,
     coachPendingJoinRequests,
     setIsInviteModalOpen,
     setIsPendingRequestsModalOpen,
@@ -80,6 +81,9 @@ export const AthletesView = () => {
     }
     return base;
   })();
+
+  const isStaffInActiveGym = Boolean(isSuperAdmin || canInviteInActiveGym || isFreeSoloPlan);
+  const canManageAthlete = (ath) => isStaffInActiveGym || Boolean(linkedAthlete && ath?.id === linkedAthlete.id);
 
   const accessibleAthletes = athletes.filter(a => hasAccessToAthlete(a));
 
@@ -171,7 +175,7 @@ export const AthletesView = () => {
             </button>
           )}
 
-          {!isFreeSoloPlan && (
+          {!isFreeSoloPlan && isStaffInActiveGym && (
             <button
               onClick={() => setIsGroupModalOpen(true)}
               className="flex items-center justify-center gap-1.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 hover:text-white font-bold text-xs px-3 py-2 sm:py-2.5 rounded-xl transition-colors whitespace-nowrap"
@@ -190,7 +194,7 @@ export const AthletesView = () => {
               <KeyRound className="w-3.5 h-3.5 shrink-0" />
               <span>Unirme a un Gimnasio</span>
             </button>
-          ) : (
+          ) : isStaffInActiveGym ? (
             <button
               onClick={() => {
                 setAthleteToEdit(null);
@@ -201,7 +205,7 @@ export const AthletesView = () => {
               <UserPlus className="w-3.5 h-3.5 shrink-0" />
               <span>Añadir Atleta</span>
             </button>
-          )}
+          ) : null}
         </div>
       </div>
 
@@ -390,19 +394,21 @@ export const AthletesView = () => {
                     </td>
                     <td className="py-3.5 px-5 text-right">
                       <div className="flex items-center justify-end gap-1">
-                        <button
-                          onClick={() => setWellnessAthlete(athlete)}
-                          title="Wellness Diario, ACWR, Rodilla/Hombro y Lesiones (Return to Play)"
-                          className={`p-2 rounded-lg transition-colors ${
-                            athlete.clinicalStatus === 'rehab'
-                              ? 'text-red-400 bg-red-500/15 hover:bg-red-500/25'
-                              : athlete.clinicalStatus === 'limited'
-                              ? 'text-amber-400 bg-amber-500/15 hover:bg-amber-500/25'
-                              : 'text-slate-400 hover:text-rose-400 hover:bg-slate-800'
-                          }`}
-                        >
-                          <HeartPulse className="w-4 h-4" />
-                        </button>
+                        {canManageAthlete(athlete) && (
+                          <button
+                            onClick={() => setWellnessAthlete(athlete)}
+                            title="Wellness Diario, ACWR, Rodilla/Hombro y Lesiones (Return to Play)"
+                            className={`p-2 rounded-lg transition-colors ${
+                              athlete.clinicalStatus === 'rehab'
+                                ? 'text-red-400 bg-red-500/15 hover:bg-red-500/25'
+                                : athlete.clinicalStatus === 'limited'
+                                ? 'text-amber-400 bg-amber-500/15 hover:bg-amber-500/25'
+                                : 'text-slate-400 hover:text-rose-400 hover:bg-slate-800'
+                            }`}
+                          >
+                            <HeartPulse className="w-4 h-4" />
+                          </button>
+                        )}
                         <button
                           onClick={() => setReportAthlete(athlete)}
                           title="Ficha Oficial & Reporte (PDF / WhatsApp)"
@@ -417,23 +423,27 @@ export const AthletesView = () => {
                         >
                           <Eye className="w-4 h-4" />
                         </button>
-                        <button
-                          onClick={() => {
-                            setAthleteToEdit(athlete);
-                            setIsModalOpen(true);
-                          }}
-                          title="Editar Atleta"
-                          className="p-2 text-slate-400 hover:text-amber-400 hover:bg-slate-800 rounded-lg transition-colors"
-                        >
-                          <Edit3 className="w-4 h-4" />
-                        </button>
-                        <button
-                          onClick={() => setAthleteToDelete(athlete)}
-                          title="Eliminar Atleta"
-                          className="p-2 text-slate-400 hover:text-red-500 hover:bg-slate-800 rounded-lg transition-colors"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
+                        {canManageAthlete(athlete) && (
+                          <button
+                            onClick={() => {
+                              setAthleteToEdit(athlete);
+                              setIsModalOpen(true);
+                            }}
+                            title="Editar Atleta"
+                            className="p-2 text-slate-400 hover:text-amber-400 hover:bg-slate-800 rounded-lg transition-colors"
+                          >
+                            <Edit3 className="w-4 h-4" />
+                          </button>
+                        )}
+                        {isStaffInActiveGym && (
+                          <button
+                            onClick={() => setAthleteToDelete(athlete)}
+                            title="Eliminar Atleta"
+                            className="p-2 text-slate-400 hover:text-red-500 hover:bg-slate-800 rounded-lg transition-colors"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>

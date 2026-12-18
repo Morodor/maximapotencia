@@ -3423,16 +3423,30 @@ export const AppProvider = ({ children }) => {
     )
   );
 
-  // Verifica si el entrenador activo tiene acceso para gestionar un grupo
+  // Atleta autenticado perteneciente a la sede activa: puede ver en modo solo lectura todos los atletas, grupos, Dashboard y Ranking 8D del gimnasio
+  const isGymAthleteViewer = Boolean(
+    currentUser &&
+    currentUserProfile?.status !== 'suspended' &&
+    !isHeadCoach &&
+    !currentCoach?.canViewAllAthletes &&
+    (currentCoach?.assignedGroupIds || []).length === 0 &&
+    (
+      currentCoach?.role === 'athlete' ||
+      currentUserProfile?.role === 'athlete' ||
+      Boolean(linkedAthlete)
+    )
+  );
+
+  // Verifica si el entrenador activo (o atleta de la sede) tiene acceso de visualización a un grupo
   const hasAccessToGroup = (groupId) => {
-    if (isHeadCoach) return true;
+    if (isHeadCoach || isGymAthleteViewer || (!currentUser && isGuestMode)) return true;
     return currentCoach?.assignedGroupIds?.includes(groupId) || false;
   };
 
-  // Verifica si el entrenador activo (o atleta unificado) tiene acceso al atleta
+  // Verifica si el entrenador activo (o atleta de la sede) tiene acceso de visualización al atleta
   const hasAccessToAthlete = (athlete) => {
     if (!athlete) return false;
-    if (isHeadCoach || currentCoach?.canViewAllAthletes || (!currentUser && isGuestMode)) return true;
+    if (isHeadCoach || currentCoach?.canViewAllAthletes || isGymAthleteViewer || (!currentUser && isGuestMode)) return true;
 
     // Si es un atleta autenticado, siempre tiene acceso a su propia ficha unificada
     if (currentUser) {
