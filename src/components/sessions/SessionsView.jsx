@@ -27,7 +27,11 @@ import {
   Clock,
   ClipboardCheck,
   FileUp,
-  ArrowUpDown
+  ArrowUpDown,
+  LayoutGrid,
+  ListChecks,
+  PlayCircle,
+  Circle
 } from 'lucide-react';
 
 const WEEKDAYS_ES = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
@@ -49,6 +53,7 @@ export const SessionsView = () => {
   const {
     sessions,
     deleteSession,
+    toggleSessionCompletion,
     athletes,
     rmRecords,
     linkedAthlete,
@@ -93,6 +98,8 @@ export const SessionsView = () => {
   const [selectedDateISO, setSelectedDateISO] = useState(null);
   const [calendarAthleteFilter, setCalendarAthleteFilter] = useState('');
   const [sessionSortOrder, setSessionSortOrder] = useState('desc'); // 'desc' (más nuevas) | 'asc' (más antiguas)
+  const [listLayout, setListLayout] = useState('cards'); // 'cards' | 'checklist'
+  const [checklistBusyId, setChecklistBusyId] = useState(null);
 
   // Mapa diario YYYY-MM-DD -> { sessions: [], rms: [] }
   const activityByDate = useMemo(() => {
@@ -255,6 +262,95 @@ export const SessionsView = () => {
   const visibleSessions = selectedDateISO
     ? sortSessionsList(selectedDayActivity?.sessions || [])
     : sortedSessions;
+
+  // Atleta de referencia para la vista Checklist (propio atleta, o el filtrado por el entrenador)
+  const checklistAthlete = useMemo(() => {
+    if (!isStaffInActiveGym && linkedAthlete) return linkedAthlete;
+    if (calendarAthleteFilter) {
+      return (athletes || []).find(a => a.id === calendarAthleteFilter) || null;
+    }
+    return linkedAthlete || null;
+  }, [isStaffInActiveGym, linkedAthlete, calendarAthleteFilter, athletes]);
+
+  // Orden cronológico (más antigua -> más nueva) para numerar #1, #2, #3 y detectar la próxima sesión pendiente
+  const chronologicalSessions = useMemo(() => {
+    return [...roleScopedSessions]
+      .filter(s => !calendarAthleteFilter || (Array.isArray(s.attendees) && s.attendees.includes(calendarAthleteFilter)))
+      .sort((a, b) => {
+        const diff = parseLocalDate(a.date) - parseLocalDate(b.date);
+        if (diff !== 0) return diff;
+        return String(a.title || '').localeCompare(String(b.title || ''), 'es', { numeric: true });
+      });
+  }, [roleScopedSessions, calendarAthleteFilter]);
+
+  const sessionOrderNumberMap = useMemo(() => {
+    const map = {};
+    chronologicalSessions.forEach((s, idx) => {
+      map[s.id] = idx + 1;
+    });
+    return map;
+  }, [chronologicalSessions]);
+
+  const checklistStats = useMemo(() => {
+    const total = chronologicalSessions.length;
+    if (!checklistAthlete) {
+      const doneSessions = chronologicalSessions.filter(s => {
+        const ids = Array.isArray(s.attendees) && s.attendees.length > 0 ? s.attendees : (athletes || []).map(a => a.id);
+        if (ids.length === 0) return false;
+        const comps = (s.completions && typeof s.completions === 'object') ? s.completions : {};
+        return ids.every(id => comps[id]?.completed);
+      }).length;
+      return {
+        total,
+        completed: doneSessions,
+        pct: total > 0 ? Math.round((doneSessions / total) * 100) : 0,
+        nextPending: chronologicalSessions.find(s => {
+          const ids = Array.isArray(s.attendees) && s.attendees.length > 0 ? s.attendees : (athletes || []).map(a => a.id);
+          const comps = (s.completions && typeof s.completions === 'object') ? s.completions : {};
+          return ids.length === 0 || !ids.every(id => comps[id]?.completed);
+        }) || null
+      };
+    }
+
+    let completed = 0;
+    let nextPending = null;
+    for (const s of chronologicalSessions) {
+      const comps = (s.completions && typeof s.completions === 'object') ? s.completions : {};
+      const isDone = Boolean(comps[checklistAthlete.id]?.completed);
+      if (isDone) {
+        completed += 1;
+      } else if (!nextPending) {
+        nextPending = s;
+      }
+    }
+    return {
+      total,
+      completed,
+      pct: total > 0 ? Math.round((completed / total) * 100) : 0,
+      nextPending
+    };
+  }, [chronologicalSessions, checklistAthlete, athletes]);
+
+  const handleQuickChecklistToggle = async (session) => {
+    if (!checklistAthlete) {
+      setExecutionSessionId(session.id);
+      return;
+    }
+    const comps = (session.completions && typeof session.completions === 'object') ? session.completions : {};
+    const curDone = Boolean(comps[checklistAthlete.id]?.completed);
+    const allBlockKeys = (session.blocks || []).map((b, idx) => b.id || `blk_${idx}`);
+    setChecklistBusyId(session.id);
+    try {
+      await toggleSessionCompletion(session.id, checklistAthlete.id, {
+        completed: !curDone,
+        completedDate: toLocalISODate(new Date()),
+        completedBlocks: !curDone ? allBlockKeys : [],
+        silent: false
+      });
+    } finally {
+      setChecklistBusyId(null);
+    }
+  };
 
   const renderSessionCard = (s) => {
     const sessionDate = parseLocalDate(s.date);
@@ -746,30 +842,63 @@ export const SessionsView = () => {
               )}
             </div>
 
-            <div className="flex items-center gap-1.5">
-              <ArrowUpDown className="w-3.5 h-3.5 text-slate-500 hidden sm:inline" />
-              <button
-                type="button"
-                onClick={() => setSessionSortOrder('desc')}
-                className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition-all ${
-                  sessionSortOrder === 'desc'
-                    ? 'bg-red-600/20 border-red-500/60 text-red-300'
-                    : 'bg-slate-950/70 border-slate-800 text-slate-400 hover:text-white'
-                }`}
-              >
-                Más nuevas primero
-              </button>
-              <button
-                type="button"
-                onClick={() => setSessionSortOrder('asc')}
-                className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition-all ${
-                  sessionSortOrder === 'asc'
-                    ? 'bg-amber-500/20 border-amber-400/60 text-amber-300'
-                    : 'bg-slate-950/70 border-slate-800 text-slate-400 hover:text-white'
-                }`}
-              >
-                Más antiguas primero
-              </button>
+            <div className="flex flex-wrap items-center gap-2">
+              {/* Toggle Tarjetas vs Checklist */}
+              <div className="inline-flex items-center bg-slate-950 border border-slate-800 rounded-xl p-0.5">
+                <button
+                  type="button"
+                  onClick={() => setListLayout('cards')}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all ${
+                    listLayout === 'cards'
+                      ? 'bg-slate-800 text-white shadow'
+                      : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  <LayoutGrid className="w-3.5 h-3.5 shrink-0" />
+                  <span>Tarjetas</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setListLayout('checklist');
+                    setSessionSortOrder('asc');
+                  }}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all ${
+                    listLayout === 'checklist'
+                      ? 'bg-emerald-600 text-white shadow'
+                      : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  <ListChecks className="w-3.5 h-3.5 shrink-0" />
+                  <span>Checklist</span>
+                </button>
+              </div>
+
+              <div className="flex items-center gap-1.5">
+                <ArrowUpDown className="w-3.5 h-3.5 text-slate-500 hidden sm:inline" />
+                <button
+                  type="button"
+                  onClick={() => setSessionSortOrder('desc')}
+                  className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition-all ${
+                    sessionSortOrder === 'desc'
+                      ? 'bg-red-600/20 border-red-500/60 text-red-300'
+                      : 'bg-slate-950/70 border-slate-800 text-slate-400 hover:text-white'
+                  }`}
+                >
+                  Más nuevas
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSessionSortOrder('asc')}
+                  className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition-all ${
+                    sessionSortOrder === 'asc'
+                      ? 'bg-amber-500/20 border-amber-400/60 text-amber-300'
+                      : 'bg-slate-950/70 border-slate-800 text-slate-400 hover:text-white'
+                  }`}
+                >
+                  Más antiguas
+                </button>
+              </div>
             </div>
           </div>
 
@@ -795,6 +924,195 @@ export const SessionsView = () => {
                   <span>Registrar sesión en este día</span>
                 </button>
               )}
+            </div>
+          ) : listLayout === 'checklist' ? (
+            <div className="space-y-4">
+              {/* Progreso global + Banner "Tu Próxima Sesión Pendiente" */}
+              <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 space-y-3.5 shadow-lg">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="text-xs font-black uppercase tracking-wider text-emerald-400 flex items-center gap-1.5">
+                      <ListChecks className="w-4 h-4 shrink-0" />
+                      <span>
+                        Ruta de Progreso {checklistAthlete ? `· ${checklistAthlete.name}` : '· Vista Equipo'}
+                      </span>
+                    </p>
+                    <p className="text-xs text-slate-400 mt-0.5">
+                      {checklistStats.completed} de {checklistStats.total} sesiones completadas ({checklistStats.pct}%)
+                    </p>
+                  </div>
+                  <span className="text-lg font-black font-mono text-emerald-400">
+                    {checklistStats.pct}%
+                  </span>
+                </div>
+                <div className="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
+                  <div
+                    className="h-full bg-emerald-500 transition-all duration-300"
+                    style={{ width: `${checklistStats.pct}%` }}
+                  />
+                </div>
+
+                {checklistStats.nextPending && (
+                  <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-400/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 text-[10px] font-black uppercase tracking-wider text-amber-300">
+                        <PlayCircle className="w-4 h-4 shrink-0" />
+                        <span>
+                          Tu Próxima Sesión Pendiente (#{sessionOrderNumberMap[checklistStats.nextPending.id] || 1})
+                        </span>
+                      </div>
+                      <p className="text-sm font-black text-white truncate mt-0.5">
+                        {checklistStats.nextPending.title || 'Sesión de Entrenamiento'}
+                      </p>
+                      <p className="text-[11px] text-slate-300 mt-0.5">
+                        Programada: {parseLocalDate(checklistStats.nextPending.date).toLocaleDateString('es-ES', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' })} · {checklistStats.nextPending.blocks?.length || 0} bloques
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setExecutionSessionId(checklistStats.nextPending.id)}
+                      className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black shrink-0 transition-all active:scale-95"
+                    >
+                      <ClipboardCheck className="w-4 h-4 shrink-0" />
+                      <span>Abrir Kilos & Check</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {/* Lista Checklist ordenada */}
+              <div className="bg-slate-900 border border-slate-800 rounded-2xl divide-y divide-slate-800/80 overflow-hidden shadow-lg">
+                {visibleSessions.map(s => {
+                  const seqNum = sessionOrderNumberMap[s.id] || 0;
+                  const comps = (s.completions && typeof s.completions === 'object') ? s.completions : {};
+                  const compEntry = checklistAthlete ? comps[checklistAthlete.id] : null;
+                  const isDone = Boolean(compEntry?.completed);
+                  const isNext = checklistStats.nextPending?.id === s.id;
+                  const schedIso = toLocalISODate(parseLocalDate(s.date));
+                  const isOverdue = !isDone && schedIso < todayISO;
+
+                  const attendeeIds = Array.isArray(s.attendees) && s.attendees.length > 0
+                    ? s.attendees
+                    : (athletes || []).map(a => a.id);
+                  const teamDoneCount = attendeeIds.filter(id => comps[id]?.completed).length;
+
+                  const schedStr = parseLocalDate(s.date).toLocaleDateString('es-ES', {
+                    day: '2-digit',
+                    month: 'short',
+                    year: 'numeric'
+                  });
+                  const doneStr = compEntry?.completedDate
+                    ? parseLocalDate(compEntry.completedDate).toLocaleDateString('es-ES', {
+                        day: '2-digit',
+                        month: 'short'
+                      })
+                    : '';
+
+                  return (
+                    <div
+                      key={s.id}
+                      className={`px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors ${
+                        isNext
+                          ? 'bg-amber-500/5'
+                          : isDone
+                            ? 'bg-emerald-950/10'
+                            : 'hover:bg-slate-800/40'
+                      }`}
+                    >
+                      <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
+                        <button
+                          type="button"
+                          disabled={checklistBusyId === s.id}
+                          onClick={() => handleQuickChecklistToggle(s)}
+                          className={`mt-0.5 sm:mt-0 shrink-0 transition-transform active:scale-90 ${
+                            isDone ? 'text-emerald-400' : isNext ? 'text-amber-400' : 'text-slate-600 hover:text-slate-300'
+                          }`}
+                          title={checklistAthlete ? (isDone ? 'Desmarcar sesión' : 'Marcar sesión cumplida hoy') : 'Ver cumplimiento del equipo'}
+                        >
+                          {isDone ? <CheckCircle2 className="w-5 h-5" /> : <Circle className="w-5 h-5" />}
+                        </button>
+
+                        <span className={`shrink-0 px-2 py-0.5 rounded-md font-mono text-[11px] font-black ${
+                          isDone
+                            ? 'bg-emerald-500/15 text-emerald-300'
+                            : isNext
+                              ? 'bg-amber-500 text-slate-950'
+                              : 'bg-slate-800 text-slate-400'
+                        }`}>
+                          #{seqNum}
+                        </span>
+
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => setExecutionSessionId(s.id)}
+                              className={`text-left text-xs sm:text-sm font-extrabold truncate hover:text-amber-300 transition-colors ${
+                                isDone ? 'text-slate-300 line-through decoration-emerald-500/60' : 'text-white'
+                              }`}
+                            >
+                              {s.title || 'Sesión de Equipo'}
+                            </button>
+
+                            {isNext && (
+                              <span className="px-2 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/50 text-[10px] font-black text-amber-300">
+                                Siguiente
+                              </span>
+                            )}
+                            {isOverdue && !isNext && (
+                              <span className="px-2 py-0.5 rounded-full bg-red-500/15 border border-red-500/40 text-[10px] font-bold text-red-300">
+                                Atrasada
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-400 mt-0.5">
+                            <span>Programada: {schedStr}</span>
+                            <span>•</span>
+                            <span>{s.blocks?.length || 0} bloques</span>
+                            {checklistAthlete ? (
+                              isDone && doneStr ? (
+                                <>
+                                  <span>•</span>
+                                  <span className="text-emerald-300 font-semibold">Hecha el {doneStr}</span>
+                                </>
+                              ) : null
+                            ) : (
+                              <>
+                                <span>•</span>
+                                <span className="text-sky-300 font-semibold">
+                                  Equipo: {teamDoneCount}/{attendeeIds.length}
+                                </span>
+                              </>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 shrink-0 pl-8 sm:pl-0">
+                        <button
+                          type="button"
+                          onClick={() => setExecutionSessionId(s.id)}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-extrabold transition-all active:scale-95"
+                        >
+                          <ClipboardCheck className="w-3.5 h-3.5 shrink-0" />
+                          <span>Kilos</span>
+                        </button>
+                        {isStaffInActiveGym && (
+                          <button
+                            type="button"
+                            onClick={() => setEditingSession(s)}
+                            className="p-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-400 transition-colors"
+                            title="Editar sesión"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">

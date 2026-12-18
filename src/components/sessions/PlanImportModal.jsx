@@ -44,6 +44,7 @@ export const PlanImportModal = ({ isOpen, onClose, defaultImportMode = 'mesocycl
   const [importMode, setImportMode] = useState(defaultImportMode); // 'mesocycles' | 'sessions'
   const [daysPerWeek, setDaysPerWeek] = useState(2); // 2 | 3 | 4 | 7
   const [optionStrategy, setOptionStrategy] = useState('merge_ab'); // 'merge_ab' | 'only_a' | 'only_b' | 'separate'
+  const [includeDeloadWeek, setIncludeDeloadWeek] = useState(true);
   const [startDate, setStartDate] = useState(() => toLocalISODate(new Date()));
   const [targetScope, setTargetScope] = useState('all'); // 'all' | 'group' | 'athletes'
   const [groupId, setGroupId] = useState('');
@@ -248,12 +249,15 @@ export const PlanImportModal = ({ isOpen, onClose, defaultImportMode = 'mesocycl
           const baseDate = parseLocalDate(startDate);
           baseDate.setDate(baseDate.getDate() + offsetWeeks * 7);
           const mesoStart = toLocalISODate(baseDate);
-          offsetWeeks += Number(m.weeks) || 4;
+          const workW = Number(m.weeks) || 4;
+          offsetWeeks += workW + (includeDeloadWeek ? 1 : 0);
 
           const ok = await addMesocycle({
             name: m.name.trim() || 'Mesociclo Importado',
             phase: m.phase || 'potencia_vbt',
-            weeks: Number(m.weeks) || 4,
+            weeks: workW,
+            includeDeloadWeek: Boolean(includeDeloadWeek),
+            deloadVolumePct: 50,
             targetScope: finalAthleteIds.length > 0 ? 'athletes' : finalGroupId ? 'group' : 'all',
             groupId: finalGroupId,
             athleteIds: finalAthleteIds,
@@ -536,6 +540,21 @@ export const PlanImportModal = ({ isOpen, onClose, defaultImportMode = 'mesocycl
                     />
                   </div>
                 </div>
+
+                {/* Opción de Semana extra de Descarga (cuando se importan Mesociclos) */}
+                {importMode === 'mesocycles' && (
+                  <label className="flex items-center gap-2 pt-1.5 border-t border-slate-800/80 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={includeDeloadWeek}
+                      onChange={e => setIncludeDeloadWeek(e.target.checked)}
+                      className="rounded border-emerald-500/60 bg-slate-900 text-emerald-500 focus:ring-emerald-500"
+                    />
+                    <span className="text-[11px] font-bold text-emerald-300">
+                      Añadir semana extra de Descarga automática (-50% series, ej. Semana 5 tras 4 semanas de carga)
+                    </span>
+                  </label>
+                )}
 
                 {/* Frecuencia semanal y manejo de Opciones A/B (cuando se importan Sesiones Diarias) */}
                 {importMode === 'sessions' && (
