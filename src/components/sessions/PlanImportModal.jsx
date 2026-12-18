@@ -112,7 +112,9 @@ export const PlanImportModal = ({ isOpen, onClose, defaultImportMode = 'mesocycl
     }
     setParsedMesos(result.mesocycles);
     if (sourceLabel) setFileName(sourceLabel);
-    setImportMode(result.mesocycles.length > 1 ? 'mesocycles' : defaultImportMode);
+    const hasExplicitDeload = result.mesocycles.some(m => m.isDeloadBlock);
+    if (hasExplicitDeload) setIncludeDeloadWeek(false);
+    setImportMode(defaultImportMode);
     setActiveTab('preview');
   };
 
@@ -256,7 +258,7 @@ export const PlanImportModal = ({ isOpen, onClose, defaultImportMode = 'mesocycl
             name: m.name.trim() || 'Mesociclo Importado',
             phase: m.phase || 'potencia_vbt',
             weeks: workW,
-            includeDeloadWeek: Boolean(includeDeloadWeek),
+            includeDeloadWeek: m.isDeloadBlock ? false : Boolean(includeDeloadWeek),
             deloadVolumePct: 50,
             targetScope: finalAthleteIds.length > 0 ? 'athletes' : finalGroupId ? 'group' : 'all',
             groupId: finalGroupId,

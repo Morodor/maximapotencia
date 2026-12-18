@@ -31,9 +31,13 @@ const DOMAIN_HINTS = [
   { pattern: /\b(estocada bulgara|sentadilla bulgara|bulgarian)\b/i, prefer: ['bulgara', 'bulgarian'] },
   { pattern: /\b(step[\s-]?up|subida al cajon)\b/i, prefer: ['subida al cajon', 'step up', 'step-up'] },
   { pattern: /\b(high hang clean|clin colgante|hang power clean|cargada colgante)\b/i, prefer: ['cargada de potencia colgante', 'hang power clean', 'cargada colgante'] },
+  { pattern: /\b(muscle snatch)\b/i, prefer: ['muscle snatch', 'arranque de fuerza'] },
+  { pattern: /\b(tall snatch)\b/i, prefer: ['tall snatch'] },
   { pattern: /\b(clin completo|clin parado|clean completo|clean)\b/i, prefer: ['cargada (clean)', 'cargada de potencia', 'clean'] },
+  { pattern: /\b(arranque colgante|hang snatch)\b/i, prefer: ['arranque colgante', 'hang snatch', 'arranque de potencia colgante'] },
   { pattern: /\b(arranque desde soportes|arranque parado|arranque desde el suelo|snatch)\b/i, prefer: ['arranque (snatch)', 'arranque de potencia', 'snatch'] },
   { pattern: /\b(tiron alto de arranque|snatch high pull)\b/i, prefer: ['tiron alto de arranque', 'snatch high pull', 'tiron de arranque'] },
+  { pattern: /\b(tiron de arranque|snatch pull)\b/i, prefer: ['tiron de arranque', 'snatch pull'] },
   { pattern: /\b(halon de envion|tiron de envion|clean pull)\b/i, prefer: ['tiron de cargada', 'clean pull', 'halon'] },
   { pattern: /\b(segundo tiempo|power jerk|push jerk|empuje de envion)\b/i, prefer: ['push jerk', 'power jerk', 'envion', 'jerk'] },
   { pattern: /\b(push press|empuje de fuerza)\b/i, prefer: ['push press'] },
@@ -56,11 +60,10 @@ const DOMAIN_HINTS = [
 
 /**
  * Empareja un nombre crudo del PDF con el catálogo de ejercicios de la app.
- * Devuelve { matchedName, originalLabel, isCatalogMatch }
  */
 export const matchCatalogExercise = (rawName, catalogNames = []) => {
   const cleanRaw = String(rawName || '')
-    .replace(/^(core|movilidad|estabilidad escapular|calentamiento|activacion)\s*:\s*/i, '')
+    .replace(/^(core|movilidad|estabilidad escapular|calentamiento|activaci[oó]n|core y estabilidad|core bal[ií]stico\s*\/\s*control)\s*:\s*/i, '')
     .trim();
 
   if (!cleanRaw || !Array.isArray(catalogNames) || catalogNames.length === 0) {
@@ -74,13 +77,11 @@ export const matchCatalogExercise = (rawName, catalogNames = []) => {
     tokens: tokenize(name)
   }));
 
-  // 1. Coincidencia exacta normalizada
   const exact = catalogIndexed.find(c => c.norm === normRaw);
   if (exact) {
     return { matchedName: exact.name, originalLabel: cleanRaw, isCatalogMatch: true };
   }
 
-  // 2. Reglas prioritarias de dominio (evita confusiones entre variantes clave)
   for (const hint of DOMAIN_HINTS) {
     if (hint.pattern.test(normRaw)) {
       for (const pref of hint.prefer) {
@@ -93,7 +94,6 @@ export const matchCatalogExercise = (rawName, catalogNames = []) => {
     }
   }
 
-  // 3. Scoring por solapamiento de tokens
   const rawTokens = tokenize(cleanRaw);
   if (rawTokens.length === 0) {
     return { matchedName: cleanRaw, originalLabel: cleanRaw, isCatalogMatch: false };
@@ -132,7 +132,6 @@ export const matchCatalogExercise = (rawName, catalogNames = []) => {
  */
 const itemsToLines = (items) => {
   if (!items || items.length === 0) return [];
-  // Agrupar por coordenada Y con tolerancia de 4pt
   const sorted = [...items].sort((a, b) => {
     if (Math.abs(b.y - a.y) > 4) return b.y - a.y;
     return a.x - b.x;
@@ -163,13 +162,20 @@ const itemsToLines = (items) => {
         }
         text += cur.str;
       }
-      return { y: row.y, text: text.replace(/\s+/g, ' ').trim() };
+      return {
+        y: row.y,
+        minX: row.items[0]?.x ?? 0,
+        text: text.replace(/\s+/g, ' ').trim()
+      };
     })
     .filter(r => r.text.length > 0);
 };
 
+const FULL_WIDTH_SECTION_RE = /^(macrociclo\b|mesociclo\s*\d+|semana\s*\d+\s*\(|foco\s*:|mapa\s+general|planificaci[oó]n\s+detallada|planificaci[oó]n\s+de\s+\d+)/i;
+
 /**
- * Extrae texto estructurado de un archivo PDF respetando diseños de 2 columnas (Día 1 | Día 2)
+ * Extrae texto estructurado de un archivo PDF soportando MÚLTIPLES tablas de 2 columnas
+ * apiladas verticalmente en la misma página (ej. Semana 2, Semana 3 y Semana 4 en la misma hoja).
  */
 export const extractStructuredTextFromPdf = async (file) => {
   const buffer = await file.arrayBuffer();
@@ -195,51 +201,104 @@ export const extractStructuredTextFromPdf = async (file) => {
 
     if (rawItems.length === 0) continue;
 
-    // Detectar si existe una cabecera de 2 columnas (ej. "Día 1" a la izquierda y "Día 2" a la derecha)
-    const dayHits = rawItems.filter(it => /^\s*(d[ií]a\s*\d+|sesi[oó]n\s*\d+|lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado)\b/i.test(it.str));
-    let splitY = null;
-    let splitX = pageWidth * 0.48;
+    // 1. Detectar TODOS los pares de encabezados lado a lado ("Día X" a la izq + "Día Y" a la der)
+    const dayHits = rawItems.filter(it =>
+      /^\s*(d[ií]a\s*\d+|sesi[oó]n\s*\d+|lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado)\b/i.test(it.str)
+    );
+
+    const usedHits = new Set();
+    const tableHeaders = [];
 
     for (let i = 0; i < dayHits.length; i++) {
+      if (usedHits.has(i)) continue;
       for (let j = i + 1; j < dayHits.length; j++) {
+        if (usedHits.has(j)) continue;
         const a = dayHits[i];
         const b = dayHits[j];
-        if (Math.abs(a.y - b.y) <= 22 && Math.abs(a.x - b.x) >= pageWidth * 0.25) {
+        if (Math.abs(a.y - b.y) <= 24 && Math.abs(a.x - b.x) >= pageWidth * 0.25) {
           const left = a.x < b.x ? a : b;
           const right = a.x < b.x ? b : a;
-          splitY = Math.max(left.y, right.y) + 12;
-          splitX = right.x - 12;
+          tableHeaders.push({
+            topY: Math.max(left.y, right.y) + 10,
+            splitX: right.x - 10
+          });
+          usedHits.add(i);
+          usedHits.add(j);
           break;
         }
       }
-      if (splitY !== null) break;
     }
 
-    if (splitY !== null) {
-      const headerItems = rawItems.filter(it => it.y > splitY);
-      const bodyItems = rawItems.filter(it => it.y <= splitY);
-      const leftItems = bodyItems.filter(it => it.x < splitX);
-      const rightItems = bodyItems.filter(it => it.x >= splitX);
+    if (tableHeaders.length === 0) {
+      // Página de 1 sola columna
+      pageBlocks.push(itemsToLines(rawItems).map(l => l.text).join('\n'));
+      continue;
+    }
 
-      const headerLines = itemsToLines(headerItems).map(l => l.text);
+    // Ordenar cabeceras de tabla de arriba hacia abajo (Y descendente en coordenadas PDF)
+    tableHeaders.sort((a, b) => b.topY - a.topY);
+
+    // 2. Detectar también cabeceras full-width ("Semana X (...)", "MESOCICLO X...", "Foco:...")
+    const allFullLines = itemsToLines(rawItems);
+    const fullWidthBreaks = allFullLines
+      .filter(l => FULL_WIDTH_SECTION_RE.test(l.text))
+      .map(l => l.y + 8)
+      .sort((a, b) => b - a);
+
+    // 3. Construir bandas verticales alternando: Full-Width -> Tabla 2-col -> Full-Width -> Tabla 2-col...
+    const pageOut = [];
+    let cursorTopY = Infinity;
+
+    for (let tIdx = 0; tIdx < tableHeaders.length; tIdx++) {
+      const th = tableHeaders[tIdx];
+      const nextTableTopY = tIdx + 1 < tableHeaders.length ? tableHeaders[tIdx + 1].topY : -Infinity;
+
+      // A) Emitir contenido Full-Width por encima de esta tabla
+      const aboveItems = rawItems.filter(it => it.y <= cursorTopY && it.y > th.topY);
+      if (aboveItems.length > 0) {
+        pageOut.push(...itemsToLines(aboveItems).map(l => l.text));
+        pageOut.push('');
+      }
+
+      // B) Determinar dónde termina esta tabla 2-col:
+      // termina en el primer full-width break que esté debajo de th.topY (y encima de nextTableTopY), o en nextTableTopY
+      const breakBelow = fullWidthBreaks.find(by => by < th.topY - 20 && by > nextTableTopY);
+      const tableBottomY = breakBelow !== undefined ? breakBelow : nextTableTopY;
+
+      const tableItems = rawItems.filter(it => it.y <= th.topY && it.y > tableBottomY);
+      const leftItems = tableItems.filter(it => it.x < th.splitX);
+      const rightItems = tableItems.filter(it => it.x >= th.splitX);
+
       const leftLines = itemsToLines(leftItems).map(l => l.text);
       const rightLines = itemsToLines(rightItems).map(l => l.text);
 
-      pageBlocks.push([...headerLines, '', ...leftLines, '', ...rightLines].join('\n'));
-    } else {
-      const allLines = itemsToLines(rawItems).map(l => l.text);
-      pageBlocks.push(allLines.join('\n'));
+      if (leftLines.length > 0) {
+        pageOut.push(...leftLines);
+        pageOut.push('');
+      }
+      if (rightLines.length > 0) {
+        pageOut.push(...rightLines);
+        pageOut.push('');
+      }
+
+      cursorTopY = tableBottomY;
     }
+
+    // C) Emitir cualquier contenido Full-Width al pie de la página (ej. MESOCICLO 3 al final de pág 6)
+    const footerItems = rawItems.filter(it => it.y <= cursorTopY);
+    if (footerItems.length > 0) {
+      pageOut.push(...itemsToLines(footerItems).map(l => l.text));
+    }
+
+    pageBlocks.push(pageOut.join('\n'));
   }
 
   return pageBlocks.join('\n\n---PAGE---\n\n');
 };
 
-/**
- * Inferencia de fase de mesociclo a partir del título
- */
 const inferPhase = (title = '') => {
   const t = normalizeText(title);
+  if (t.includes('descarga') || t.includes('transicion')) return 'mantenimiento';
   if (t.includes('realizacion') || t.includes('pico') || t.includes('peaking') || t.includes('bulgaro') || t.includes('compet')) {
     return 'peaking';
   }
@@ -252,9 +311,6 @@ const inferPhase = (title = '') => {
   return 'fuerza_base';
 };
 
-/**
- * Extrae duración en semanas (ej. "Semanas 5–8" -> 4, "6 semanas" -> 6)
- */
 const inferWeeks = (title = '') => {
   const rangeMatch = title.match(/semanas?\s*(\d+)\s*[-–—a]\s*(\d+)/i);
   if (rangeMatch) {
@@ -262,6 +318,7 @@ const inferWeeks = (title = '') => {
     const end = parseInt(rangeMatch[2], 10);
     if (end >= start && end - start + 1 <= 16) return end - start + 1;
   }
+  if (/^semana\s*\d+\b/i.test(title)) return 1;
   const singleMatch = title.match(/(\d+)\s*semanas?/i);
   if (singleMatch) {
     const n = parseInt(singleMatch[1], 10);
@@ -271,10 +328,10 @@ const inferWeeks = (title = '') => {
 };
 
 /**
- * Parsea una línea de ejercicio individual (ej. "1. Sentadilla Trasera con Pausa (1 seg): 4x5 (72–77% 1RM) · VBT: 0.65–0.75 m/s")
+ * Parsea una línea de ejercicio individual
  */
 const parseExerciseEntry = (rawEntry, catalogNames = []) => {
-  const text = String(rawEntry || '').replace(/^\s*(?:\d+[.)]\s*|[-•*]\s*)/, '').trim();
+  const text = String(rawEntry || '').replace(/^\s*(?:\d+[.)]\s*|[-•*●]\s*)/, '').trim();
   if (!text) return null;
 
   // Extraer VBT
@@ -299,7 +356,7 @@ const parseExerciseEntry = (rawEntry, catalogNames = []) => {
     pct1rm = parseInt(pctSingleMatch[1], 10);
   }
 
-  // Extraer peso fijo en kg (solo si no hay % 1RM o si es balón/kettlebell explícito)
+  // Extraer peso fijo en kg (solo si no hay % 1RM)
   let fixedWeightKg = '';
   const kgRangeMatch = text.match(/(\d+(?:[.,]\d+)?)\s*[-–—]\s*(\d+(?:[.,]\d+)?)\s*kg/i);
   const kgSingleMatch = !kgRangeMatch ? text.match(/(\d+(?:[.,]\d+)?)\s*kg/i) : null;
@@ -316,21 +373,20 @@ const parseExerciseEntry = (rawEntry, catalogNames = []) => {
   }
 
   // Extraer RPE
-  const rpeMatch = text.match(/RPE\s*[:=]?\s*(\d+(?:[.,]\d+)?)/i);
+  const rpeMatch = text.match(/RPE\s*[:=]?\s*(\d+(?:[.,]\d+)?(?:\s*[-–—]\s*\d+(?:[.,]\d+)?)?)/i);
   const rpeNote = rpeMatch ? `RPE ${rpeMatch[1].replace(',', '.')}` : '';
 
-  // Extraer Series x Reps
+  // Extraer Series x Reps (incluye complejos tipo 3x(2+2) y rangos tipo 2x45-60 seg/zona)
   let sets = 3;
   let reps = '5';
   let srMatchIndex = -1;
 
-  const srMatch = text.match(/(\d+)\s*[x×]\s*(\d+(?:\s*(?:\/\s*(?:pierna|lado|brazo|c\/u)|c\/u|seg(?:\/lado)?|s\b|m(?:\/lado)?))?)/i);
+  const srMatch = text.match(/(\d+)\s*[x×]\s*(\(\d+\+\d+\)|\d+(?:[-–—]\d+)?(?:\s*(?:\/\s*(?:pierna|lado|brazo|zona|c\/u)|c\/u|seg(?:\/(?:lado|zona))?|s\b|m(?:\/lado)?))?)/i);
   if (srMatch) {
     sets = parseInt(srMatch[1], 10) || 3;
     reps = srMatch[2].replace(/\s+/g, ' ').trim();
     srMatchIndex = srMatch.index;
   } else {
-    // Casos tipo "Subir hasta Máximo Diario. Luego 2 series (Dropback) de 2 reps al 90% del MD."
     const dropMatch = text.match(/(\d+)\s*series?.*?de\s*(\d+)\s*reps?/i);
     if (dropMatch) {
       sets = parseInt(dropMatch[1], 10) || 2;
@@ -341,29 +397,27 @@ const parseExerciseEntry = (rawEntry, catalogNames = []) => {
     }
   }
 
-  // Aislar el nombre del ejercicio (antes de ":" o antes del "4x5")
+  // Aislar el nombre del ejercicio
   let rawName = text;
   const colonIdx = text.indexOf(':');
-  // Cuidado con prefijos tipo "Core: Pallof Press..." o "Movilidad: ..."
   if (colonIdx !== -1) {
     const prefix = text.slice(0, colonIdx).trim();
     const afterColon = text.slice(colonIdx + 1).trim();
-    if (/^(core|movilidad|estabilidad escapular|calentamiento|activaci[oó]n)$/i.test(prefix)) {
+    if (/^(core|movilidad|estabilidad escapular|calentamiento|activaci[oó]n|core y estabilidad|core bal[ií]stico\s*\/\s*control)$/i.test(prefix)) {
       const nextColon = afterColon.indexOf(':');
-      if (nextColon !== -1 && nextColon < 65) {
+      if (nextColon !== -1 && nextColon < 70) {
         rawName = afterColon.slice(0, nextColon).trim();
       } else {
-        const innerSr = afterColon.match(/(\d+)\s*[x×]\s*\d+/i);
+        const innerSr = afterColon.match(/(\d+)\s*[x×]\s*(?:\(\d+|\d+)/i);
         rawName = innerSr && innerSr.index > 2 ? afterColon.slice(0, innerSr.index).trim() : afterColon;
       }
-    } else if (colonIdx < 75 && (srMatchIndex === -1 || colonIdx < srMatchIndex)) {
+    } else if (colonIdx < 85 && (srMatchIndex === -1 || colonIdx < srMatchIndex)) {
       rawName = prefix;
     }
   } else if (srMatchIndex > 2) {
     rawName = text.slice(0, srMatchIndex).trim();
   }
 
-  // Limpiar posibles restos de peso/paréntesis finales del nombre
   rawName = rawName
     .replace(/\(\s*\d{2,3}\s*[-–—]?\s*\d{0,3}\s*%[^)]*\)/gi, '')
     .replace(/\b\d+(?:[.,]\d+)?\s*kg\b/gi, '')
@@ -372,7 +426,6 @@ const parseExerciseEntry = (rawEntry, catalogNames = []) => {
 
   const { matchedName, originalLabel, isCatalogMatch } = matchCatalogExercise(rawName, catalogNames);
 
-  // Construir notas con los matices útiles del PDF
   const noteParts = [];
   if (isCatalogMatch && normalizeText(matchedName) !== normalizeText(originalLabel)) {
     noteParts.push(originalLabel);
@@ -401,8 +454,7 @@ const parseExerciseEntry = (rawEntry, catalogNames = []) => {
 };
 
 /**
- * Parsea texto completo (extraído de PDF o pegado desde WhatsApp/Word)
- * en una lista estructurada de Mesociclos con sus Días/Opciones e ítems.
+ * Parsea texto estructurado (de PDF o pegado) en Mesociclos con Días ordenados y sin duplicar días partidos entre páginas.
  */
 export const parseTrainingPlanText = (rawText, catalogNames = []) => {
   const lines = String(rawText || '')
@@ -411,6 +463,7 @@ export const parseTrainingPlanText = (rawText, catalogNames = []) => {
     .map(l => l.trim());
 
   let macroTitle = '';
+  let inIndexSection = false;
   const mesocycles = [];
   let currentMeso = null;
   let currentDay = 'Día 1';
@@ -454,6 +507,21 @@ export const parseTrainingPlanText = (rawText, catalogNames = []) => {
       continue;
     }
 
+    // Saltar índice / Mapa General de los Mesociclos
+    if (/^mapa\s+general\b/i.test(line)) {
+      flushItem();
+      inIndexSection = true;
+      continue;
+    }
+    if (inIndexSection) {
+      // Salir del índice cuando empieza un MESOCICLO real (sin viñeta) o Semana real o Día real
+      if (/^(mesociclo\s*\d+|semana\s*\d+\s*\(|d[ií]a\s*\d+)/i.test(line)) {
+        inIndexSection = false;
+      } else {
+        continue;
+      }
+    }
+
     // Título de Macrociclo
     if (/^macrociclo\b/i.test(line)) {
       flushItem();
@@ -461,20 +529,27 @@ export const parseTrainingPlanText = (rawText, catalogNames = []) => {
       continue;
     }
 
-    // Línea descriptiva de planificación global
-    if (/^planificaci[oó]n\s+de\s+\d+/i.test(line)) {
+    if (/^planificaci[oó]n\s+(detallada|de\s+\d+)/i.test(line)) {
       continue;
     }
 
-    // Nuevo Mesociclo / Bloque
+    // Nuevo Mesociclo / Bloque (sin viñeta de índice)
     if (/^(mesociclo\s*\d+|bloque\s*\d+|fase\s*\d+|meso\s*\d+)\b/i.test(line)) {
       flushItem();
-      // Revisar si la siguiente línea continúa el título (ej. "8)" en línea siguiente)
       let fullTitle = line;
-      const nextLine = lines[i + 1] || '';
-      if (nextLine && nextLine.length <= 28 && !/^(foco|d[ií]a|opci[oó]n|\d+\.)/i.test(nextLine) && (/\($|[-–—]$/.test(line) || /^\d+\)$/.test(nextLine) || /^\(semanas/i.test(nextLine))) {
-        fullTitle = `${line} ${nextLine}`.replace(/\s+/g, ' ');
-        i += 1;
+      while (i + 1 < lines.length) {
+        const nextLine = lines[i + 1];
+        if (
+          nextLine &&
+          nextLine !== '---PAGE---' &&
+          !/^(foco|d[ií]a\s*\d+|semana\s*\d+|opci[oó]n|\d+[.)]\s)/i.test(nextLine) &&
+          (nextLine.length <= 55 && (nextLine === nextLine.toUpperCase() || /\(semanas|\d+\)$/i.test(nextLine) || /^—/.test(nextLine)))
+        ) {
+          fullTitle = `${fullTitle} ${nextLine}`.replace(/\s+/g, ' ');
+          i += 1;
+        } else {
+          break;
+        }
       }
       currentMeso = {
         id: `meso_${Date.now()}_${mesocycles.length}`,
@@ -491,17 +566,43 @@ export const parseTrainingPlanText = (rawText, catalogNames = []) => {
       continue;
     }
 
+    // Semana de Descarga / Transición como bloque propio (ej. "Semana 5 (Descarga y Técnica — Transición M1 a M2)")
+    if (/^semana\s*\d+\s*\(.*descarga/i.test(line)) {
+      flushItem();
+      currentMeso = {
+        id: `meso_${Date.now()}_${mesocycles.length}`,
+        selected: true,
+        name: line,
+        phase: 'mantenimiento',
+        weeks: 1,
+        isDeloadBlock: true,
+        focus: 'Semana de descarga y refinamiento técnico.',
+        items: []
+      };
+      mesocycles.push(currentMeso);
+      currentDay = 'Día 1';
+      currentOption = '';
+      continue;
+    }
+
+    // Encabezado de Semana dentro de un mesociclo (ej. "Semana 1 (Opción A)", "Semana 2 (Opción B)")
+    if (/^semana\s*\d+\b/i.test(line)) {
+      flushItem();
+      const optMatch = line.match(/(opci[oó]n\s+[a-z0-9]+)/i);
+      currentOption = optMatch ? optMatch[1].replace(/^opci[oó]n/i, 'Opción').trim() : '';
+      continue;
+    }
+
     // Línea de Foco / Notas del mesociclo
     if (/^(foco|objetivo|nota)\s*:/i.test(line)) {
       flushItem();
       const meso = ensureMeso();
       let focusText = line;
-      // Si la siguiente línea continúa el foco (no es Día ni Opción ni ejercicio numerado)
       const nextLine = lines[i + 1] || '';
       if (
         nextLine &&
         nextLine !== '---PAGE---' &&
-        !/^(d[ií]a\s*\d+|sesi[oó]n\s*\d+|opci[oó]n\s*[a-z0-9]|mesociclo|\d+[.)]\s)/i.test(nextLine)
+        !/^(d[ií]a\s*\d+|sesi[oó]n\s*\d+|semana\s*\d+|opci[oó]n\s*[a-z0-9]|mesociclo|\d+[.)]\s)/i.test(nextLine)
       ) {
         focusText = `${focusText} ${nextLine}`;
         i += 1;
@@ -514,39 +615,40 @@ export const parseTrainingPlanText = (rawText, catalogNames = []) => {
     if (/^(d[ií]a\s*\d+|sesi[oó]n\s*\d+|lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado)\b/i.test(line)) {
       flushItem();
       let dayTitle = line;
-      // Si el paréntesis quedó abierto y continúa en la siguiente línea
       const openCount = (dayTitle.match(/\(/g) || []).length;
       const closeCount = (dayTitle.match(/\)/g) || []).length;
-      if (openCount > closeCount && lines[i + 1] && !/^(opci[oó]n|\d+[.)])/i.test(lines[i + 1])) {
+      if (openCount > closeCount && lines[i + 1] && !/^(opci[oó]n|semana|\d+[.)])/i.test(lines[i + 1])) {
         dayTitle = `${dayTitle} ${lines[i + 1]}`;
         i += 1;
       }
-      // Acortar título de día si es muy largo manteniendo "Día X"
       const shortDayMatch = dayTitle.match(/^(d[ií]a\s*\d+|sesi[oó]n\s*\d+|lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado)/i);
       currentDay = shortDayMatch ? shortDayMatch[1].replace(/\s+/g, ' ') : dayTitle.slice(0, 32);
-      currentOption = '';
+      // Si el PDF usa "Día 1..Día 28" secuenciales, NO añadir "· Opción A" porque cada Día ya es único
+      const dayNumMatch = currentDay.match(/\d+/);
+      if (dayNumMatch && parseInt(dayNumMatch[0], 10) >= 3) {
+        currentOption = '';
+      }
       continue;
     }
 
-    // Encabezado de Opción (ej. "OPCIÓN A", "OPCIÓN B")
+    // Encabezado de Opción suelto (ej. "OPCIÓN A", "OPCIÓN B")
     if (/^opci[oó]n\s+[a-z0-9]+$/i.test(line)) {
       flushItem();
       currentOption = line.replace(/^opci[oó]n/i, 'Opción').trim();
       continue;
     }
 
-    // Inicio de un ejercicio numerado ("1. ...", "2) ...") o viñeta ("- ...", "• ...")
+    // Inicio de un ejercicio numerado ("1. ...", "2) ...")
     if (/^(\d+[.)]\s+|[-•*]\s+)/.test(line)) {
       flushItem();
       currentItemBuffer = line;
       continue;
     }
 
-    // Si estamos dentro de un ejercicio numerado, la línea es continuación del ejercicio
+    // Continuación de ejercicio numerado en línea siguiente
     if (currentItemBuffer) {
       currentItemBuffer = `${currentItemBuffer} ${line}`;
     } else if (/(\d+\s*[x×]\s*\d+|%\s*1rm|kg\b|m\/s)/i.test(line)) {
-      // Línea de ejercicio sin numeración pero con patrón de carga/series
       currentItemBuffer = line;
       flushItem();
     }
@@ -554,8 +656,38 @@ export const parseTrainingPlanText = (rawText, catalogNames = []) => {
 
   flushItem();
 
-  // Filtrar mesociclos vacíos
-  const validMesos = mesocycles.filter(m => m.items.length > 0);
+  // Filtrar mesociclos vacíos y ordenar los días de cada mesociclo numéricamente (Día 1, Día 2, Día 3...)
+  const validMesos = mesocycles
+    .filter(m => m.items.length > 0)
+    .map(m => {
+      // Si un mesociclo tiene días secuenciales Día 1..Día 8 (ya distintos), limpiar sufijo "· Opción A" de Día 1 y 2 también
+      const uniqueBaseDays = new Set(m.items.map(it => it.day.replace(/\s*·\s*Opci[oó]n\s+[A-Z0-9]+/i, '').trim()));
+      const hasSequentialDays = Array.from(uniqueBaseDays).some(d => {
+        const num = parseInt((d.match(/\d+/) || ['0'])[0], 10);
+        return num >= 3;
+      });
+      const normalizedItems = hasSequentialDays
+        ? m.items.map(it => ({ ...it, day: it.day.replace(/\s*·\s*Opci[oó]n\s+[A-Z0-9]+/i, '').trim() }))
+        : m.items;
+
+      // Agrupar y ordenar días por número natural (une Día 7 de pág 2 + pág 3 en el mismo bloque!)
+      const dayGroups = new Map();
+      normalizedItems.forEach(it => {
+        if (!dayGroups.has(it.day)) dayGroups.set(it.day, []);
+        dayGroups.get(it.day).push(it);
+      });
+      const sortedDayKeys = Array.from(dayGroups.keys()).sort((a, b) =>
+        a.localeCompare(b, 'es', { numeric: true, sensitivity: 'base' })
+      );
+      const orderedItems = [];
+      sortedDayKeys.forEach(k => orderedItems.push(...dayGroups.get(k)));
+
+      return {
+        ...m,
+        items: orderedItems
+      };
+    });
+
   return {
     macroTitle,
     mesocycles: validMesos
