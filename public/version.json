@@ -1,8 +1,8 @@
 {
-  "latestVersion": "2.6.14",
+  "latestVersion": "2.6.15",
   "releaseDate": "2026-12-18",
   "downloadUrl": "https://maximapotencia.web.app/descargar",
   "apkUrl": "https://maximapotencia.web.app/descargar",
   "mandatory": false,
-  "releaseNotes": "• Selector de días exactos de la semana (Lun–Dom) al importar sesiones desde PDF o texto.\n• Reprogramación de sesiones en el calendario mediante Drag & Drop (y botón Mover fecha en móvil), guardada de forma individual por atleta sin afectar al resto del grupo.\n• Check instantáneo en 1 clic por sesión, filtro real por Semana en Mesociclos y +15 ejercicios nuevos en el catálogo."
+  "releaseNotes": "• Los atletas ahora ven todos los registros, grupos, KPIs del Dashboard y Ranking 8D de su gimnasio en modo solo lectura (editando solo su propia ficha y registros).\n• Selector de días exactos (Lun–Dom) al importar PDF y reprogramación de sesiones por Drag & Drop / Mover fecha individual por atleta.\n• Check instantáneo en 1 clic por sesión y filtro real por Semana en Mesociclos."
 }
