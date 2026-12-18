@@ -16,8 +16,17 @@ import {
   Clock,
   Gauge,
   CheckSquare,
-  Square
+  Square,
+  TrendingUp,
+  ShieldAlert
 } from 'lucide-react';
+
+const JUSTIFY_REASONS = [
+  'Partido / Competencia',
+  'Molestia / Lesión',
+  'Viaje / Estudio',
+  'Descanso técnico'
+];
 
 const normalizeExerciseName = (ex) => {
   if (!ex) return '';
@@ -46,7 +55,8 @@ export const SessionExecutionModal = ({ session, isOpen, onClose }) => {
     isSuperAdmin,
     canInviteInActiveGym,
     isFreeSoloPlan,
-    toggleSessionCompletion
+    toggleSessionCompletion,
+    addRMRecord
   } = useApp();
 
   const isStaffInActiveGym = Boolean(isSuperAdmin || canInviteInActiveGym || isFreeSoloPlan);
@@ -55,6 +65,10 @@ export const SessionExecutionModal = ({ session, isOpen, onClose }) => {
   const [sRpeInput, setSRpeInput] = useState('');
   const [notesInput, setNotesInput] = useState('');
   const [busyId, setBusyId] = useState(null);
+  const [quickRmTarget, setQuickRmTarget] = useState(null); // { key, exercise }
+  const [quickRmWeight, setQuickRmWeight] = useState('');
+  const [quickRmReps, setQuickRmReps] = useState('1');
+  const [showJustifyPicker, setShowJustifyPicker] = useState(false);
 
   const sessionAttendees = useMemo(() => {
     if (!session) return [];
@@ -151,13 +165,62 @@ export const SessionExecutionModal = ({ session, isOpen, onClose }) => {
     setBusyId(athleteId);
     try {
       await toggleSessionCompletion(session.id, athleteId, {
+        status: nextCompleted ? 'completed' : 'pending',
         completed: nextCompleted,
+        justified: false,
         completedDate: toLocalISODate(new Date()),
         completedBlocks: nextCompleted ? allBlockKeys : [],
         sRpe: athleteId === currentAthlete?.id && sRpeInput ? Number(sRpeInput) : (existing?.sRpe || null),
         notes: athleteId === currentAthlete?.id ? notesInput.trim() : (existing?.notes || ''),
         silent: false
       });
+      setShowJustifyPicker(false);
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleJustifySession = async (reason) => {
+    if (!currentAthlete) return;
+    setBusyId('justify');
+    try {
+      await toggleSessionCompletion(session.id, currentAthlete.id, {
+        status: 'justified',
+        completed: false,
+        justified: true,
+        justifyReason: reason,
+        completedDate: toLocalISODate(new Date()),
+        completedBlocks: [],
+        sRpe: null,
+        notes: notesInput.trim(),
+        silent: false
+      });
+      setShowJustifyPicker(false);
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleSaveQuickRM = async (exerciseName) => {
+    if (!currentAthlete || !addRMRecord) return;
+    const w = parseFloat(quickRmWeight);
+    const r = Math.max(1, parseInt(quickRmReps, 10) || 1);
+    if (!w || w <= 0) return;
+    const estimated1RM = r === 1 ? w : Math.round((w * (1 + r / 30)) * 2) / 2;
+    setBusyId('quick_rm');
+    try {
+      const ok = await addRMRecord({
+        userId: currentAthlete.id,
+        exercise: exerciseName,
+        weight: estimated1RM,
+        date: toLocalISODate(new Date()),
+        notes: r > 1 ? `Calculado desde sesión (${w} kg × ${r} reps)` : `Actualizado desde sesión (${session.title || 'Sesión'})`
+      });
+      if (ok) {
+        setQuickRmTarget(null);
+        setQuickRmWeight('');
+        setQuickRmReps('1');
+      }
     } finally {
       setBusyId(null);
     }
@@ -165,6 +228,7 @@ export const SessionExecutionModal = ({ session, isOpen, onClose }) => {
 
   const sessionDateFormatted = formatShortDate(session.date);
   const isCurrentDone = Boolean(currentCompletion?.completed);
+  const isCurrentJustified = Boolean(currentCompletion?.justified || currentCompletion?.status === 'justified');
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-in fade-in duration-150">
@@ -268,6 +332,11 @@ export const SessionExecutionModal = ({ session, isOpen, onClose }) => {
                       <CheckCircle2 className="w-4 h-4 shrink-0" />
                       <span>Cumplida {formatShortDate(currentCompletion.completedDate)}</span>
                     </span>
+                  ) : isCurrentJustified ? (
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sky-500/15 border border-sky-500/40 text-sky-300 text-xs font-extrabold">
+                      <ShieldAlert className="w-4 h-4 shrink-0" />
+                      <span>Justificada: {currentCompletion.justifyReason || 'Justificada'}</span>
+                    </span>
                   ) : (
                     <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500/15 border border-amber-500/35 text-amber-300 text-xs font-bold">
                       <Clock className="w-3.5 h-3.5 shrink-0" />
@@ -355,10 +424,69 @@ export const SessionExecutionModal = ({ session, isOpen, onClose }) => {
                                       <p className={`text-xs sm:text-sm font-extrabold ${isBlockDone ? 'text-emerald-300 line-through decoration-emerald-500/60' : 'text-white'}`}>
                                         {exName}
                                       </p>
-                                      <span className="text-[10px] font-mono text-slate-400">
-                                        {best1RM > 0 ? `1RM: ${best1RM} kg` : 'Sin 1RM registrado'}
-                                      </span>
+                                      <div className="flex items-center gap-2">
+                                        <span className="text-[10px] font-mono text-slate-400">
+                                          {best1RM > 0 ? `1RM: ${best1RM} kg` : 'Sin 1RM'}
+                                        </span>
+                                        {currentAthlete && (
+                                          <button
+                                            type="button"
+                                            onClick={() => {
+                                              const k = `${blockKey}_${eIdx}`;
+                                              if (quickRmTarget?.key === k) {
+                                                setQuickRmTarget(null);
+                                              } else {
+                                                setQuickRmTarget({ key: k, exercise: exName });
+                                                setQuickRmWeight(best1RM > 0 ? String(best1RM) : '');
+                                                setQuickRmReps('1');
+                                              }
+                                            }}
+                                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-[10px] font-extrabold text-amber-300 transition-colors"
+                                            title="Registrar peso real levantado o actualizar 1RM sin salir"
+                                          >
+                                            <TrendingUp className="w-3 h-3 shrink-0" />
+                                            <span>Actualizar 1RM</span>
+                                          </button>
+                                        )}
+                                      </div>
                                     </div>
+
+                                    {quickRmTarget?.key === `${blockKey}_${eIdx}` && (
+                                      <div className="p-2 rounded-lg bg-slate-950 border border-amber-500/40 flex flex-wrap items-center gap-2 text-xs">
+                                        <span className="text-[10px] font-bold text-amber-300">Peso real (kg):</span>
+                                        <input
+                                          type="number"
+                                          step="0.5"
+                                          min="1"
+                                          value={quickRmWeight}
+                                          onChange={e => setQuickRmWeight(e.target.value)}
+                                          placeholder="Ej. 105"
+                                          className="w-20 bg-slate-900 border border-slate-700 rounded-md px-2 py-1 text-xs font-mono text-white text-center"
+                                        />
+                                        <span className="text-[10px] font-bold text-slate-400">Reps:</span>
+                                        <input
+                                          type="number"
+                                          min="1"
+                                          max="15"
+                                          value={quickRmReps}
+                                          onChange={e => setQuickRmReps(e.target.value)}
+                                          className="w-14 bg-slate-900 border border-slate-700 rounded-md px-2 py-1 text-xs font-mono text-white text-center"
+                                        />
+                                        {parseFloat(quickRmWeight) > 0 && parseInt(quickRmReps, 10) > 1 && (
+                                          <span className="text-[10px] font-mono text-emerald-300">
+                                            ≈ {Math.round((parseFloat(quickRmWeight) * (1 + parseInt(quickRmReps, 10) / 30)) * 2) / 2} kg (1RM)
+                                          </span>
+                                        )}
+                                        <button
+                                          type="button"
+                                          disabled={busyId === 'quick_rm' || !parseFloat(quickRmWeight)}
+                                          onClick={() => handleSaveQuickRM(exName)}
+                                          className="ml-auto px-2.5 py-1 rounded-md bg-amber-500 hover:bg-amber-400 disabled:opacity-40 text-slate-950 text-[11px] font-black"
+                                        >
+                                          Guardar 1RM
+                                        </button>
+                                      </div>
+                                    )}
 
                                     {isVariable ? (
                                       <div className="flex flex-wrap gap-1.5 pt-0.5">
@@ -540,6 +668,7 @@ export const SessionExecutionModal = ({ session, isOpen, onClose }) => {
                   {sessionAttendees.map(ath => {
                     const comp = completionsMap[ath.id];
                     const done = Boolean(comp?.completed);
+                    const justified = Boolean(comp?.justified || comp?.status === 'justified');
                     const blocksDoneCount = Array.isArray(comp?.completedBlocks) ? comp.completedBlocks.length : 0;
 
                     return (
@@ -548,13 +677,17 @@ export const SessionExecutionModal = ({ session, isOpen, onClose }) => {
                         className={`flex items-center justify-between gap-3 p-3 rounded-xl border transition-all ${
                           done
                             ? 'bg-emerald-950/15 border-emerald-500/35'
-                            : 'bg-slate-950/70 border-slate-800'
+                            : justified
+                              ? 'bg-sky-950/15 border-sky-500/35'
+                              : 'bg-slate-950/70 border-slate-800'
                         }`}
                       >
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-2">
                             {done ? (
                               <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                            ) : justified ? (
+                              <ShieldAlert className="w-4 h-4 text-sky-400 shrink-0" />
                             ) : (
                               <Circle className="w-4 h-4 text-slate-600 shrink-0" />
                             )}
@@ -564,6 +697,10 @@ export const SessionExecutionModal = ({ session, isOpen, onClose }) => {
                             {done ? (
                               <span className="text-emerald-300 font-semibold">
                                 Completada el {formatShortDate(comp.completedDate)}
+                              </span>
+                            ) : justified ? (
+                              <span className="text-sky-300 font-semibold">
+                                Justificada ({comp.justifyReason || 'Justificada'}) · {formatShortDate(comp.completedDate)}
                               </span>
                             ) : (
                               <span className="text-amber-400/90">Pendiente</span>
@@ -621,6 +758,31 @@ export const SessionExecutionModal = ({ session, isOpen, onClose }) => {
         <div className="shrink-0 px-5 py-3.5 border-t border-slate-800 bg-slate-950/80 flex flex-wrap items-center justify-between gap-3">
           {activeTab === 'execution' && currentAthlete ? (
             <>
+              {/* Selector rápido de motivo al justificar */}
+              {showJustifyPicker && (
+                <div className="w-full flex flex-wrap items-center gap-1.5 pb-2 border-b border-slate-800">
+                  <span className="text-[10px] font-black uppercase text-sky-400 mr-1">Motivo:</span>
+                  {JUSTIFY_REASONS.map(reason => (
+                    <button
+                      key={reason}
+                      type="button"
+                      disabled={busyId === 'justify'}
+                      onClick={() => handleJustifySession(reason)}
+                      className="px-2.5 py-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/30 border border-sky-500/40 text-[11px] font-bold text-sky-200 transition-colors"
+                    >
+                      {reason}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() => setShowJustifyPicker(false)}
+                    className="ml-auto text-[11px] text-slate-400 hover:text-white px-2 py-1"
+                  >
+                    Cancelar
+                  </button>
+                </div>
+              )}
+
               <div className="flex items-center gap-2">
                 <Activity className="w-4 h-4 text-sky-400 shrink-0" />
                 <label className="text-[11px] font-bold text-slate-300 whitespace-nowrap">
@@ -637,23 +799,41 @@ export const SessionExecutionModal = ({ session, isOpen, onClose }) => {
                 />
               </div>
 
-              <button
-                type="button"
-                disabled={busyId === currentAthlete.id}
-                onClick={() => handleToggleWholeSession(currentAthlete.id, !isCurrentDone)}
-                className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-black transition-all active:scale-95 ${
-                  isCurrentDone
-                    ? 'bg-slate-800 hover:bg-red-900/40 text-slate-200 hover:text-red-300 border border-slate-700'
-                    : 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-lg shadow-emerald-900/30'
-                }`}
-              >
-                <CheckCircle2 className="w-4 h-4 shrink-0" />
-                <span>
-                  {isCurrentDone
-                    ? 'Desmarcar Cumplimiento'
-                    : 'Marcar Sesión Completada (Hoy)'}
-                </span>
-              </button>
+              <div className="flex items-center gap-2">
+                {!isCurrentDone && (
+                  <button
+                    type="button"
+                    onClick={() => setShowJustifyPicker(prev => !prev)}
+                    className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold border transition-all ${
+                      isCurrentJustified
+                        ? 'bg-sky-500/20 border-sky-400 text-sky-200'
+                        : 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-300'
+                    }`}
+                    title="Marcar sesión como justificada (partido, viaje o molestia) sin afectar adherencia"
+                  >
+                    <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
+                    <span>Justificar</span>
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  disabled={busyId === currentAthlete.id}
+                  onClick={() => handleToggleWholeSession(currentAthlete.id, !isCurrentDone)}
+                  className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-black transition-all active:scale-95 ${
+                    isCurrentDone
+                      ? 'bg-slate-800 hover:bg-red-900/40 text-slate-200 hover:text-red-300 border border-slate-700'
+                      : 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-lg shadow-emerald-900/30'
+                  }`}
+                >
+                  <CheckCircle2 className="w-4 h-4 shrink-0" />
+                  <span>
+                    {isCurrentDone
+                      ? 'Desmarcar Cumplimiento'
+                      : 'Marcar Sesión Completada (Hoy)'}
+                  </span>
+                </button>
+              </div>
             </>
           ) : (
             <div className="w-full flex items-center justify-between">

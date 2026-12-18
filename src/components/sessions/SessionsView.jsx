@@ -33,7 +33,8 @@ import {
   PlayCircle,
   Circle,
   GripVertical,
-  CalendarClock
+  CalendarClock,
+  ShieldAlert
 } from 'lucide-react';
 
 const WEEKDAYS_ES = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
@@ -333,20 +334,27 @@ export const SessionsView = () => {
     }
 
     let completed = 0;
+    let justified = 0;
     let nextPending = null;
     for (const s of chronologicalSessions) {
       const comps = (s.completions && typeof s.completions === 'object') ? s.completions : {};
-      const isDone = Boolean(comps[checklistAthlete.id]?.completed);
+      const entry = comps[checklistAthlete.id];
+      const isDone = Boolean(entry?.completed);
+      const isJust = Boolean(entry?.justified || entry?.status === 'justified');
       if (isDone) {
         completed += 1;
+      } else if (isJust) {
+        justified += 1;
       } else if (!nextPending) {
         nextPending = s;
       }
     }
+    const effectiveTotal = Math.max(0, total - justified);
     return {
       total,
       completed,
-      pct: total > 0 ? Math.round((completed / total) * 100) : 0,
+      justified,
+      pct: effectiveTotal > 0 ? Math.round((completed / effectiveTotal) * 100) : (completed > 0 ? 100 : 0),
       nextPending
     };
   }, [chronologicalSessions, checklistAthlete, athletes]);
@@ -1126,6 +1134,9 @@ export const SessionsView = () => {
                     </p>
                     <p className="text-xs text-slate-400 mt-0.5">
                       {checklistStats.completed} de {checklistStats.total} sesiones completadas ({checklistStats.pct}%)
+                      {checklistStats.justified > 0 && (
+                        <span className="text-sky-300 font-semibold"> · {checklistStats.justified} justificada(s)</span>
+                      )}
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2.5">
@@ -1189,16 +1200,17 @@ export const SessionsView = () => {
                   const comps = (s.completions && typeof s.completions === 'object') ? s.completions : {};
                   const compEntry = checklistAthlete ? comps[checklistAthlete.id] : null;
                   const isDone = Boolean(compEntry?.completed);
+                  const isJustified = Boolean(compEntry?.justified || compEntry?.status === 'justified');
                   const isNext = checklistStats.nextPending?.id === s.id;
-                  const schedIso = toLocalISODate(parseLocalDate(s.date));
-                  const isOverdue = !isDone && schedIso < todayISO;
+                  const schedIso = toLocalISODate(parseLocalDate(getEffectiveSessionDate(s)));
+                  const isOverdue = !isDone && !isJustified && schedIso < todayISO;
 
                   const attendeeIds = Array.isArray(s.attendees) && s.attendees.length > 0
                     ? s.attendees
                     : (athletes || []).map(a => a.id);
                   const teamDoneCount = attendeeIds.filter(id => comps[id]?.completed).length;
 
-                  const schedStr = parseLocalDate(s.date).toLocaleDateString('es-ES', {
+                  const schedStr = parseLocalDate(getEffectiveSessionDate(s)).toLocaleDateString('es-ES', {
                     day: '2-digit',
                     month: 'short',
                     year: 'numeric'
@@ -1218,7 +1230,9 @@ export const SessionsView = () => {
                           ? 'bg-amber-500/5'
                           : isDone
                             ? 'bg-emerald-950/10'
-                            : 'hover:bg-slate-800/40'
+                            : isJustified
+                              ? 'bg-sky-950/15'
+                              : 'hover:bg-slate-800/40'
                       }`}
                     >
                       <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
@@ -1227,11 +1241,11 @@ export const SessionsView = () => {
                           disabled={checklistBusyId === s.id}
                           onClick={() => handleQuickChecklistToggle(s)}
                           className={`mt-0.5 sm:mt-0 shrink-0 transition-transform active:scale-90 ${
-                            isDone ? 'text-emerald-400' : isNext ? 'text-amber-400' : 'text-slate-600 hover:text-slate-300'
+                            isDone ? 'text-emerald-400' : isJustified ? 'text-sky-400' : isNext ? 'text-amber-400' : 'text-slate-600 hover:text-slate-300'
                           }`}
                           title={checklistAthlete ? (isDone ? 'Desmarcar sesión' : 'Marcar sesión cumplida hoy') : 'Ver cumplimiento del equipo'}
                         >
-                          {isDone ? <CheckCircle2 className="w-5 h-5" /> : <Circle className="w-5 h-5" />}
+                          {isDone ? <CheckCircle2 className="w-5 h-5" /> : isJustified ? <ShieldAlert className="w-5 h-5" /> : <Circle className="w-5 h-5" />}
                         </button>
 
                         <span className={`shrink-0 px-2 py-0.5 rounded-md font-mono text-[11px] font-black ${
@@ -1259,6 +1273,11 @@ export const SessionsView = () => {
                             {isNext && (
                               <span className="px-2 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/50 text-[10px] font-black text-amber-300">
                                 Siguiente
+                              </span>
+                            )}
+                            {isJustified && (
+                              <span className="px-2 py-0.5 rounded-full bg-sky-500/15 border border-sky-400/40 text-[10px] font-bold text-sky-300">
+                                Justificada{compEntry?.justifyReason ? `: ${compEntry.justifyReason}` : ''}
                               </span>
                             )}
                             {isOverdue && !isNext && (

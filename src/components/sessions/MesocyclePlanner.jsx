@@ -20,7 +20,8 @@ import {
   X,
   ClipboardCheck,
   FileUp,
-  BatteryCharging
+  BatteryCharging,
+  Copy
 } from 'lucide-react';
 
 const PHASE_PRESETS = [
@@ -61,7 +62,10 @@ export const MesocyclePlanner = () => {
     addMesocycle,
     updateMesocycle,
     deleteMesocycle,
+    cloneMesocycleToGym,
     toggleMesocycleDayCompletion,
+    allowedGyms = [],
+    activeGymId,
     linkedAthlete,
     isSuperAdmin,
     canInviteInActiveGym,
@@ -76,6 +80,15 @@ export const MesocyclePlanner = () => {
   const [previewAthleteId, setPreviewAthleteId] = useState('');
   const [selectedWeek, setSelectedWeek] = useState(1);
   const [busyKey, setBusyKey] = useState(null);
+  const [showCloneBar, setShowCloneBar] = useState(false);
+  const [cloneTargetGymId, setCloneTargetGymId] = useState('');
+  const [cloneStartDate, setCloneStartDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [cloning, setCloning] = useState(false);
+
+  const otherGyms = useMemo(
+    () => (allowedGyms || []).filter(g => g.id !== activeGymId),
+    [allowedGyms, activeGymId]
+  );
 
   // Formulario nuevo mesociclo
   const [name, setName] = useState('');
@@ -737,25 +750,95 @@ export const MesocyclePlanner = () => {
                   </div>
 
                   {isStaffInActiveGym ? (
-                    <button
-                      type="button"
-                      onClick={handleToggleDeloadOnActive}
-                      className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition-all ${
-                        hasDeloadWeek
-                          ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/25'
-                          : 'bg-slate-950 border-slate-700 text-slate-300 hover:border-emerald-500/50 hover:text-emerald-300'
-                      }`}
-                      title="Activar o desactivar semana extra de descarga al 50% de series"
-                    >
-                      <BatteryCharging className="w-3.5 h-3.5 shrink-0" />
-                      <span>{hasDeloadWeek ? `Sem ${deloadWeekNumber} Descarga: ON` : `+ Añadir Sem ${deloadWeekNumber} Descarga`}</span>
-                    </button>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {otherGyms.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowCloneBar(prev => !prev);
+                            if (!cloneTargetGymId && otherGyms[0]) setCloneTargetGymId(otherGyms[0].id);
+                          }}
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition-all ${
+                            showCloneBar
+                              ? 'bg-sky-500/20 border-sky-400 text-sky-200'
+                              : 'bg-slate-950 border-slate-700 text-slate-300 hover:border-sky-500/50 hover:text-sky-300'
+                          }`}
+                          title="Clonar este mesociclo a otra sede cambiando solo la fecha de inicio"
+                        >
+                          <Copy className="w-3.5 h-3.5 shrink-0" />
+                          <span>Clonar a otra sede</span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={handleToggleDeloadOnActive}
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition-all ${
+                          hasDeloadWeek
+                            ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/25'
+                            : 'bg-slate-950 border-slate-700 text-slate-300 hover:border-emerald-500/50 hover:text-emerald-300'
+                        }`}
+                        title="Activar o desactivar semana extra de descarga al 50% de series"
+                      >
+                        <BatteryCharging className="w-3.5 h-3.5 shrink-0" />
+                        <span>{hasDeloadWeek ? `Sem ${deloadWeekNumber} Descarga: ON` : `+ Añadir Sem ${deloadWeekNumber} Descarga`}</span>
+                      </button>
+                    </div>
                   ) : (
                     <span className="text-[11px] text-slate-400">
                       Marca cada día al finalizar para registrar tu fecha real de cumplimiento.
                     </span>
                   )}
                 </div>
+
+                {/* Barra rápida para Clonar este Mesociclo a otra sede en 1 clic */}
+                {showCloneBar && isStaffInActiveGym && otherGyms.length > 0 && (
+                  <div className="p-3 rounded-xl bg-sky-950/25 border border-sky-500/40 flex flex-wrap items-center justify-between gap-2.5 text-xs">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-[11px] font-black text-sky-300 flex items-center gap-1.5">
+                        <Building2 className="w-4 h-4 shrink-0" />
+                        <span>Clonar a:</span>
+                      </span>
+                      <select
+                        value={cloneTargetGymId}
+                        onChange={e => setCloneTargetGymId(e.target.value)}
+                        className="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs font-bold text-white"
+                      >
+                        {otherGyms.map(g => (
+                          <option key={g.id} value={g.id}>{g.name}</option>
+                        ))}
+                      </select>
+                      <span className="text-[11px] text-slate-400">Inicio:</span>
+                      <input
+                        type="date"
+                        value={cloneStartDate}
+                        onChange={e => setCloneStartDate(e.target.value)}
+                        className="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-xs text-white"
+                      />
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        disabled={cloning || !cloneTargetGymId}
+                        onClick={async () => {
+                          setCloning(true);
+                          const ok = await cloneMesocycleToGym(activeMeso, cloneTargetGymId, cloneStartDate);
+                          setCloning(false);
+                          if (ok) setShowCloneBar(false);
+                        }}
+                        className="px-3.5 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-white text-xs font-black"
+                      >
+                        {cloning ? 'Clonando...' : 'Clonar ahora'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setShowCloneBar(false)}
+                        className="p-1.5 text-slate-400 hover:text-white"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+                )}
 
                 {/* Aviso de Semana de Descarga Activa */}
                 {isDeloadWeek && (

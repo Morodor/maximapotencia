@@ -1,6 +1,7 @@
 import React, { useMemo, useState, useRef } from 'react';
 import { useApp } from '../../context/AppContext';
 import { extractStructuredTextFromPdf, parseTrainingPlanText } from '../../utils/pdfPlanParser';
+import { downloadOfficialExcelTemplate, parseExcelOrCsvPlan } from '../../utils/excelPlanParser';
 import { toLocalISODate, parseLocalDate } from '../../utils/dateUtils';
 import { ExerciseSearchSelect } from '../common/ExerciseSearchSelect';
 import {
@@ -18,7 +19,9 @@ import {
   Sparkles,
   AlertCircle,
   Loader2,
-  Check
+  Check,
+  FileSpreadsheet,
+  Download
 } from 'lucide-react';
 
 export const PlanImportModal = ({ isOpen, onClose, defaultImportMode = 'mesocycles', onImported = null }) => {
@@ -142,17 +145,31 @@ export const PlanImportModal = ({ isOpen, onClose, defaultImportMode = 'mesocycl
   const processFile = async (file) => {
     if (!file || isParsing) return;
     const lowerName = (file.name || '').toLowerCase();
+    const isExcel = lowerName.endsWith('.xlsx') || lowerName.endsWith('.xls') || lowerName.endsWith('.csv');
     const isPdf = file.type === 'application/pdf' || lowerName.endsWith('.pdf');
     const isTxt = file.type === 'text/plain' || lowerName.endsWith('.txt');
 
-    if (!isPdf && !isTxt) {
-      setParseError('Formato no soportado. Arrastra o selecciona un archivo PDF (.pdf) o texto (.txt).');
+    if (!isExcel && !isPdf && !isTxt) {
+      setParseError('Formato no soportado. Arrastra o selecciona un archivo Excel (.xlsx / .csv), PDF (.pdf) o texto (.txt).');
       return;
     }
 
     setIsParsing(true);
     setParseError('');
     try {
+      if (isExcel) {
+        const result = await parseExcelOrCsvPlan(file, allExerciseNames);
+        if (!result.mesocycles || result.mesocycles.length === 0) {
+          setParseError('No se encontraron filas de ejercicios en el Excel/CSV. Descarga la Plantilla Oficial para ver el formato exacto.');
+          return;
+        }
+        setParsedMesos(result.mesocycles);
+        setFileName(file.name);
+        setImportMode(defaultImportMode);
+        setActiveTab('preview');
+        return;
+      }
+
       const text = isTxt ? await file.text() : await extractStructuredTextFromPdf(file);
       if (!text || text.trim().length < 15) {
         setParseError('El PDF parece ser una imagen escaneada sin capa de texto. Copia y pega el texto en el cuadro inferior.');
@@ -293,6 +310,7 @@ export const PlanImportModal = ({ isOpen, onClose, defaultImportMode = 'mesocycl
             notes: m.focus || '',
             items: m.items.map(it => ({
               day: it.day || 'Día 1',
+              ...(it.week ? { week: Number(it.week) } : {}),
               exercise: it.exercise,
               sets: Number(it.sets) || 3,
               reps: String(it.reps || '5'),
@@ -327,7 +345,9 @@ export const PlanImportModal = ({ isOpen, onClose, defaultImportMode = 'mesocycl
         for (const m of selectedMesos) {
           const grouped = buildGroupedSessionsForMeso(m);
           for (const [dayLabel, dayItems] of grouped) {
-            const scheduledDate = getNextScheduledDateISO();
+            // Si el Excel traía una fecha exacta en la columna Fecha, respetarla; si no, calcular según días Lun-Dom
+            const explicitDate = dayItems.find(it => it.date && /^\d{4}-\d{2}-\d{2}$/.test(it.date))?.date || '';
+            const scheduledDate = explicitDate || getNextScheduledDateISO();
 
             const shortMeso = m.name.split(':')[0].trim();
             const title = selectedMesos.length > 1
@@ -336,7 +356,7 @@ export const PlanImportModal = ({ isOpen, onClose, defaultImportMode = 'mesocycl
 
             const blocks = dayItems.map((it, idx) => ({
               id: `blk_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 6)}`,
-              supersetTag: it._optTag || '',
+              supersetTag: it.supersetTag || it._optTag || '',
               exercises: [it.exercise],
               sets: Number(it.sets) || 3,
               reps: String(it.reps || '5'),
@@ -390,13 +410,13 @@ export const PlanImportModal = ({ isOpen, onClose, defaultImportMode = 'mesocycl
           <div className="min-w-0">
             <div className="flex items-center gap-2 text-[11px] font-bold text-amber-400 uppercase tracking-wider">
               <FileUp className="w-4 h-4 shrink-0" />
-              <span>Importador Inteligente de Planes (PDF / Texto)</span>
+              <span>Importador Inteligente de Planes (Excel / CSV / PDF / Texto)</span>
             </div>
             <h3 className="text-base sm:text-lg font-black text-white truncate mt-0.5">
-              Leer PDF y crear Mesociclos o Sesiones automáticamente
+              Cargar Excel o PDF y crear Mesociclos o Sesiones automáticamente
             </h3>
             <p className="text-xs text-slate-400 mt-0.5">
-              Procesamiento 100% local y gratuito. Detecta columnas, días, opciones A/B, % 1RM y objetivos VBT.
+              100% local y gratuito. Soporta plantillas Excel (.xlsx / .csv) sin errores y PDFs multi-columna.
             </p>
           </div>
           <button
@@ -421,7 +441,7 @@ export const PlanImportModal = ({ isOpen, onClose, defaultImportMode = 'mesocycl
             }`}
           >
             <FileUp className="w-3.5 h-3.5 shrink-0" />
-            <span>1. Cargar PDF o Texto</span>
+            <span>1. Cargar Excel, PDF o Texto</span>
           </button>
           <button
             type="button"
@@ -442,7 +462,30 @@ export const PlanImportModal = ({ isOpen, onClose, defaultImportMode = 'mesocycl
         <div className="flex-1 overflow-y-auto custom-scrollbar p-5 space-y-4">
           {activeTab === 'source' ? (
             <>
-              {/* Selector de archivo PDF con Arrastrar y Soltar */}
+              {/* Botón Descargar Plantilla Excel Oficial */}
+              <div className="p-3.5 rounded-2xl bg-emerald-950/25 border border-emerald-500/35 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex items-start gap-2.5">
+                  <FileSpreadsheet className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
+                  <div>
+                    <p className="text-xs font-extrabold text-emerald-300">
+                      Recomendado: Plantilla Oficial en Excel (.xlsx)
+                    </p>
+                    <p className="text-[11px] text-slate-300">
+                      Incluye encabezados exactos, ejemplos y una 2ª hoja con los {allExerciseNames.length} ejercicios del catálogo para importar con 0% de errores.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => downloadOfficialExcelTemplate(exercises)}
+                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black shrink-0 transition-all active:scale-95"
+                >
+                  <Download className="w-4 h-4 shrink-0" />
+                  <span>Descargar Plantilla Excel</span>
+                </button>
+              </div>
+
+              {/* Selector de archivo Excel / CSV / PDF con Arrastrar y Soltar */}
               <div
                 onClick={() => !isParsing && fileInputRef.current?.click()}
                 onDragEnter={handleDragOver}
@@ -458,14 +501,14 @@ export const PlanImportModal = ({ isOpen, onClose, defaultImportMode = 'mesocycl
                 <input
                   ref={fileInputRef}
                   type="file"
-                  accept="application/pdf,.pdf,.txt"
+                  accept=".xlsx,.xls,.csv,application/pdf,.pdf,.txt"
                   onChange={handleFileChange}
                   className="hidden"
                 />
                 {isParsing ? (
                   <>
                     <Loader2 className="w-9 h-9 text-amber-400 mx-auto animate-spin" />
-                    <p className="text-sm font-bold text-white">Analizando columnas y ejercicios del PDF...</p>
+                    <p className="text-sm font-bold text-white">Analizando planilla / documento...</p>
                   </>
                 ) : (
                   <>
@@ -478,8 +521,8 @@ export const PlanImportModal = ({ isOpen, onClose, defaultImportMode = 'mesocycl
                     </div>
                     <p className="text-sm font-extrabold text-white">
                       {isDragging
-                        ? 'Suelta el archivo PDF aquí para analizarlo'
-                        : 'Arrastra y suelta tu PDF aquí, o toca para seleccionar'}
+                        ? 'Suelta tu Excel (.xlsx / .csv) o PDF aquí'
+                        : 'Arrastra y suelta tu Excel (.xlsx / .csv) o PDF, o toca para seleccionar'}
                     </p>
                     <p className="text-xs text-slate-400 max-w-md mx-auto">
                       Compatible con planificaciones de 1 o 2 columnas (Día 1 | Día 2), múltiples Mesociclos, Opción A / B, % 1RM y rangos VBT.

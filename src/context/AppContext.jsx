@@ -4621,6 +4621,42 @@ export const AppProvider = ({ children }) => {
     }
   };
 
+  // Clonar un mesociclo completo hacia otra sede / gimnasio en 1 clic
+  const cloneMesocycleToGym = async (meso, targetGymId, newStartDate = '') => {
+    if (!meso || !targetGymId) return false;
+    if (!currentUser) {
+      showNotification('Debes iniciar sesión para clonar planes entre sedes.', true);
+      return false;
+    }
+    try {
+      const targetRefs = getGymRefs(targetGymId);
+      const targetGymName =
+        registeredGyms.find(g => g.id === targetGymId)?.name ||
+        (targetGymId === DEFAULT_GYM_ID ? 'Gimnasio Principal (Máxima Potencia)' : targetGymId);
+
+      const { id, completions, createdAt, updatedAt, groupId, athleteIds, ...rest } = meso;
+      await addDoc(targetRefs.mesocyclesRef, {
+        ...rest,
+        targetScope: 'all',
+        groupId: '',
+        athleteIds: [],
+        groupName: 'Toda la sede',
+        startDate: newStartDate || meso.startDate || toLocalISODate(new Date()),
+        completions: {},
+        clonedFromGymId: activeGymId,
+        createdBy: currentUser?.email || 'Coach',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
+      });
+      showNotification(`Mesociclo "${meso.name}" clonado a "${targetGymName}".`);
+      return true;
+    } catch (e) {
+      console.error('Error clonando mesociclo:', e);
+      showNotification('Error al clonar mesociclo: ' + e.message, true);
+      return false;
+    }
+  };
+
   // Registrar o actualizar el cumplimiento (check + fecha real + bloques + sRPE) de un atleta en una sesión
   const toggleSessionCompletion = async (sessionId, athleteId, payload = {}) => {
     if (!sessionId || !athleteId) return false;
@@ -4631,11 +4667,16 @@ export const AppProvider = ({ children }) => {
     }
 
     const todayStr = toLocalISODate(new Date());
-    const completed = payload.completed !== undefined ? Boolean(payload.completed) : true;
+    const status = payload.status || (payload.justified ? 'justified' : (payload.completed !== undefined ? (payload.completed ? 'completed' : 'pending') : 'completed'));
+    const completed = status === 'completed';
+    const justified = status === 'justified';
     const entry = {
+      status,
       completed,
-      completedDate: completed ? (payload.completedDate || todayStr) : '',
-      completedAt: completed ? new Date().toISOString() : '',
+      justified,
+      justifyReason: justified ? (payload.justifyReason || 'Justificada') : '',
+      completedDate: (completed || justified) ? (payload.completedDate || todayStr) : '',
+      completedAt: (completed || justified) ? new Date().toISOString() : '',
       completedBlocks: Array.isArray(payload.completedBlocks) ? payload.completedBlocks : [],
       sRpe: payload.sRpe !== undefined && payload.sRpe !== null && payload.sRpe !== '' ? Number(payload.sRpe) : null,
       notes: payload.notes || '',
@@ -4667,7 +4708,13 @@ export const AppProvider = ({ children }) => {
         updatedAt: serverTimestamp()
       }, { merge: true });
       if (!payload.silent) {
-        showNotification(completed ? 'Sesión marcada como completada.' : 'Cumplimiento de sesión actualizado.');
+        showNotification(
+          justified
+            ? `Sesión marcada como justificada (${entry.justifyReason}).`
+            : completed
+              ? 'Sesión marcada como completada.'
+              : 'Cumplimiento de sesión actualizado.'
+        );
       }
       return true;
     } catch (e) {
@@ -5045,6 +5092,7 @@ export const AppProvider = ({ children }) => {
       addMesocycle,
       updateMesocycle,
       deleteMesocycle,
+      cloneMesocycleToGym,
       toggleSessionCompletion,
       rescheduleSession,
       toggleMesocycleDayCompletion,

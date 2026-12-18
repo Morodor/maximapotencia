@@ -1488,16 +1488,22 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
                   </div>
 
                   {athletes.length > 0 && (
-                    <select
-                      value={calcAthleteId}
-                      onChange={e => setCalcAthleteId(e.target.value)}
-                      className="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-[11px] text-white font-semibold max-w-[160px] truncate"
-                      title="Atleta de referencia para calcular kg desde %"
-                    >
-                      {athletes.map(a => (
-                        <option key={a.id} value={a.id}>{a.name}</option>
-                      ))}
-                    </select>
+                    <div className="flex items-center gap-1.5 ml-auto">
+                      <span className="text-[10px] font-bold text-slate-400 whitespace-nowrap">
+                        Vista previa kg:
+                      </span>
+                      <select
+                        value={calcAthleteId}
+                        onChange={e => setCalcAthleteId(e.target.value)}
+                        className="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-[11px] text-white font-semibold max-w-[170px] truncate"
+                        title="Solo vista previa de kg mientras editas; la sesión se guarda en % 1RM para todos los atletas convocados"
+                      >
+                        <option value="">Todos (solo % 1RM)</option>
+                        {athletes.map(a => (
+                          <option key={a.id} value={a.id}>{a.name}</option>
+                        ))}
+                      </select>
+                    </div>
                   )}
                 </div>
 
