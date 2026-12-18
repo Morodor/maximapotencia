@@ -247,13 +247,15 @@ export const SessionsView = () => {
     ? sortSessionsList(selectedDayActivity?.sessions || [])
     : sortedSessions;
 
-  // Atleta de referencia para la vista Checklist (propio atleta, o el filtrado por el entrenador)
+  // Atleta de referencia para la vista Checklist (propio atleta, el filtrado por el entrenador, o el único atleta de la sede)
   const checklistAthlete = useMemo(() => {
     if (!isStaffInActiveGym && linkedAthlete) return linkedAthlete;
     if (calendarAthleteFilter) {
       return (athletes || []).find(a => a.id === calendarAthleteFilter) || null;
     }
-    return linkedAthlete || null;
+    if (linkedAthlete) return linkedAthlete;
+    if ((athletes || []).length === 1) return athletes[0];
+    return null;
   }, [isStaffInActiveGym, linkedAthlete, calendarAthleteFilter, athletes]);
 
   // Orden cronológico (más antigua -> más nueva) para numerar #1, #2, #3 y detectar la próxima sesión pendiente
@@ -968,9 +970,24 @@ export const SessionsView = () => {
                       {checklistStats.completed} de {checklistStats.total} sesiones completadas ({checklistStats.pct}%)
                     </p>
                   </div>
-                  <span className="text-lg font-black font-mono text-emerald-400">
-                    {checklistStats.pct}%
-                  </span>
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    {isStaffInActiveGym && (athletes || []).length > 0 && (
+                      <select
+                        value={checklistAthlete?.id || ''}
+                        onChange={e => setCalendarAthleteFilter(e.target.value)}
+                        className="bg-slate-950 border border-slate-700 rounded-xl px-2.5 py-1.5 text-xs font-bold text-white focus:outline-none focus:border-emerald-500"
+                        title="Selecciona el atleta para marcar checks en 1 clic"
+                      >
+                        <option value="">Vista Equipo (todos)</option>
+                        {(athletes || []).map(a => (
+                          <option key={a.id} value={a.id}>Check 1-clic: {a.name}</option>
+                        ))}
+                      </select>
+                    )}
+                    <span className="text-lg font-black font-mono text-emerald-400">
+                      {checklistStats.pct}%
+                    </span>
+                  </div>
                 </div>
                 <div className="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
                   <div
