@@ -1,8 +1,8 @@
 {
-  "latestVersion": "2.6.13",
+  "latestVersion": "2.6.14",
   "releaseDate": "2026-12-18",
   "downloadUrl": "https://maximapotencia.web.app/descargar",
   "apkUrl": "https://maximapotencia.web.app/descargar",
   "mandatory": false,
-  "releaseNotes": "• Check instantáneo en 1 clic por sesión (Tarjetas y Checklist) con selector directo de atleta para entrenadores y notas/sensaciones del atleta.\n• Importador PDF multi-columna de 14 semanas/28 días, modo «Ambos (Mesociclos + Calendario)», nombres completos visibles y +15 ejercicios nuevos en el catálogo.\n• Filtro real por Semana (2 sesiones por semana) + botón «Todas las sesiones» y Semana 5 de Descarga automática (-50% series) en Mesociclos."
+  "releaseNotes": "• Selector de días exactos de la semana (Lun–Dom) al importar sesiones desde PDF o texto.\n• Reprogramación de sesiones en el calendario mediante Drag & Drop (y botón Mover fecha en móvil), guardada de forma individual por atleta sin afectar al resto del grupo.\n• Check instantáneo en 1 clic por sesión, filtro real por Semana en Mesociclos y +15 ejercicios nuevos en el catálogo."
 }
