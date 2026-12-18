@@ -225,22 +225,6 @@ export const SessionsView = () => {
     window.open(url, '_blank');
   };
 
-  if (isCreating || editingSession || duplicatingSession) {
-    return (
-      <SessionEditor
-        sessionToEdit={editingSession}
-        sessionToDuplicate={duplicatingSession}
-        initialDate={createInitialDate}
-        onBack={() => {
-          setIsCreating(false);
-          setCreateInitialDate(null);
-          setEditingSession(null);
-          setDuplicatingSession(null);
-        }}
-      />
-    );
-  }
-
   const sortSessionsList = (list) => {
     return [...list].sort((a, b) => {
       const diff = parseLocalDate(a.date) - parseLocalDate(b.date);
@@ -351,6 +335,22 @@ export const SessionsView = () => {
       setChecklistBusyId(null);
     }
   };
+
+  if (isCreating || editingSession || duplicatingSession) {
+    return (
+      <SessionEditor
+        sessionToEdit={editingSession}
+        sessionToDuplicate={duplicatingSession}
+        initialDate={createInitialDate}
+        onBack={() => {
+          setIsCreating(false);
+          setCreateInitialDate(null);
+          setEditingSession(null);
+          setDuplicatingSession(null);
+        }}
+      />
+    );
+  }
 
   const renderSessionCard = (s) => {
     const sessionDate = parseLocalDate(s.date);
