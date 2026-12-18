@@ -1,0 +1,34 @@
+name: Publish Android APK Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Extract release notes from version.json
+        id: notes
+        run: |
+          NOTES=$(node -e "const v = require('./public/version.json'); console.log(v.releaseNotes || 'Nueva versión de Máxima Potencia.');")
+          {
+            echo 'body<<EOF'
+            echo "$NOTES"
+            echo 'EOF'
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Create GitHub Release and attach APK
+        uses: softprops/action-gh-release@v2
+        with:
+          name: "Máxima Potencia ${{ github.ref_name }}"
+          body: ${{ steps.notes.outputs.body }}
+          files: Maxima_Potencia.apk
+          make_latest: true
