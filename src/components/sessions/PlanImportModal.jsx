@@ -49,6 +49,7 @@ export const PlanImportModal = ({ isOpen, onClose, defaultImportMode = 'mesocycl
   const [selectedWeekdays, setSelectedWeekdays] = useState([1, 4]); // Por defecto Lun y Jue (2/sem)
   const [optionStrategy, setOptionStrategy] = useState('merge_ab'); // 'merge_ab' | 'only_a' | 'only_b' | 'separate'
   const [includeDeloadWeek, setIncludeDeloadWeek] = useState(true);
+  const [athletesChooseDates, setAthletesChooseDates] = useState(false);
   const [startDate, setStartDate] = useState(() => toLocalISODate(new Date()));
 
   const WEEKDAY_CHIPS = [
@@ -269,8 +270,8 @@ export const PlanImportModal = ({ isOpen, onClose, defaultImportMode = 'mesocycl
     try {
       const attendeeIds = resolveTargetAttendees();
 
-      const shouldCreateMesos = importMode === 'mesocycles' || importMode === 'both';
-      const shouldCreateSessions = importMode === 'sessions' || importMode === 'both';
+      const shouldCreateMesos = athletesChooseDates || importMode === 'mesocycles' || importMode === 'both';
+      const shouldCreateSessions = !athletesChooseDates && (importMode === 'sessions' || importMode === 'both');
       let createdMesos = 0;
       let createdSessions = 0;
 
@@ -290,11 +291,14 @@ export const PlanImportModal = ({ isOpen, onClose, defaultImportMode = 'mesocycl
 
         let offsetWeeks = 0;
         for (const m of selectedMesos) {
-          const baseDate = parseLocalDate(startDate);
-          baseDate.setDate(baseDate.getDate() + offsetWeeks * 7);
-          const mesoStart = toLocalISODate(baseDate);
+          let mesoStart = '';
           const workW = Number(m.weeks) || 4;
-          offsetWeeks += workW + (!m.isDeloadBlock && includeDeloadWeek ? 1 : 0);
+          if (!athletesChooseDates && startDate) {
+            const baseDate = parseLocalDate(startDate);
+            baseDate.setDate(baseDate.getDate() + offsetWeeks * 7);
+            mesoStart = toLocalISODate(baseDate);
+            offsetWeeks += workW + (!m.isDeloadBlock && includeDeloadWeek ? 1 : 0);
+          }
 
           const ok = await addMesocycle({
             name: m.name.trim() || 'Mesociclo Importado',
@@ -302,6 +306,7 @@ export const PlanImportModal = ({ isOpen, onClose, defaultImportMode = 'mesocycl
             weeks: workW,
             includeDeloadWeek: m.isDeloadBlock ? false : Boolean(includeDeloadWeek),
             deloadVolumePct: 50,
+            selfScheduleByAthlete: Boolean(athletesChooseDates),
             targetScope: finalAthleteIds.length > 0 ? 'athletes' : finalGroupId ? 'group' : 'all',
             groupId: finalGroupId,
             athleteIds: finalAthleteIds,
@@ -380,7 +385,9 @@ export const PlanImportModal = ({ isOpen, onClose, defaultImportMode = 'mesocycl
         }
       }
 
-      if (importMode === 'both') {
+      if (athletesChooseDates) {
+        showNotification(`Importación completada: ${createdMesos} mesociclo(s) guardados sin fecha fija. Cada atleta podrá agendar sus propios días desde Mesociclos.`);
+      } else if (importMode === 'both') {
         showNotification(`Importación completada: ${createdMesos} mesociclo(s) y ${createdSessions} sesión(es) en el calendario.`);
       } else if (importMode === 'mesocycles') {
         showNotification(`Importación completada: ${createdMesos} mesociclo(s) creados.`);
@@ -583,9 +590,12 @@ export const PlanImportModal = ({ isOpen, onClose, defaultImportMode = 'mesocycl
                     <div className="grid grid-cols-3 gap-1.5">
                       <button
                         type="button"
-                        onClick={() => setImportMode('both')}
+                        onClick={() => {
+                          setAthletesChooseDates(false);
+                          setImportMode('both');
+                        }}
                         className={`flex items-center justify-center gap-1 py-2 px-1.5 rounded-xl border text-[11px] font-bold transition-all ${
-                          importMode === 'both'
+                          !athletesChooseDates && importMode === 'both'
                             ? 'bg-emerald-500/20 border-emerald-400 text-emerald-300'
                             : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-white'
                         }`}
@@ -597,7 +607,7 @@ export const PlanImportModal = ({ isOpen, onClose, defaultImportMode = 'mesocycl
                         type="button"
                         onClick={() => setImportMode('mesocycles')}
                         className={`flex items-center justify-center gap-1 py-2 px-1.5 rounded-xl border text-[11px] font-bold transition-all ${
-                          importMode === 'mesocycles'
+                          athletesChooseDates || importMode === 'mesocycles'
                             ? 'bg-amber-500/20 border-amber-400 text-amber-300'
                             : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-white'
                         }`}
@@ -607,9 +617,12 @@ export const PlanImportModal = ({ isOpen, onClose, defaultImportMode = 'mesocycl
                       </button>
                       <button
                         type="button"
-                        onClick={() => setImportMode('sessions')}
+                        onClick={() => {
+                          setAthletesChooseDates(false);
+                          setImportMode('sessions');
+                        }}
                         className={`flex items-center justify-center gap-1 py-2 px-1.5 rounded-xl border text-[11px] font-bold transition-all ${
-                          importMode === 'sessions'
+                          !athletesChooseDates && importMode === 'sessions'
                             ? 'bg-red-500/20 border-red-400 text-red-300'
                             : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-white'
                         }`}
@@ -624,17 +637,45 @@ export const PlanImportModal = ({ isOpen, onClose, defaultImportMode = 'mesocycl
                     <label className="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1.5">
                       Fecha de Inicio
                     </label>
-                    <input
-                      type="date"
-                      value={startDate}
-                      onChange={e => setStartDate(e.target.value)}
-                      className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white"
-                    />
+                    {athletesChooseDates ? (
+                      <div className="w-full bg-amber-950/25 border border-amber-500/40 rounded-xl px-3 py-2 text-[11px] font-bold text-amber-300">
+                        Libre — cada atleta elige al agendar
+                      </div>
+                    ) : (
+                      <input
+                        type="date"
+                        value={startDate}
+                        onChange={e => setStartDate(e.target.value)}
+                        className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white"
+                      />
+                    )}
                   </div>
                 </div>
 
+                {/* Pregunta clave: ¿los atletas escogen sus propias fechas? */}
+                <label className="flex items-start gap-2.5 p-2.5 rounded-xl bg-amber-950/20 border border-amber-500/35 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={athletesChooseDates}
+                    onChange={e => {
+                      const checked = e.target.checked;
+                      setAthletesChooseDates(checked);
+                      if (checked) setImportMode('mesocycles');
+                    }}
+                    className="mt-0.5 rounded border-amber-500/60 bg-slate-900 text-amber-500 focus:ring-amber-500"
+                  />
+                  <div className="text-[11px] leading-snug">
+                    <span className="font-extrabold text-amber-300 block">
+                      ¿Los atletas escogen las fechas para sus sesiones?
+                    </span>
+                    <span className="text-slate-400">
+                      Guarda solo los Mesociclos sin fecha fija ni sesiones automáticas; cada atleta agendará sus días desde la pestaña Mesociclos.
+                    </span>
+                  </div>
+                </label>
+
                 {/* Opción de Semana extra de Descarga (cuando se importan Mesociclos) */}
-                {(importMode === 'mesocycles' || importMode === 'both') && (
+                {(athletesChooseDates || importMode === 'mesocycles' || importMode === 'both') && (
                   <label className="flex items-center gap-2 pt-1.5 border-t border-slate-800/80 cursor-pointer">
                     <input
                       type="checkbox"
@@ -649,7 +690,7 @@ export const PlanImportModal = ({ isOpen, onClose, defaultImportMode = 'mesocycl
                 )}
 
                 {/* Selección exacta de días de la semana (Lun–Dom) y manejo de Opciones A/B */}
-                {(importMode === 'sessions' || importMode === 'both') && (
+                {!athletesChooseDates && (importMode === 'sessions' || importMode === 'both') && (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1.5 border-t border-slate-800/80">
                     <div>
                       <div className="flex items-center justify-between mb-1.5">
@@ -957,11 +998,13 @@ export const PlanImportModal = ({ isOpen, onClose, defaultImportMode = 'mesocycl
                   <span>
                     {isSaving
                       ? 'Importando...'
-                      : importMode === 'both'
-                        ? `Importar ${selectedMesos.length} Mesos + ${sessionsPreviewCount} Sesiones`
-                        : importMode === 'mesocycles'
-                          ? `Importar ${selectedMesos.length} Mesociclo(s)`
-                          : `Crear ${sessionsPreviewCount} Sesión(es)`}
+                      : athletesChooseDates
+                        ? `Importar ${selectedMesos.length} Mesociclo(s) (Fecha libre)`
+                        : importMode === 'both'
+                          ? `Importar ${selectedMesos.length} Mesos + ${sessionsPreviewCount} Sesiones`
+                          : importMode === 'mesocycles'
+                            ? `Importar ${selectedMesos.length} Mesociclo(s)`
+                            : `Crear ${sessionsPreviewCount} Sesión(es)`}
                   </span>
                 </button>
               </div>

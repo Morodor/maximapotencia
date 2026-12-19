@@ -821,7 +821,7 @@ export const MesocyclePlanner = () => {
                   <div>
                     <h4 className="text-sm font-black text-white">{activeMeso.name}</h4>
                     <p className="text-xs text-slate-400">
-                      Destino: <strong className="text-amber-300">{activeMeso.groupName || 'Toda la sede'}</strong> ({mesoAthletes.length} atletas) · {activeMeso.weeks} semanas · Inicio {activeMeso.startDate}
+                      Destino: <strong className="text-amber-300">{activeMeso.groupName || 'Toda la sede'}</strong> ({mesoAthletes.length} atletas) · {activeMeso.weeks} semanas · {activeMeso.startDate ? `Inicio ${activeMeso.startDate}` : 'Fecha libre (cada atleta agenda)'}
                     </p>
                   </div>
 
