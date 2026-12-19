@@ -88,34 +88,8 @@ export const DEFAULT_EXERCISES_DATA = {
     { name: 'Tirón de Cargada desde Bloques (Block Clean Pull)', description: 'Tirón de clean desde bloques para trabajar la aceleración final.', requiresVelocity: true },
     { name: 'Tirón Isométrico en Medio Muslo (IMTP)', description: 'Tracción máxima isométrica contra barra fija en posición de segundo tirón (Isometric Mid-Thigh Pull). Estándar científico para evaluar fuerza pico y RFD.', requiresVelocity: false },
     { name: 'Tirones de Arranque (Snatch Pulls)', description: 'Fase de tirón del Snatch enfocada en la triple extensión completa de tobillos, rodillas y cadera.', requiresVelocity: true },
-    { name: 'Tirones de Cargada (Clean Pulls)', description: 'Fase de tirón del Clean con triple extensión vertical y encogimiento potente de trapecios.', requiresVelocity: true }
-  ],
-  'Complexes / Combinados (DLP)': [
-    { name: 'Cargada y Envión (Clean & Jerk)', description: 'El levantamiento olímpico clásico de dos tiempos: Cargada desde el suelo a hombros + Envión sobre la cabeza en la misma serie.', requiresVelocity: true },
-    { name: 'Complex: Arranque + Balance de Arranque (Snatch + Snatch Balance)', description: 'Secuencia técnica de 1 Arranque seguido de 1 Balance de Arranque para reforzar velocidad de entrada y bloqueo sobre la cabeza.', requiresVelocity: true },
-    { name: 'Complex: Arranque + Sentadilla de Arranque (Snatch + Overhead Squat)', description: '1 Arranque completo seguido de sentadilla(s) de arranque para afianzar estabilidad y profundidad de recepción.', requiresVelocity: true },
-    { name: 'Complex: Arranque de Fuerza + Sentadilla de Arranque (Muscle Snatch + Overhead Squat)', description: '1 Arranque de fuerza continuo seguido de descenso controlado a sentadilla profunda sobre la cabeza para afianzar bloqueo y estabilidad.', requiresVelocity: true },
-    { name: 'Complex: Arranque Colgante + Arranque (Hang Snatch + Snatch)', description: '1 repetición colgante para aceleración + 1 repetición completa desde el suelo.', requiresVelocity: true },
-    { name: 'Complex: Arranque de Potencia + Sentadilla de Arranque (Power Snatch + Overhead Squat)', description: 'Recepción en potencia seguida de sentadilla profunda con barra sobre la cabeza.', requiresVelocity: true },
-    { name: 'Complex: Cargada + 2 Enviones (Clean + 2 Jerks)', description: '1 Cargada completa seguida de 2 Enviones consecutivos para sobrecargar la estabilidad y tolerancia a la fatiga en el Jerk.', requiresVelocity: true },
-    { name: 'Complex: Cargada + Sentadilla Frontal + Envión (Clean + Front Squat + Jerk)', description: 'Secuencia completa de 1 Cargada, 1 Sentadilla frontal y 1 Envión continuo sin soltar la barra.', requiresVelocity: true },
-    { name: 'Complex: Cargada Colgante + Cargada (Hang Clean + Clean)', description: '1 repetición colgante (segundo tirón) seguida de 1 repetición completa desde el suelo.', requiresVelocity: true },
-    { name: 'Complex: Cargada de Potencia + Push Jerk (Power Clean + Push Jerk)', description: 'Potencia de recepción alta y empuje con amortiguación rápida y elástica.', requiresVelocity: true },
-    { name: 'Complex: Cargada de Potencia + Push Press (Power Clean + Push Press)', description: 'Combinación explosiva de tracción de tren inferior y transferencia directa al empuje dinámico superior.', requiresVelocity: true },
-    { name: 'Complex: Cargada de Potencia + Sentadilla Frontal (Power Clean + Front Squat)', description: 'Entrada parcial en potencia seguida de control excéntrico y fuerza profunda en sentadilla.', requiresVelocity: true },
-    { name: 'Complex: Peso Muerto + Cargada Colgante + Push Jerk', description: 'Secuencia completa de fuerza de tracción, aceleración colgante y empuje explosivo sobre la cabeza (Deadlift + Hang Clean + Push Jerk).', requiresVelocity: true },
-    { name: 'Complex: Peso Muerto Rumano + Remo con Barra (RDL + Barbell Row)', description: 'Combinación de bisagra de cadera posterior con tracción horizontal pesada.', requiresVelocity: true },
-    { name: 'Complex: Push Press + Split Jerk', description: '1 Push Press para activación de dip y empuje + 1 Split Jerk con tijera profunda.', requiresVelocity: true },
-    { name: 'Complex: Sentadilla Frontal + Push Press (Thruster / Front Squat + Push Press)', description: 'Empuje fluido donde la salida de la sentadilla transfiere la inercia directamente sobre la cabeza.', requiresVelocity: true },
-    { name: 'Complex: Tirón de Arranque + Arranque Colgante (Snatch Pull + Hang Snatch)', description: 'Automatización del segundo tirón y entrada rápida bajo la barra.', requiresVelocity: true },
-    { name: 'Complex: Tirón de Arranque + Arranque de Potencia (Snatch Pull + Power Snatch)', description: 'Enfoque en la aceleración del tirón y recepción rápida de brazos.', requiresVelocity: true },
-    { name: 'Complex: Tirón de Cargada + Cargada Colgante (Clean Pull + Hang Clean)', description: 'Aceleración vertical del tirón combinada con cargada colgante sin apoyar la barra.', requiresVelocity: true },
-    { name: 'Complex: Tirón de Cargada + Cargada de Potencia (Clean Pull + Power Clean)', description: 'Conexión neuromuscular de la triple extensión del tirón seguida inmediatamente de la cargada.', requiresVelocity: true },
-    { name: 'Complex PAP Tren Inferior: Sentadilla Pesada + Salto CMJ / Box Jump', description: 'Entrenamiento de contraste (Potenciación Post-Activación): serie pesada de sentadilla seguida de saltos explosivos para transferencia de potencia.', requiresVelocity: true },
-    { name: 'Complex: Arranque de Fuerza + Balance de Arranque (Muscle Snatch + Snatch Balance)', description: 'Secuencia técnica combinando Muscle Snatch y Snatch Balance para afianzar trayectoria vertical, bloqueo y entrada veloz.', requiresVelocity: true },
-    { name: 'Complex: Cargada de Fuerza + Tall Clean (Muscle Clean + Tall Clean)', description: 'Secuencia técnica de Muscle Clean seguida de Tall Clean para automatizar giro rápido de codos y caída bajo la barra.', requiresVelocity: true },
-    { name: 'Complex: Cargada desde Bloques + Tall Jerk (Block Clean + Tall Jerk)', description: 'Cargada desde bloques combinada con Tall Jerk para transferencia de aceleración y recepción precisa en descarga.', requiresVelocity: true },
-    { name: 'Complex PAP Tren Superior: Press Banca Pesado + Flexiones Pliométricas / Med Ball Pass', description: 'Contraste de empuje horizontal (PAP): carga alta en press banca combinada con acción balística de alta velocidad.', requiresVelocity: true }
+    { name: 'Tirones de Cargada (Clean Pulls)', description: 'Fase de tirón del Clean con triple extensión vertical y encogimiento potente de trapecios.', requiresVelocity: true },
+    { name: 'Cargada y Envión (Clean & Jerk)', description: 'El levantamiento olímpico clásico de dos tiempos: Cargada desde el suelo a hombros + Envión sobre la cabeza en la misma serie.', requiresVelocity: true }
   ],
   'Ley de Hill (Fuerza)': [
     // --- Dominantes de Rodilla (Pesos Libres) ---

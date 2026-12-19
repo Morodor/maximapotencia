@@ -719,10 +719,10 @@ export const SessionsView = () => {
                   type="button"
                   onClick={() => setShowImportModal(true)}
                   className="flex items-center gap-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-amber-300 font-bold text-xs sm:text-sm px-3.5 py-2.5 rounded-xl transition-colors active:scale-95"
-                  title="Importar sesiones o mesociclos desde PDF o texto"
+                  title="Importar sesiones o mesociclos desde Excel, CSV, PDF o texto"
                 >
                   <FileUp className="w-4 h-4 shrink-0" />
-                  <span>Importar PDF</span>
+                  <span>Importar Sesiones</span>
                 </button>
                 <button
                   onClick={() => {

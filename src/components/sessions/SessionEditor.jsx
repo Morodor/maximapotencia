@@ -1696,11 +1696,12 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
           <div className="space-y-3">
             <div>
               <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1.5">
-                Agrupación / Superserie (Opcional)
+                Agrupación / Complex / Superserie (Opcional)
               </label>
               <div className="flex flex-wrap gap-1.5">
                 {[
                   { id: '', label: 'Bloque Estándar' },
+                  { id: 'Complex', label: 'Complex' },
                   { id: 'Superserie A', label: 'Superserie A' },
                   { id: 'Superserie B', label: 'Superserie B' },
                   { id: 'Superserie C', label: 'Superserie C' },

@@ -1148,6 +1148,14 @@ export const AppProvider = ({ children }) => {
       const mergeWithDefaultExercises = (existingData, defaults) => {
         const merged = { ...existingData };
         let hasNew = false;
+        let hasRemoved = false;
+
+        // Retirar categoría deprecada 'Complexes / Combinados (DLP)' (ahora los complexes se arman por bloque)
+        if (Object.prototype.hasOwnProperty.call(merged, 'Complexes / Combinados (DLP)')) {
+          delete merged['Complexes / Combinados (DLP)'];
+          hasRemoved = true;
+        }
+
         for (const [cat, defaultList] of Object.entries(defaults)) {
           if (!merged[cat]) {
             merged[cat] = [...defaultList];
@@ -1161,18 +1169,22 @@ export const AppProvider = ({ children }) => {
             }
           }
         }
-        return { merged, hasNew };
+        return { merged, hasNew, hasRemoved };
       };
 
       if (docSnap.exists() && Object.keys(docSnap.data()).length > 0) {
         const firestoreData = docSnap.data();
-        const { merged, hasNew } = mergeWithDefaultExercises(firestoreData, DEFAULT_EXERCISES_DATA);
+        const { merged, hasNew, hasRemoved } = mergeWithDefaultExercises(firestoreData, DEFAULT_EXERCISES_DATA);
         setBaseExercises(merged);
 
-        // Si faltaban ejercicios oficiales (nuevos DLP / Complexes), sincronizar a Firestore
-        if (hasNew) {
+        // Sincronizar catálogo actualizado a Firestore (sin merge si se eliminó una categoría obsoleta)
+        if (hasNew || hasRemoved) {
           try {
-            await setDoc(refs.exercisesDocRef, merged, { merge: true });
+            if (hasRemoved) {
+              await setDoc(refs.exercisesDocRef, merged);
+            } else {
+              await setDoc(refs.exercisesDocRef, merged, { merge: true });
+            }
           } catch (e) {
             console.warn("Aviso al sincronizar nuevos ejercicios oficiales:", e);
           }

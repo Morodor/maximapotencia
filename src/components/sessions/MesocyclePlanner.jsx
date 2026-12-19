@@ -2,7 +2,7 @@ import React, { useMemo, useState, useEffect } from 'react';
 import { useApp } from '../../context/AppContext';
 import { isSameExercise } from '../../utils/vbtAnalysis';
 import { roundToPlate } from '../../utils/sportsScienceEngine';
-import { parseLocalDate } from '../../utils/dateUtils';
+import { parseLocalDate, toLocalISODate } from '../../utils/dateUtils';
 import { ExerciseSearchSelect } from '../common/ExerciseSearchSelect';
 import { PlanImportModal } from './PlanImportModal';
 import {
@@ -13,6 +13,7 @@ import {
   UserCheck,
   Building2,
   Calendar,
+  CalendarPlus,
   AlertTriangle,
   CheckCircle2,
   Circle,
@@ -23,6 +24,16 @@ import {
   BatteryCharging,
   Copy
 } from 'lucide-react';
+
+const WEEKDAY_PILLS = [
+  { day: 1, label: 'Lun' },
+  { day: 2, label: 'Mar' },
+  { day: 3, label: 'Mié' },
+  { day: 4, label: 'Jue' },
+  { day: 5, label: 'Vie' },
+  { day: 6, label: 'Sáb' },
+  { day: 0, label: 'Dom' }
+];
 
 const PHASE_PRESETS = [
   { id: 'fuerza_base', label: 'Fuerza Base (Ley de Hill)', weeks: 4, defaultPct: 82, defaultVbt: '0.45–0.60 m/s' },
@@ -64,6 +75,8 @@ export const MesocyclePlanner = () => {
     deleteMesocycle,
     cloneMesocycleToGym,
     toggleMesocycleDayCompletion,
+    addSession,
+    showNotification,
     allowedGyms = [],
     activeGymId,
     linkedAthlete,
@@ -84,6 +97,12 @@ export const MesocyclePlanner = () => {
   const [cloneTargetGymId, setCloneTargetGymId] = useState('');
   const [cloneStartDate, setCloneStartDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [cloning, setCloning] = useState(false);
+
+  const [showPublishBar, setShowPublishBar] = useState(false);
+  const [publishStartDate, setPublishStartDate] = useState(() => toLocalISODate(new Date()));
+  const [publishWeekdays, setPublishWeekdays] = useState([1, 4]); // Lun y Jue por defecto
+  const [publishForSelfOnly, setPublishForSelfOnly] = useState(false);
+  const [publishingSessions, setPublishingSessions] = useState(false);
 
   const otherGyms = useMemo(
     () => (allowedGyms || []).filter(g => g.id !== activeGymId),
@@ -326,6 +345,123 @@ export const MesocyclePlanner = () => {
     }
   };
 
+  // Plan de sesiones listas para enviar/regenerar al calendario desde el mesociclo activo
+  const sessionsToPublishPlan = useMemo(() => {
+    if (!activeMeso || allGroupedDays.length === 0) return [];
+    const hasPerWeek = allGroupedDays.some(g => g.assignedWeek !== null);
+    const plan = [];
+    if (hasPerWeek) {
+      allGroupedDays.forEach(g => {
+        plan.push({ label: g.day, rows: g.rows, isDeload: false });
+      });
+      if (hasDeloadWeek) {
+        const lastWeekDays = allGroupedDays.filter(g => g.assignedWeek === workWeeks);
+        const deloadBase = lastWeekDays.length > 0 ? lastWeekDays : allGroupedDays.slice(-2);
+        deloadBase.forEach(g => {
+          plan.push({ label: `Sem ${deloadWeekNumber} (Descarga) — ${g.day}`, rows: g.rows, isDeload: true });
+        });
+      }
+    } else {
+      for (let w = 1; w <= workWeeks; w++) {
+        allGroupedDays.forEach(g => {
+          plan.push({ label: `Sem ${w} — ${g.day}`, rows: g.rows, isDeload: false });
+        });
+      }
+      if (hasDeloadWeek) {
+        allGroupedDays.forEach(g => {
+          plan.push({ label: `Sem ${deloadWeekNumber} (Descarga) — ${g.day}`, rows: g.rows, isDeload: true });
+        });
+      }
+    }
+    return plan;
+  }, [activeMeso, allGroupedDays, hasDeloadWeek, workWeeks, deloadWeekNumber]);
+
+  const togglePublishWeekday = (dayNum) => {
+    setPublishWeekdays(prev => {
+      if (prev.includes(dayNum)) {
+        return prev.length > 1 ? prev.filter(d => d !== dayNum) : prev;
+      }
+      return [...prev, dayNum];
+    });
+  };
+
+  const handlePublishMesoToSessions = async () => {
+    if (!activeMeso || sessionsToPublishPlan.length === 0 || typeof addSession !== 'function') return;
+    setPublishingSessions(true);
+    try {
+      const allowedDaysSet = new Set(publishWeekdays.length > 0 ? publishWeekdays : [1, 4]);
+      const cursorDate = parseLocalDate(publishStartDate || activeMeso.startDate || toLocalISODate(new Date()));
+      const getNextScheduledDateISO = () => {
+        for (let guard = 0; guard < 14; guard++) {
+          if (allowedDaysSet.has(cursorDate.getDay())) {
+            const iso = toLocalISODate(cursorDate);
+            cursorDate.setDate(cursorDate.getDate() + 1);
+            return iso;
+          }
+          cursorDate.setDate(cursorDate.getDate() + 1);
+        }
+        const iso = toLocalISODate(cursorDate);
+        cursorDate.setDate(cursorDate.getDate() + 1);
+        return iso;
+      };
+
+      const isPersonalSchedule = (!isStaffInActiveGym && Boolean(linkedAthlete)) || (publishForSelfOnly && Boolean(linkedAthlete));
+      const attendeeIds = isPersonalSchedule
+        ? [linkedAthlete.id]
+        : mesoAthletes.map(a => a.id);
+      const shortMeso = String(activeMeso.name || 'Mesociclo').split(':')[0].trim();
+      let created = 0;
+
+      for (const entry of sessionsToPublishPlan) {
+        const scheduledDate = getNextScheduledDateISO();
+        const blocks = (entry.rows || []).map((it, idx) => {
+          const baseSets = Number(it.sets) || 3;
+          const effSets = entry.isDeload ? Math.max(1, Math.round(baseSets * 0.5)) : baseSets;
+          return {
+            id: `blk_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 6)}`,
+            supersetTag: it.supersetTag || '',
+            exercises: [it.exercise],
+            sets: effSets,
+            reps: String(it.reps || '5'),
+            percentage: Number(it.pct1rm) > 0 ? String(it.pct1rm) : '',
+            fixedWeightKg: it.fixedWeightKg ? String(it.fixedWeightKg) : '',
+            velocityTarget: it.vbtTarget ? String(it.vbtTarget).replace(/[^0-9.,–\-><]/g, '').trim() : '',
+            notes: [
+              entry.isDeload ? 'Descarga -50% series' : '',
+              it.vbtTarget ? `VBT: ${it.vbtTarget}` : '',
+              it.notes
+            ].filter(Boolean).join(' · '),
+            setScheme: 'uniform',
+            setDetails: []
+          };
+        });
+
+        const ok = await addSession({
+          title: `${shortMeso} — ${entry.label}`,
+          date: scheduledDate,
+          attendees: attendeeIds,
+          blocks,
+          sourceMesocycleId: activeMeso.id,
+          ...(isPersonalSchedule ? { selfScheduledBy: linkedAthlete.id } : {}),
+          notes: activeMeso.notes || `Generado desde ${activeMeso.name}`
+        });
+        if (ok) created += 1;
+      }
+
+      showNotification?.(
+        isPersonalSchedule
+          ? `${created} sesión(es) agendadas en tu calendario personal.`
+          : `${created} sesión(es) generadas y enviadas a Sesiones Diarias.`
+      );
+      setShowPublishBar(false);
+    } catch (err) {
+      console.error('Error generando sesiones desde mesociclo:', err);
+      showNotification?.('Error al generar sesiones desde el mesociclo.', true);
+    } finally {
+      setPublishingSessions(false);
+    }
+  };
+
   return (
     <div className="space-y-5 animate-in fade-in">
       {/* Cabecera */}
@@ -347,10 +483,10 @@ export const MesocyclePlanner = () => {
               type="button"
               onClick={() => setShowImportModal(true)}
               className="inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-amber-300 font-bold text-xs shrink-0"
-              title="Importar mesociclos desde PDF o texto"
+              title="Importar sesiones o mesociclos desde Excel, CSV, PDF o texto"
             >
               <FileUp className="w-4 h-4" />
-              <span>Importar PDF</span>
+              <span>Importar Sesiones</span>
             </button>
             <button
               type="button"
@@ -751,11 +887,37 @@ export const MesocyclePlanner = () => {
 
                   {isStaffInActiveGym ? (
                     <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowPublishBar(prev => {
+                            const next = !prev;
+                            if (next) {
+                              setShowCloneBar(false);
+                              setPublishStartDate(activeMeso.startDate || toLocalISODate(new Date()));
+                            }
+                            return next;
+                          });
+                        }}
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition-all ${
+                          showPublishBar
+                            ? 'bg-amber-500/20 border-amber-400 text-amber-200'
+                            : 'bg-slate-950 border-slate-700 text-amber-300 hover:border-amber-400/60 hover:bg-amber-500/10'
+                        }`}
+                        title="Generar o volver a enviar las sesiones de este mesociclo al calendario diario"
+                      >
+                        <CalendarPlus className="w-3.5 h-3.5 shrink-0" />
+                        <span>Enviar a Sesiones</span>
+                      </button>
                       {otherGyms.length > 0 && (
                         <button
                           type="button"
                           onClick={() => {
-                            setShowCloneBar(prev => !prev);
+                            setShowCloneBar(prev => {
+                              const next = !prev;
+                              if (next) setShowPublishBar(false);
+                              return next;
+                            });
                             if (!cloneTargetGymId && otherGyms[0]) setCloneTargetGymId(otherGyms[0].id);
                           }}
                           className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition-all ${
@@ -784,11 +946,126 @@ export const MesocyclePlanner = () => {
                       </button>
                     </div>
                   ) : (
-                    <span className="text-[11px] text-slate-400">
-                      Marca cada día al finalizar para registrar tu fecha real de cumplimiento.
-                    </span>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {linkedAthlete && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowPublishBar(prev => {
+                              const next = !prev;
+                              if (next) {
+                                setPublishStartDate(toLocalISODate(new Date()));
+                              }
+                              return next;
+                            });
+                          }}
+                          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-extrabold border transition-all ${
+                            showPublishBar
+                              ? 'bg-amber-500 border-amber-400 text-slate-950 shadow'
+                              : 'bg-amber-500/15 border-amber-500/40 text-amber-300 hover:bg-amber-500/25'
+                          }`}
+                          title="Agendar las sesiones de este mesociclo en tu calendario personal según tus propios días"
+                        >
+                          <CalendarPlus className="w-3.5 h-3.5 shrink-0" />
+                          <span>Agendar en mi Calendario</span>
+                        </button>
+                      )}
+                      <span className="text-[11px] text-slate-400">
+                        Marca cada día al finalizar para registrar tu fecha real de cumplimiento.
+                      </span>
+                    </div>
                   )}
                 </div>
+
+                {/* Barra rápida para Enviar / Agendar Sesiones al Calendario Diario (Staff o Atleta Independiente) */}
+                {showPublishBar && (isStaffInActiveGym || Boolean(linkedAthlete)) && (
+                  <div className="p-3.5 rounded-xl bg-amber-950/25 border border-amber-500/40 space-y-2.5 text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-[11px] font-black text-amber-300 flex items-center gap-1.5">
+                        <CalendarPlus className="w-4 h-4 shrink-0" />
+                        <span>
+                          {isStaffInActiveGym
+                            ? 'Enviar sesiones de este mesociclo al calendario diario'
+                            : 'Agendar este mesociclo en tu calendario personal'}
+                        </span>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setShowPublishBar(false)}
+                        className="p-1 text-slate-400 hover:text-white"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex flex-wrap items-center gap-2.5">
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-[11px] text-slate-400 font-semibold">Inicio:</span>
+                          <input
+                            type="date"
+                            value={publishStartDate}
+                            onChange={e => setPublishStartDate(e.target.value)}
+                            className="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-xs text-white"
+                          />
+                        </div>
+                        <div className="flex flex-wrap items-center gap-1">
+                          <span className="text-[11px] text-slate-400 font-semibold mr-1">Días:</span>
+                          {WEEKDAY_PILLS.map(wp => {
+                            const active = publishWeekdays.includes(wp.day);
+                            return (
+                              <button
+                                key={wp.day}
+                                type="button"
+                                onClick={() => togglePublishWeekday(wp.day)}
+                                className={`px-2 py-1 rounded-lg text-[11px] font-bold border transition-colors ${
+                                  active
+                                    ? 'bg-amber-500 border-amber-400 text-slate-950'
+                                    : 'bg-slate-900 border-slate-700 text-slate-400 hover:text-white'
+                                }`}
+                              >
+                                {wp.label}
+                              </button>
+                            );
+                          })}
+                        </div>
+                        {isStaffInActiveGym && linkedAthlete && (
+                          <label className="inline-flex items-center gap-1.5 text-[11px] text-slate-300 cursor-pointer bg-slate-900/80 border border-slate-700 rounded-lg px-2 py-1">
+                            <input
+                              type="checkbox"
+                              checked={publishForSelfOnly}
+                              onChange={e => setPublishForSelfOnly(e.target.checked)}
+                              className="accent-amber-500"
+                            />
+                            <span>Solo para mí</span>
+                          </label>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        disabled={publishingSessions || sessionsToPublishPlan.length === 0}
+                        onClick={handlePublishMesoToSessions}
+                        className="px-3.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-slate-950 text-xs font-black shrink-0"
+                      >
+                        {publishingSessions
+                          ? 'Agendando...'
+                          : isStaffInActiveGym && !publishForSelfOnly
+                            ? `Generar ${sessionsToPublishPlan.length} Sesión(es)`
+                            : `Agendar ${sessionsToPublishPlan.length} Sesión(es) para mí`}
+                      </button>
+                    </div>
+                    <p className="text-[11px] text-slate-400">
+                      {(!isStaffInActiveGym || publishForSelfOnly) && linkedAthlete ? (
+                        <>
+                          Se agendarán <strong className="text-white">{sessionsToPublishPlan.length}</strong> sesiones en tu calendario personal (<strong className="text-amber-300">{linkedAthlete.name}</strong>) según tu fecha de inicio y tus días de entrenamiento, sin modificar los horarios de otros compañeros.
+                        </>
+                      ) : (
+                        <>
+                          Se crearán <strong className="text-white">{sessionsToPublishPlan.length}</strong> sesiones en <em>Sesiones Diarias</em> para <strong className="text-amber-300">{activeMeso.groupName || 'Toda la sede'}</strong> ({mesoAthletes.length} atletas) usando los días seleccionados.
+                        </>
+                      )}
+                    </p>
+                  </div>
+                )}
 
                 {/* Barra rápida para Clonar este Mesociclo a otra sede en 1 clic */}
                 {showCloneBar && isStaffInActiveGym && otherGyms.length > 0 && (
