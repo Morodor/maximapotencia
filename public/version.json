@@ -1,8 +1,8 @@
 {
-  "latestVersion": "2.6.16",
+  "latestVersion": "2.6.17",
   "releaseDate": "2026-12-19",
   "downloadUrl": "https://maximapotencia.web.app/descargar",
   "apkUrl": "https://maximapotencia.web.app/descargar",
   "mandatory": false,
-  "releaseNotes": "• Importador Excel (.xlsx / .csv) + botón «Descargar Plantilla Excel» con catálogo oficial de ejercicios en 2ª hoja.\n• Botón «Actualizar 1RM» directo dentro de la sesión (Kilos & Detalle) con recálculo instantáneo de kilos.\n• Clonar Mesociclos entre sedes en 1 clic cambiando solo la fecha de inicio.\n• Estado «Justificada» (Partido, Molestia, Viaje, Descanso) en Checklist sin afectar el % de adherencia.\n• Nuevo ejercicio Lanzamiento de Balón Medicinal Hacia Arriba / Vertical en Balístico Explosivo."
+  "releaseNotes": "• Atletas independientes pueden agendar sus propias fechas y días desde Mesociclos («Agendar en mi Calendario»).\n• Opción «¿Los atletas escogen las fechas?» en Importar Sesiones para guardar mesociclos sin fecha fija.\n• Notificaciones automáticas por correo electrónico al importar/asignar planes y botón «Avisar Correo» en Mesociclos.\n• Botón «Enviar a Sesiones» para volver a generar sesiones al calendario desde cualquier mesociclo guardado.\n• Catálogo limpio sin complexes individuales + nueva etiqueta «Complex» al armar bloques de ejercicios."
 }
