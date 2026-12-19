@@ -182,11 +182,26 @@ export const MesocyclePlanner = () => {
           return assigned.some(a => a.id === linkedAthlete.id);
         });
 
+    const extractStartWeek = (nameStr = '') => {
+      const m = String(nameStr || '').match(/semanas?\s*(\d+)/i);
+      return m ? parseInt(m[1], 10) : null;
+    };
+
     return [...filtered].sort((a, b) => {
       const dateA = String(a.startDate || '');
       const dateB = String(b.startDate || '');
       if (dateA && dateB && dateA !== dateB) {
         return dateA.localeCompare(dateB);
+      }
+      const ordA = typeof a.orderIndex === 'number' ? a.orderIndex : null;
+      const ordB = typeof b.orderIndex === 'number' ? b.orderIndex : null;
+      if (ordA !== null && ordB !== null && ordA !== ordB) {
+        return ordA - ordB;
+      }
+      const wkA = extractStartWeek(a.name);
+      const wkB = extractStartWeek(b.name);
+      if (wkA !== null && wkB !== null && wkA !== wkB) {
+        return wkA - wkB;
       }
       return String(a.name || '').localeCompare(String(b.name || ''), 'es', { numeric: true, sensitivity: 'base' });
     });

@@ -319,6 +319,7 @@ export const PlanImportModal = ({ isOpen, onClose, defaultImportMode = 'mesocycl
         }
 
         let offsetWeeks = 0;
+        let mesoOrderIdx = 0;
         for (const m of selectedMesos) {
           let mesoStart = '';
           const workW = Number(m.weeks) || 4;
@@ -333,6 +334,7 @@ export const PlanImportModal = ({ isOpen, onClose, defaultImportMode = 'mesocycl
             name: m.name.trim() || 'Mesociclo Importado',
             phase: m.phase || 'potencia_vbt',
             weeks: workW,
+            orderIndex: mesoOrderIdx++,
             includeDeloadWeek: m.isDeloadBlock ? false : Boolean(includeDeloadWeek),
             deloadVolumePct: 50,
             selfScheduleByAthlete: Boolean(athletesChooseDates),
