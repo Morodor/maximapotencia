@@ -50,8 +50,8 @@ export const sendPlanNotificationEmail = async ({
   const cleanTitle = String(planTitle || 'Nuevo Plan de Entrenamiento').trim();
   const cleanGym = String(gymName || 'Máxima Potencia').trim();
   const subject = selfScheduleByAthlete
-    ? `[${cleanGym}] Nuevo plan listo para agendar: ${cleanTitle}`
-    : `[${cleanGym}] Nuevo plan de entrenamiento: ${cleanTitle}`;
+    ? `[${cleanGym}] Nuevo plan listo para agendar.`
+    : `[${cleanGym}] Nuevo plan de entrenamiento.`;
 
   const actionText = selfScheduleByAthlete
     ? 'Tu entrenador habilitó fechas libres para que tú elijas cuándo entrenar. Entra a la app -> Sesiones -> Mesociclos & Auto-Kilos y pulsa "Agendar en mi Calendario" para seleccionar tu fecha de inicio y tus días de la semana.'

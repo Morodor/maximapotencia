@@ -1,8 +1,8 @@
 {
-  "latestVersion": "2.6.17",
+  "latestVersion": "2.6.18",
   "releaseDate": "2026-12-19",
   "downloadUrl": "https://maximapotencia.web.app/descargar",
   "apkUrl": "https://maximapotencia.web.app/descargar",
   "mandatory": false,
-  "releaseNotes": "• Atletas independientes pueden agendar sus propias fechas y días desde Mesociclos («Agendar en mi Calendario»).\n• Opción «¿Los atletas escogen las fechas?» en Importar Sesiones para guardar mesociclos sin fecha fija.\n• Notificaciones automáticas por correo electrónico al importar/asignar planes y botón «Avisar Correo» en Mesociclos.\n• Botón «Enviar a Sesiones» para volver a generar sesiones al calendario desde cualquier mesociclo guardado.\n• Catálogo limpio sin complexes individuales + nueva etiqueta «Complex» al armar bloques de ejercicios."
+  "releaseNotes": "• Android App Links: al tocar el botón del correo o enlaces de maximapotencia.web.app se abre directamente la app instalada en tu teléfono.\n• Semanas de descarga del PDF ahora se integran dentro de su Mesociclo (Sem 5 · Descarga) en lugar de quedar como mesociclos aparte.\n• Al clonar un mesociclo a otra sede se respeta la opción «Fecha libre (cada atleta elige)».\n• Asunto de correos de notificación simplificado y más claro."
 }

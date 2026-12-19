@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.maximapotencia.app",
+      "sha256_cert_fingerprints": [
+        "49:50:5E:5F:3E:B7:94:DD:35:87:D9:C2:D3:66:A0:16:49:E5:15:08:3E:CA:0C:92:4C:84:11:0F:AA:34:41:70"
+      ]
+    }
+  }
+]

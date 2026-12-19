@@ -30,6 +30,15 @@
                 <data android:scheme="maximapotencia" />
             </intent-filter>
 
+            <!-- Android App Links: abre la app instalada al tocar enlaces https://maximapotencia.web.app desde correo o WhatsApp -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="maximapotencia.web.app" />
+                <data android:scheme="https" android:host="maximapotencia-bd31e.web.app" />
+            </intent-filter>
+
         </activity>
 
         <provider

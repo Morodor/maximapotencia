@@ -422,12 +422,13 @@ export const PlanImportModal = ({ isOpen, onClose, defaultImportMode = 'mesocycl
       if (notifyByEmail && targetEmailCount > 0) {
         const planTitle = selectedMesos.length === 1
           ? selectedMesos[0].name
-          : `${selectedMesos.length} Mesociclos (${selectedMesos.map(m => m.name.split(':')[0].trim()).join(', ')})`;
+          : `Plan de Entrenamiento (${selectedMesos.length} Mesociclos)`;
+        const shortMesoList = selectedMesos.map(m => m.name.split(':')[0].trim()).join(' · ');
         const planDetails = athletesChooseDates
-          ? `${createdMesos} mesociclo(s) con fecha libre para que agendes tus días.`
+          ? `${shortMesoList} — Con fecha libre para que agendes tus propios días.`
           : shouldCreateSessions
-            ? `${createdMesos > 0 ? `${createdMesos} mesociclo(s) y ` : ''}${createdSessions} sesión(es) programadas.`
-            : `${createdMesos} mesociclo(s) disponibles.`;
+            ? `${shortMesoList} — ${createdMesos > 0 ? `${createdMesos} mesociclo(s) y ` : ''}${createdSessions} sesión(es) programadas.`
+            : `${shortMesoList} — ${createdMesos} mesociclo(s) disponibles.`;
 
         const mailRes = await sendPlanNotificationEmail({
           athletes: targetAthletesList,
