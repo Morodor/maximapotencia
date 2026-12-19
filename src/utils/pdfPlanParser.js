@@ -524,6 +524,8 @@ export const parseTrainingPlanText = (rawText, catalogNames = []) => {
   let currentMeso = null;
   let currentDay = 'Día 1';
   let currentOption = '';
+  let currentRelWeek = 0;
+  let inDeloadWeek = false;
   let currentItemBuffer = '';
 
   const ensureMeso = () => {
@@ -551,7 +553,9 @@ export const parseTrainingPlanText = (rawText, catalogNames = []) => {
     const dayWithOption = currentOption ? `${currentDay} · ${currentOption}` : currentDay;
     meso.items.push({
       ...parsed,
-      day: dayWithOption
+      day: dayWithOption,
+      ...(currentRelWeek > 0 ? { week: currentRelWeek } : {}),
+      ...(inDeloadWeek ? { isDeloadItem: true } : {})
     });
   };
 
@@ -619,33 +623,49 @@ export const parseTrainingPlanText = (rawText, catalogNames = []) => {
       mesocycles.push(currentMeso);
       currentDay = 'Día 1';
       currentOption = '';
+      currentRelWeek = 0;
+      inDeloadWeek = false;
       continue;
     }
 
-    // Semana de Descarga / Transición como bloque propio (ej. "Semana 5 (Descarga y Técnica — Transición M1 a M2)")
+    // Semana de Descarga / Transición: pertenece al Mesociclo anterior como su Semana extra de Descarga (ej. Sem 5 de Meso 1, Sem 10 de Meso 2)
     if (/^semana\s*\d+\s*\(.*descarga/i.test(line)) {
       flushItem();
-      currentMeso = {
-        id: `meso_${Date.now()}_${mesocycles.length}`,
-        selected: true,
-        name: line,
-        phase: 'mantenimiento',
-        weeks: 1,
-        isDeloadBlock: true,
-        focus: 'Semana de descarga y refinamiento técnico.',
-        items: []
-      };
-      mesocycles.push(currentMeso);
-      currentDay = 'Día 1';
-      currentOption = '';
+      if (currentMeso) {
+        const deloadW = (Number(currentMeso.weeks) || 4) + 1;
+        currentMeso.includeDeloadWeek = true;
+        currentMeso.hasExplicitDeloadItems = true;
+        currentRelWeek = deloadW;
+        inDeloadWeek = true;
+        currentDay = 'Día 1';
+        currentOption = '';
+      } else {
+        currentMeso = {
+          id: `meso_${Date.now()}_${mesocycles.length}`,
+          selected: true,
+          name: line,
+          phase: 'mantenimiento',
+          weeks: 1,
+          isDeloadBlock: true,
+          focus: 'Semana de descarga y refinamiento técnico.',
+          items: []
+        };
+        mesocycles.push(currentMeso);
+        currentRelWeek = 1;
+        inDeloadWeek = true;
+        currentDay = 'Día 1';
+        currentOption = '';
+      }
       continue;
     }
 
     // Encabezado de Semana dentro de un mesociclo (ej. "Semana 1 (Opción A)", "Semana 2 (Opción B)")
     if (/^semana\s*\d+\b/i.test(line)) {
       flushItem();
+      inDeloadWeek = false;
       const optMatch = line.match(/(opci[oó]n\s+[a-z0-9]+)/i);
       currentOption = optMatch ? optMatch[1].replace(/^opci[oó]n/i, 'Opción').trim() : '';
+      currentRelWeek = currentRelWeek > 0 ? currentRelWeek + 1 : 1;
       continue;
     }
 

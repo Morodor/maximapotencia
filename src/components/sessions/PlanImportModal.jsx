@@ -335,7 +335,8 @@ export const PlanImportModal = ({ isOpen, onClose, defaultImportMode = 'mesocycl
             phase: m.phase || 'potencia_vbt',
             weeks: workW,
             orderIndex: mesoOrderIdx++,
-            includeDeloadWeek: m.isDeloadBlock ? false : Boolean(includeDeloadWeek),
+            includeDeloadWeek: m.isDeloadBlock ? false : Boolean(m.includeDeloadWeek || includeDeloadWeek),
+            hasExplicitDeloadItems: Boolean(m.hasExplicitDeloadItems),
             deloadVolumePct: 50,
             selfScheduleByAthlete: Boolean(athletesChooseDates),
             targetScope: finalAthleteIds.length > 0 ? 'athletes' : finalGroupId ? 'group' : 'all',
@@ -347,6 +348,7 @@ export const PlanImportModal = ({ isOpen, onClose, defaultImportMode = 'mesocycl
             items: m.items.map(it => ({
               day: it.day || 'Día 1',
               ...(it.week ? { week: Number(it.week) } : {}),
+              ...(it.isDeloadItem ? { isDeloadItem: true } : {}),
               exercise: it.exercise,
               sets: Number(it.sets) || 3,
               reps: String(it.reps || '5'),

@@ -306,7 +306,10 @@ export const MesocyclePlanner = () => {
   const groupedDays = useMemo(() => {
     if (selectedWeek === 'all') return allGroupedDays;
     if (activeMeso?.includeDeloadWeek && selectedWeek === deloadWeekNum) {
-      // En semana de descarga mostrar la plantilla base o los últimos días del mesociclo
+      // Si el mesociclo trae ejercicios explícitos de semana de descarga (ej. Semana 5 del PDF), mostrarlos tal cual
+      const explicitDeloadDays = allGroupedDays.filter(g => g.assignedWeek === deloadWeekNum);
+      if (explicitDeloadDays.length > 0) return explicitDeloadDays;
+      // Si no, mostrar la plantilla base o los últimos días del mesociclo con -50% de series
       const hasPerWeek = allGroupedDays.some(g => g.assignedWeek !== null);
       if (!hasPerWeek) return allGroupedDays;
       const lastWeekDays = allGroupedDays.filter(g => g.assignedWeek === workWeeksCount);
@@ -418,10 +421,16 @@ export const MesocyclePlanner = () => {
     const hasPerWeek = allGroupedDays.some(g => g.assignedWeek !== null);
     const plan = [];
     if (hasPerWeek) {
+      const hasExplicitDeload = allGroupedDays.some(g => g.assignedWeek === deloadWeekNumber);
       allGroupedDays.forEach(g => {
-        plan.push({ label: g.day, rows: g.rows, isDeload: false });
+        const isExplicitDeloadDay = g.assignedWeek === deloadWeekNumber;
+        plan.push({
+          label: isExplicitDeloadDay ? `Sem ${deloadWeekNumber} (Descarga) — ${g.day}` : g.day,
+          rows: g.rows,
+          isDeload: false // si ya viene explícito del plan, conservar sus series exactas
+        });
       });
-      if (hasDeloadWeek) {
+      if (hasDeloadWeek && !hasExplicitDeload) {
         const lastWeekDays = allGroupedDays.filter(g => g.assignedWeek === workWeeks);
         const deloadBase = lastWeekDays.length > 0 ? lastWeekDays : allGroupedDays.slice(-2);
         deloadBase.forEach(g => {
@@ -946,7 +955,11 @@ export const MesocyclePlanner = () => {
                           }`}
                         >
                           {isDeloadBtn && <BatteryCharging className="w-3.5 h-3.5 shrink-0" />}
-                          <span>{isDeloadBtn ? `Sem ${w} · Descarga (-50%)` : `Semana ${w}`}</span>
+                          <span>
+                            {isDeloadBtn
+                              ? (activeMeso?.hasExplicitDeloadItems ? `Sem ${w} · Descarga` : `Sem ${w} · Descarga (-50%)`)
+                              : `Semana ${w}`}
+                          </span>
                         </button>
                       );
                     })}
@@ -1255,10 +1268,14 @@ export const MesocyclePlanner = () => {
                     <BatteryCharging className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
                     <div>
                       <p className="font-black text-emerald-300">
-                        Semana {deloadWeekNumber} — Descarga Automática (-50% de series)
+                        {groupedDays.some(g => g.rows.some(r => r.isDeloadItem))
+                          ? `Semana ${deloadWeekNumber} — Descarga y Técnica (prescrita en tu plan)`
+                          : `Semana ${deloadWeekNumber} — Descarga Automática (-50% de series)`}
                       </p>
                       <p className="text-emerald-200/80 text-[11px] mt-0.5">
-                        El volumen de series se redujo automáticamente a la mitad manteniendo tus kilos (% 1RM) y velocidad VBT para favorecer supercompensación y recuperación tendinosa.
+                        {groupedDays.some(g => g.rows.some(r => r.isDeloadItem))
+                          ? 'Sesiones específicas de descarga y refinamiento técnico integradas al cierre de este mesociclo.'
+                          : 'El volumen de series se redujo automáticamente a la mitad manteniendo tus kilos (% 1RM) y velocidad VBT para favorecer supercompensación y recuperación tendinosa.'}
                       </p>
                     </div>
                   </div>
@@ -1346,12 +1363,13 @@ export const MesocyclePlanner = () => {
                                 const best1RM = activeAthlete ? getAthleteBest1RM(activeAthlete.id, it.exercise) : 0;
                                 const targetKg = best1RM > 0 && it.pct1rm > 0 ? roundToPlate((best1RM * it.pct1rm) / 100, 2.5) : 0;
                                 const baseSets = Number(it.sets) || 3;
-                                const effectiveSets = isDeloadWeek ? Math.max(1, Math.round(baseSets * 0.5)) : baseSets;
+                                const applyAutoHalf = isDeloadWeek && !it.isDeloadItem;
+                                const effectiveSets = applyAutoHalf ? Math.max(1, Math.round(baseSets * 0.5)) : baseSets;
                                 return (
                                   <tr key={it._idx} className="border-b border-slate-800/40 last:border-b-0 hover:bg-slate-900/40">
                                     <td className="py-2.5 pr-3 font-bold text-white">{it.exercise}</td>
                                     <td className="py-2.5 px-2 text-center font-mono whitespace-nowrap">
-                                      {isDeloadWeek && effectiveSets !== baseSets ? (
+                                      {applyAutoHalf && effectiveSets !== baseSets ? (
                                         <span className="inline-flex items-center gap-1.5">
                                           <span className="text-slate-500 line-through text-[10px]">{baseSets}×</span>
                                           <span className="text-emerald-300 font-black">{effectiveSets}×{it.reps}</span>
