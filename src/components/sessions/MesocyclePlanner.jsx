@@ -78,6 +78,7 @@ export const MesocyclePlanner = () => {
     deleteMesocycle,
     cloneMesocycleToGym,
     toggleMesocycleDayCompletion,
+    toggleSessionCompletion,
     addSession,
     showNotification,
     allowedGyms = [],
@@ -381,13 +382,95 @@ export const MesocyclePlanner = () => {
     }
   };
 
-  const handleToggleDay = async (athleteId, dayLabel, nextState, weekOverride = null) => {
+  const handleToggleDay = async (athleteId, dayLabel, nextState, weekOverride = null, rowsOverride = null) => {
     if (!activeMeso || !athleteId) return;
     const effWeek = weekOverride || (selectedWeek === 'all' ? 1 : selectedWeek);
     const key = getMesoCompletionKey(athleteId, effWeek, dayLabel);
     setBusyKey(key);
     try {
       await toggleMesocycleDayCompletion(activeMeso.id, athleteId, effWeek, dayLabel, nextState);
+
+      const todayISO = toLocalISODate(new Date());
+      const shortMeso = String(activeMeso.name || 'Mesociclo').split(':')[0].trim();
+
+      // Buscar si ya existe esta sesión en el calendario para este atleta
+      const existingSession = (sessions || []).find(s => {
+        const hasAth = Array.isArray(s.attendees) && s.attendees.includes(athleteId);
+        if (!hasAth) return false;
+        if (s.sourceMesocycleId === activeMeso.id) {
+          if (s.sourceMesoDay && s.sourceMesoDay === dayLabel) {
+            if (!s.sourceMesoWeek || Number(s.sourceMesoWeek) === Number(effWeek)) return true;
+          }
+          if (String(s.title || '').includes(dayLabel)) return true;
+        }
+        return String(s.title || '') === `${shortMeso} — ${dayLabel}`;
+      });
+
+      if (existingSession && typeof toggleSessionCompletion === 'function') {
+        const allBlkIds = (existingSession.blocks || []).map(b => b.id);
+        await toggleSessionCompletion(existingSession.id, athleteId, {
+          status: nextState ? 'completed' : 'pending',
+          completed: nextState,
+          completedDate: nextState ? todayISO : '',
+          completedBlocks: nextState ? allBlkIds : []
+        });
+      } else if (nextState && typeof addSession === 'function') {
+        // Si aún no existía en el calendario, crearla inmediatamente en la fecha de hoy ya marcada como cumplida
+        const dayRows = Array.isArray(rowsOverride) && rowsOverride.length > 0
+          ? rowsOverride
+          : (allGroupedDays.find(g => g.day === dayLabel && (g.assignedWeek === null || g.assignedWeek === effWeek))?.rows ||
+             allGroupedDays.find(g => g.day === dayLabel)?.rows || []);
+
+        const isDeloadAuto = Boolean(activeMeso.includeDeloadWeek && effWeek === deloadWeekNum);
+        const blocks = dayRows.map((it, idx) => {
+          const baseSets = Number(it.sets) || 3;
+          const applyHalf = isDeloadAuto && !it.isDeloadItem;
+          const effSets = applyHalf ? Math.max(1, Math.round(baseSets * 0.5)) : baseSets;
+          return {
+            id: `blk_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 6)}`,
+            supersetTag: it.supersetTag || '',
+            exercises: [it.exercise],
+            sets: effSets,
+            reps: String(it.reps || '5'),
+            percentage: Number(it.pct1rm) > 0 ? String(it.pct1rm) : '',
+            fixedWeightKg: it.fixedWeightKg ? String(it.fixedWeightKg) : '',
+            velocityTarget: it.vbtTarget ? String(it.vbtTarget).replace(/[^0-9.,–\-><]/g, '').trim() : '',
+            notes: [
+              applyHalf ? 'Descarga -50% series' : '',
+              it.vbtTarget ? `VBT: ${it.vbtTarget}` : '',
+              it.notes
+            ].filter(Boolean).join(' · '),
+            setScheme: 'uniform',
+            setDetails: []
+          };
+        });
+
+        await addSession({
+          title: `${shortMeso} — ${dayLabel}`,
+          date: todayISO,
+          attendees: [athleteId],
+          blocks,
+          sourceMesocycleId: activeMeso.id,
+          sourceMesoWeek: effWeek,
+          sourceMesoDay: dayLabel,
+          selfScheduledBy: athleteId,
+          completions: {
+            [athleteId]: {
+              status: 'completed',
+              completed: true,
+              justified: false,
+              justifyReason: '',
+              completedDate: todayISO,
+              completedAt: new Date().toISOString(),
+              completedBlocks: blocks.map(b => b.id),
+              sRpe: null,
+              notes: '',
+              updatedBy: currentUser?.email || 'athlete'
+            }
+          },
+          notes: activeMeso.notes || `Registrado desde ${activeMeso.name}`
+        });
+      }
     } finally {
       setBusyKey(null);
     }
@@ -518,6 +601,8 @@ export const MesocyclePlanner = () => {
           attendees: attendeeIds,
           blocks,
           sourceMesocycleId: activeMeso.id,
+          sourceMesoDay: entry.dayKey || entry.label,
+          ...(entry.weekNum ? { sourceMesoWeek: entry.weekNum } : {}),
           ...(isPersonalSchedule ? { selfScheduledBy: linkedAthlete.id } : {}),
           notes: activeMeso.notes || `Generado desde ${activeMeso.name}`
         });
@@ -1332,7 +1417,7 @@ export const MesocyclePlanner = () => {
                             <button
                               type="button"
                               disabled={busyKey === compKey}
-                              onClick={() => handleToggleDay(activeAthlete.id, day, !isDayDone, effWeek)}
+                              onClick={() => handleToggleDay(activeAthlete.id, day, !isDayDone, effWeek, rows)}
                               className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-extrabold transition-all active:scale-95 ${
                                 isDayDone
                                   ? 'bg-slate-800 hover:bg-red-900/40 text-slate-300 hover:text-red-300 border border-slate-700'
