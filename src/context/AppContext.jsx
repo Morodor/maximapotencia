@@ -4634,7 +4634,7 @@ export const AppProvider = ({ children }) => {
   };
 
   // Clonar un mesociclo completo hacia otra sede / gimnasio en 1 clic
-  const cloneMesocycleToGym = async (meso, targetGymId, newStartDate = '') => {
+  const cloneMesocycleToGym = async (meso, targetGymId, newStartDate = '', options = {}) => {
     if (!meso || !targetGymId) return false;
     if (!currentUser) {
       showNotification('Debes iniciar sesión para clonar planes entre sedes.', true);
@@ -4647,20 +4647,27 @@ export const AppProvider = ({ children }) => {
         (targetGymId === DEFAULT_GYM_ID ? 'Gimnasio Principal (Máxima Potencia)' : targetGymId);
 
       const { id, completions, createdAt, updatedAt, groupId, athleteIds, ...rest } = meso;
+      const isFreeDates = options?.selfScheduleByAthlete !== undefined
+        ? Boolean(options.selfScheduleByAthlete)
+        : (!newStartDate && Boolean(meso.selfScheduleByAthlete || !meso.startDate));
+
       await addDoc(targetRefs.mesocyclesRef, {
         ...rest,
         targetScope: 'all',
         groupId: '',
         athleteIds: [],
         groupName: 'Toda la sede',
-        startDate: newStartDate || meso.startDate || toLocalISODate(new Date()),
+        selfScheduleByAthlete: isFreeDates,
+        startDate: isFreeDates ? '' : (newStartDate || meso.startDate || toLocalISODate(new Date())),
         completions: {},
         clonedFromGymId: activeGymId,
         createdBy: currentUser?.email || 'Coach',
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp()
       });
-      showNotification(`Mesociclo "${meso.name}" clonado a "${targetGymName}".`);
+      showNotification(
+        `Mesociclo "${meso.name}" clonado a "${targetGymName}"${isFreeDates ? ' (fecha libre para cada atleta)' : ''}.`
+      );
       return true;
     } catch (e) {
       console.error('Error clonando mesociclo:', e);

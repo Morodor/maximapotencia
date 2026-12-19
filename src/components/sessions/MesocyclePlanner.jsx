@@ -100,6 +100,7 @@ export const MesocyclePlanner = () => {
   const [showCloneBar, setShowCloneBar] = useState(false);
   const [cloneTargetGymId, setCloneTargetGymId] = useState('');
   const [cloneStartDate, setCloneStartDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [cloneFreeDates, setCloneFreeDates] = useState(false);
   const [cloning, setCloning] = useState(false);
 
   const [showPublishBar, setShowPublishBar] = useState(false);
@@ -980,7 +981,11 @@ export const MesocyclePlanner = () => {
                           onClick={() => {
                             setShowCloneBar(prev => {
                               const next = !prev;
-                              if (next) setShowPublishBar(false);
+                              if (next) {
+                                setShowPublishBar(false);
+                                setCloneFreeDates(Boolean(activeMeso?.selfScheduleByAthlete || !activeMeso?.startDate));
+                                setCloneStartDate(activeMeso?.startDate || toLocalISODate(new Date()));
+                              }
                               return next;
                             });
                             if (!cloneTargetGymId && otherGyms[0]) setCloneTargetGymId(otherGyms[0].id);
@@ -1149,13 +1154,28 @@ export const MesocyclePlanner = () => {
                           <option key={g.id} value={g.id}>{g.name}</option>
                         ))}
                       </select>
-                      <span className="text-[11px] text-slate-400">Inicio:</span>
-                      <input
-                        type="date"
-                        value={cloneStartDate}
-                        onChange={e => setCloneStartDate(e.target.value)}
-                        className="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-xs text-white"
-                      />
+
+                      <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-[11px] font-bold text-amber-300 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={cloneFreeDates}
+                          onChange={e => setCloneFreeDates(e.target.checked)}
+                          className="accent-amber-500"
+                        />
+                        <span>Fecha libre (cada atleta elige)</span>
+                      </label>
+
+                      {!cloneFreeDates && (
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-[11px] text-slate-400">Inicio:</span>
+                          <input
+                            type="date"
+                            value={cloneStartDate}
+                            onChange={e => setCloneStartDate(e.target.value)}
+                            className="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-xs text-white"
+                          />
+                        </div>
+                      )}
                     </div>
                     <div className="flex items-center gap-1.5">
                       <button
@@ -1163,7 +1183,12 @@ export const MesocyclePlanner = () => {
                         disabled={cloning || !cloneTargetGymId}
                         onClick={async () => {
                           setCloning(true);
-                          const ok = await cloneMesocycleToGym(activeMeso, cloneTargetGymId, cloneStartDate);
+                          const ok = await cloneMesocycleToGym(
+                            activeMeso,
+                            cloneTargetGymId,
+                            cloneFreeDates ? '' : cloneStartDate,
+                            { selfScheduleByAthlete: cloneFreeDates }
+                          );
                           setCloning(false);
                           if (ok) setShowCloneBar(false);
                         }}
