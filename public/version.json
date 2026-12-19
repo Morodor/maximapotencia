@@ -1,8 +1,8 @@
 {
-  "latestVersion": "2.6.15",
-  "releaseDate": "2026-12-18",
+  "latestVersion": "2.6.16",
+  "releaseDate": "2026-12-19",
   "downloadUrl": "https://maximapotencia.web.app/descargar",
   "apkUrl": "https://maximapotencia.web.app/descargar",
   "mandatory": false,
-  "releaseNotes": "• Los atletas ahora ven todos los registros, grupos, KPIs del Dashboard y Ranking 8D de su gimnasio en modo solo lectura (editando solo su propia ficha y registros).\n• Selector de días exactos (Lun–Dom) al importar PDF y reprogramación de sesiones por Drag & Drop / Mover fecha individual por atleta.\n• Check instantáneo en 1 clic por sesión y filtro real por Semana en Mesociclos."
+  "releaseNotes": "• Importador Excel (.xlsx / .csv) + botón «Descargar Plantilla Excel» con catálogo oficial de ejercicios en 2ª hoja.\n• Botón «Actualizar 1RM» directo dentro de la sesión (Kilos & Detalle) con recálculo instantáneo de kilos.\n• Clonar Mesociclos entre sedes en 1 clic cambiando solo la fecha de inicio.\n• Estado «Justificada» (Partido, Molestia, Viaje, Descanso) en Checklist sin afectar el % de adherencia.\n• Nuevo ejercicio Lanzamiento de Balón Medicinal Hacia Arriba / Vertical en Balístico Explosivo."
 }
