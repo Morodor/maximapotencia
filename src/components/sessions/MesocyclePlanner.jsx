@@ -3,6 +3,7 @@ import { useApp } from '../../context/AppContext';
 import { isSameExercise } from '../../utils/vbtAnalysis';
 import { roundToPlate } from '../../utils/sportsScienceEngine';
 import { parseLocalDate, toLocalISODate } from '../../utils/dateUtils';
+import { sendPlanNotificationEmail, extractAthleteEmails } from '../../utils/emailNotifier';
 import { ExerciseSearchSelect } from '../common/ExerciseSearchSelect';
 import { PlanImportModal } from './PlanImportModal';
 import {
@@ -22,7 +23,8 @@ import {
   ClipboardCheck,
   FileUp,
   BatteryCharging,
-  Copy
+  Copy,
+  Mail
 } from 'lucide-react';
 
 const WEEKDAY_PILLS = [
@@ -70,6 +72,7 @@ export const MesocyclePlanner = () => {
     rmRecords,
     exercises,
     mesocycles,
+    sessions,
     addMesocycle,
     updateMesocycle,
     deleteMesocycle,
@@ -80,6 +83,7 @@ export const MesocyclePlanner = () => {
     allowedGyms = [],
     activeGymId,
     linkedAthlete,
+    currentUser,
     isSuperAdmin,
     canInviteInActiveGym,
     isFreeSoloPlan
@@ -103,6 +107,12 @@ export const MesocyclePlanner = () => {
   const [publishWeekdays, setPublishWeekdays] = useState([1, 4]); // Lun y Jue por defecto
   const [publishForSelfOnly, setPublishForSelfOnly] = useState(false);
   const [publishingSessions, setPublishingSessions] = useState(false);
+  const [sendingEmail, setSendingEmail] = useState(false);
+
+  const activeGymName = useMemo(
+    () => (allowedGyms || []).find(g => g.id === activeGymId)?.name || 'Máxima Potencia',
+    [allowedGyms, activeGymId]
+  );
 
   const otherGyms = useMemo(
     () => (allowedGyms || []).filter(g => g.id !== activeGymId),
@@ -200,6 +210,47 @@ export const MesocyclePlanner = () => {
     () => getAssignedAthletesForMeso(activeMeso),
     [activeMeso, athletes, groups]
   );
+
+  const mesoEmailCount = useMemo(
+    () => extractAthleteEmails(mesoAthletes).length,
+    [mesoAthletes]
+  );
+
+  const athleteHasScheduledActiveMeso = useMemo(() => {
+    if (!activeMeso || !linkedAthlete) return true;
+    return (sessions || []).some(
+      s =>
+        s.sourceMesocycleId === activeMeso.id &&
+        Array.isArray(s.attendees) &&
+        s.attendees.includes(linkedAthlete.id)
+    );
+  }, [activeMeso, linkedAthlete, sessions]);
+
+  const handleNotifyMesoByEmail = async () => {
+    if (!activeMeso || mesoEmailCount === 0) {
+      showNotification?.('No hay atletas con correo registrado en este mesociclo.', true);
+      return;
+    }
+    setSendingEmail(true);
+    try {
+      const res = await sendPlanNotificationEmail({
+        athletes: mesoAthletes,
+        planTitle: activeMeso.name,
+        planDetails: `${activeMeso.weeks} semanas${activeMeso.includeDeloadWeek ? ' + semana de descarga' : ''} · ${allGroupedDays.length} sesiones/días`,
+        gymName: activeGymName,
+        coachName: currentUser?.displayName || currentUser?.email || '',
+        selfScheduleByAthlete: Boolean(activeMeso.selfScheduleByAthlete || !activeMeso.startDate),
+        startDate: activeMeso.startDate || ''
+      });
+      if (res.ok && res.count > 0) {
+        showNotification?.(`Correo enviado a ${res.count} atleta(s) con el plan "${activeMeso.name}".`);
+      } else {
+        showNotification?.('No se pudo enviar el correo. Verifica la conexión.', true);
+      }
+    } finally {
+      setSendingEmail(false);
+    }
+  };
 
   const activeAthlete = useMemo(() => {
     if (!isStaffInActiveGym && linkedAthlete) return linkedAthlete;
@@ -909,6 +960,20 @@ export const MesocyclePlanner = () => {
                         <CalendarPlus className="w-3.5 h-3.5 shrink-0" />
                         <span>Enviar a Sesiones</span>
                       </button>
+                      <button
+                        type="button"
+                        disabled={sendingEmail || mesoEmailCount === 0}
+                        onClick={handleNotifyMesoByEmail}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition-all bg-slate-950 border-slate-700 text-sky-300 hover:border-sky-400/60 hover:bg-sky-500/10 disabled:opacity-40"
+                        title={
+                          mesoEmailCount > 0
+                            ? `Enviar correo a ${mesoEmailCount} atleta(s) asignados`
+                            : 'Sin atletas con correo registrado en este mesociclo'
+                        }
+                      >
+                        <Mail className="w-3.5 h-3.5 shrink-0" />
+                        <span>{sendingEmail ? 'Enviando...' : `Avisar Correo (${mesoEmailCount})`}</span>
+                      </button>
                       {otherGyms.length > 0 && (
                         <button
                           type="button"
@@ -1114,6 +1179,33 @@ export const MesocyclePlanner = () => {
                         <X className="w-4 h-4" />
                       </button>
                     </div>
+                  </div>
+                )}
+
+                {/* Aviso in-app para atletas con mesociclo de fecha libre aún sin agendar */}
+                {!isStaffInActiveGym && linkedAthlete && (activeMeso.selfScheduleByAthlete || !activeMeso.startDate) && !athleteHasScheduledActiveMeso && !showPublishBar && (
+                  <div className="p-3 rounded-xl bg-amber-950/30 border border-amber-500/40 flex flex-wrap items-center justify-between gap-2.5 text-xs">
+                    <div className="flex items-start gap-2">
+                      <CalendarPlus className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                      <div>
+                        <p className="font-black text-amber-300">
+                          Nuevo plan listo para tu calendario personal
+                        </p>
+                        <p className="text-amber-100/80 text-[11px] mt-0.5">
+                          Tu entrenador dejó las fechas libres para que elijas cuándo iniciar y qué días entrenas.
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPublishStartDate(toLocalISODate(new Date()));
+                        setShowPublishBar(true);
+                      }}
+                      className="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black shrink-0"
+                    >
+                      Elegir mis días
+                    </button>
                   </div>
                 )}
 

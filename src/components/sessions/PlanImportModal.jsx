@@ -2,6 +2,7 @@ import React, { useMemo, useState, useRef } from 'react';
 import { useApp } from '../../context/AppContext';
 import { extractStructuredTextFromPdf, parseTrainingPlanText } from '../../utils/pdfPlanParser';
 import { downloadOfficialExcelTemplate, parseExcelOrCsvPlan } from '../../utils/excelPlanParser';
+import { sendPlanNotificationEmail, extractAthleteEmails } from '../../utils/emailNotifier';
 import { toLocalISODate, parseLocalDate } from '../../utils/dateUtils';
 import { ExerciseSearchSelect } from '../common/ExerciseSearchSelect';
 import {
@@ -21,7 +22,8 @@ import {
   Loader2,
   Check,
   FileSpreadsheet,
-  Download
+  Download,
+  Mail
 } from 'lucide-react';
 
 export const PlanImportModal = ({ isOpen, onClose, defaultImportMode = 'mesocycles', onImported = null }) => {
@@ -31,7 +33,10 @@ export const PlanImportModal = ({ isOpen, onClose, defaultImportMode = 'mesocycl
     exercises,
     addMesocycle,
     addSession,
-    showNotification
+    showNotification,
+    allowedGyms = [],
+    activeGymId,
+    currentUser
   } = useApp();
 
   const fileInputRef = useRef(null);
@@ -74,7 +79,31 @@ export const PlanImportModal = ({ isOpen, onClose, defaultImportMode = 'mesocycl
   const [targetScope, setTargetScope] = useState('all'); // 'all' | 'group' | 'athletes'
   const [groupId, setGroupId] = useState('');
   const [selectedAthleteIds, setSelectedAthleteIds] = useState([]);
+  const [notifyByEmail, setNotifyByEmail] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
+
+  const activeGymName = useMemo(
+    () => (allowedGyms || []).find(g => g.id === activeGymId)?.name || 'Máxima Potencia',
+    [allowedGyms, activeGymId]
+  );
+
+  const targetAthletesList = useMemo(() => {
+    if (targetScope === 'athletes') {
+      return (athletes || []).filter(a => selectedAthleteIds.includes(a.id));
+    }
+    if (targetScope === 'group' && groupId) {
+      const grp = (groups || []).find(g => g.id === groupId);
+      return (athletes || []).filter(
+        a => (a.groupIds || []).includes(groupId) || (grp?.athleteIds || []).includes(a.id)
+      );
+    }
+    return athletes || [];
+  }, [targetScope, selectedAthleteIds, groupId, groups, athletes]);
+
+  const targetEmailCount = useMemo(
+    () => extractAthleteEmails(targetAthletesList).length,
+    [targetAthletesList]
+  );
 
   const allExerciseNames = useMemo(() => {
     const list = [];
@@ -385,14 +414,39 @@ export const PlanImportModal = ({ isOpen, onClose, defaultImportMode = 'mesocycl
         }
       }
 
+      let emailSuffix = '';
+      if (notifyByEmail && targetEmailCount > 0) {
+        const planTitle = selectedMesos.length === 1
+          ? selectedMesos[0].name
+          : `${selectedMesos.length} Mesociclos (${selectedMesos.map(m => m.name.split(':')[0].trim()).join(', ')})`;
+        const planDetails = athletesChooseDates
+          ? `${createdMesos} mesociclo(s) con fecha libre para que agendes tus días.`
+          : shouldCreateSessions
+            ? `${createdMesos > 0 ? `${createdMesos} mesociclo(s) y ` : ''}${createdSessions} sesión(es) programadas.`
+            : `${createdMesos} mesociclo(s) disponibles.`;
+
+        const mailRes = await sendPlanNotificationEmail({
+          athletes: targetAthletesList,
+          planTitle,
+          planDetails,
+          gymName: activeGymName,
+          coachName: currentUser?.displayName || currentUser?.email || '',
+          selfScheduleByAthlete: athletesChooseDates,
+          startDate: athletesChooseDates ? '' : startDate
+        });
+        if (mailRes.ok && mailRes.count > 0) {
+          emailSuffix = ` · Correo enviado a ${mailRes.count} atleta(s).`;
+        }
+      }
+
       if (athletesChooseDates) {
-        showNotification(`Importación completada: ${createdMesos} mesociclo(s) guardados sin fecha fija. Cada atleta podrá agendar sus propios días desde Mesociclos.`);
+        showNotification(`Importación completada: ${createdMesos} mesociclo(s) guardados sin fecha fija.${emailSuffix}`);
       } else if (importMode === 'both') {
-        showNotification(`Importación completada: ${createdMesos} mesociclo(s) y ${createdSessions} sesión(es) en el calendario.`);
+        showNotification(`Importación completada: ${createdMesos} mesociclo(s) y ${createdSessions} sesión(es) en el calendario.${emailSuffix}`);
       } else if (importMode === 'mesocycles') {
-        showNotification(`Importación completada: ${createdMesos} mesociclo(s) creados.`);
+        showNotification(`Importación completada: ${createdMesos} mesociclo(s) creados.${emailSuffix}`);
       } else {
-        showNotification(`Importación completada: ${createdSessions} sesión(es) creadas (${selectedWeekdays.length} días/sem).`);
+        showNotification(`Importación completada: ${createdSessions} sesión(es) creadas (${selectedWeekdays.length} días/sem).${emailSuffix}`);
       }
       if (shouldCreateSessions && typeof onImported === 'function') {
         onImported({ mode: importMode, startDate, created: createdSessions });
@@ -818,6 +872,29 @@ export const PlanImportModal = ({ isOpen, onClose, defaultImportMode = 'mesocycl
                       })}
                     </div>
                   )}
+
+                  {/* Notificación automática por correo a los atletas asignados */}
+                  <label
+                    className={`flex items-center gap-2.5 p-2.5 rounded-xl border transition-colors ${
+                      targetEmailCount > 0
+                        ? 'bg-sky-950/25 border-sky-500/35 cursor-pointer'
+                        : 'bg-slate-900/50 border-slate-800 opacity-60 cursor-not-allowed'
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      disabled={targetEmailCount === 0}
+                      checked={notifyByEmail && targetEmailCount > 0}
+                      onChange={e => setNotifyByEmail(e.target.checked)}
+                      className="rounded border-sky-500/60 bg-slate-900 text-sky-500 focus:ring-sky-500"
+                    />
+                    <Mail className="w-4 h-4 text-sky-400 shrink-0" />
+                    <span className="text-[11px] font-bold text-sky-200">
+                      {targetEmailCount > 0
+                        ? `Enviar aviso por correo a los atletas asignados (${targetEmailCount} con correo registrado)`
+                        : 'Sin atletas con correo registrado en este destino'}
+                    </span>
+                  </label>
                 </div>
               </div>
 
