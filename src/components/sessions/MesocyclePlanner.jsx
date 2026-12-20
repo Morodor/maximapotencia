@@ -27,6 +27,24 @@ import {
   Mail
 } from 'lucide-react';
 
+const DEFAULT_MD_RAMP = [
+  { reps: '3', mode: 'pct', value: '50', phase: 'warmup' },
+  { reps: '2', mode: 'pct', value: '65', phase: 'warmup' },
+  { reps: '1', mode: 'pct', value: '75', phase: 'warmup' },
+  { reps: '1', mode: 'pct', value: '85', phase: 'warmup' },
+  { reps: '1', mode: 'pct', value: '90', phase: 'warmup' },
+  { reps: '1', mode: 'pct', value: '95', phase: 'warmup' },
+  { reps: '1', mode: 'pct', value: '100', phase: 'md' },
+  { reps: '2', mode: 'pct', value: '90', phase: 'backoff' },
+  { reps: '2', mode: 'pct', value: '90', phase: 'backoff' }
+];
+
+const isDailyMaxMesoItem = (meso, it) => {
+  const mesoIsBulgarian = /b[uú]lgaro|m[aá]ximo\s+diario/i.test(`${meso?.name || ''} ${meso?.notes || ''}`);
+  const itemMentionsMD = /m[aá]ximo\s+diario|\bMD\b|b[uú]lgaro/i.test(`${it?.notes || ''} ${it?.reps || ''}`);
+  return Boolean(itemMentionsMD || (mesoIsBulgarian && Number(it?.pct1rm) >= 85));
+};
+
 const WEEKDAY_PILLS = [
   { day: 1, label: 'Lun' },
   { day: 2, label: 'Mar' },
@@ -576,22 +594,25 @@ export const MesocyclePlanner = () => {
         const blocks = (entry.rows || []).map((it, idx) => {
           const baseSets = Number(it.sets) || 3;
           const effSets = entry.isDeload ? Math.max(1, Math.round(baseSets * 0.5)) : baseSets;
+          const isMD = !entry.isDeload && isDailyMaxMesoItem(activeMeso, it);
           return {
             id: `blk_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 6)}`,
             supersetTag: it.supersetTag || '',
             exercises: [it.exercise],
-            sets: effSets,
-            reps: String(it.reps || '5'),
-            percentage: Number(it.pct1rm) > 0 ? String(it.pct1rm) : '',
+            sets: isMD ? String(DEFAULT_MD_RAMP.length) : effSets,
+            reps: isMD ? DEFAULT_MD_RAMP.map(s => s.reps).join('-') : String(it.reps || '5'),
+            percentage: isMD ? '100' : (Number(it.pct1rm) > 0 ? String(it.pct1rm) : ''),
             fixedWeightKg: it.fixedWeightKg ? String(it.fixedWeightKg) : '',
             velocityTarget: it.vbtTarget ? String(it.vbtTarget).replace(/[^0-9.,–\-><]/g, '').trim() : '',
             notes: [
+              isMD ? 'Protocolo Máximo Diario (MD): Aprox 50%/3 → 65%/2 → 75%/1 → 85%/1 → 90%/1 → 95%/1 → 100%/1 (o Nuevo PR). Luego 2×2 al 90% MD.' : '',
               entry.isDeload ? 'Descarga -50% series' : '',
               it.vbtTarget ? `VBT: ${it.vbtTarget}` : '',
               it.notes
             ].filter(Boolean).join(' · '),
-            setScheme: 'uniform',
-            setDetails: []
+            setScheme: isMD ? 'variable' : 'uniform',
+            setDetails: isMD ? DEFAULT_MD_RAMP.map(s => ({ ...s })) : [],
+            isDailyMax: isMD
           };
         });
 
@@ -1347,6 +1368,18 @@ export const MesocyclePlanner = () => {
                   </div>
                 )}
 
+                {/* Guía de Máximo Diario (MD) automática si este mesociclo usa Sistema Búlgaro / MD */}
+                {/b[uú]lgaro|m[aá]ximo\s+diario/i.test(`${activeMeso.name || ''} ${activeMeso.notes || ''}`) && (
+                  <div className="p-3 rounded-xl bg-amber-950/25 border border-amber-500/40 text-[11px] text-amber-100/90 leading-snug">
+                    <p className="font-black text-amber-300">
+                      Protocolo Máximo Diario (MD — Sistema Búlgaro) activo en este mesociclo
+                    </p>
+                    <p className="text-slate-300 mt-0.5">
+                      En los ejercicios marcados con <span className="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 font-black">MD</span>: aproximación progresiva <strong>50%/3 → 65%/2 → 75%/1 → 85%/1 → 90%/1 → 95%/1 → 100%/1</strong> (si sale sólido, intenta <strong>Nuevo PR 102.5–105%</strong>; detente al fallo o al perder técnica limpia). Luego realiza <strong>2×2 al 90% del MD logrado hoy</strong>.
+                    </p>
+                  </div>
+                )}
+
                 {/* Aviso de Semana de Descarga Activa */}
                 {isDeloadWeek && (
                   <div className="p-3 rounded-xl bg-emerald-950/30 border border-emerald-500/40 flex items-start gap-2.5 text-xs">
@@ -1450,9 +1483,22 @@ export const MesocyclePlanner = () => {
                                 const baseSets = Number(it.sets) || 3;
                                 const applyAutoHalf = isDeloadWeek && !it.isDeloadItem;
                                 const effectiveSets = applyAutoHalf ? Math.max(1, Math.round(baseSets * 0.5)) : baseSets;
+                                const isMDForeign = !isDeloadWeek && isDailyMaxMesoItem(activeMeso, it);
                                 return (
                                   <tr key={it._idx} className="border-b border-slate-800/40 last:border-b-0 hover:bg-slate-900/40">
-                                    <td className="py-2.5 pr-3 font-bold text-white">{it.exercise}</td>
+                                    <td className="py-2.5 pr-3 font-bold text-white">
+                                      <div className="flex items-center gap-1.5 flex-wrap">
+                                        <span>{it.exercise}</span>
+                                        {isMDForeign && (
+                                          <span
+                                            className="px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-500/40 text-amber-300 text-[10px] font-black font-mono"
+                                            title="Aproximación 50%→100% MD (o Nuevo PR) + 2×2 al 90% MD"
+                                          >
+                                            MD + 90% 2×2
+                                          </span>
+                                        )}
+                                      </div>
+                                    </td>
                                     <td className="py-2.5 px-2 text-center font-mono whitespace-nowrap">
                                       {applyAutoHalf && effectiveSets !== baseSets ? (
                                         <span className="inline-flex items-center gap-1.5">

@@ -29,6 +29,18 @@ const JUSTIFY_REASONS = [
   'Descanso técnico'
 ];
 
+const DEFAULT_MD_RAMP = [
+  { reps: '3', mode: 'pct', value: '50', phase: 'warmup' },
+  { reps: '2', mode: 'pct', value: '65', phase: 'warmup' },
+  { reps: '1', mode: 'pct', value: '75', phase: 'warmup' },
+  { reps: '1', mode: 'pct', value: '85', phase: 'warmup' },
+  { reps: '1', mode: 'pct', value: '90', phase: 'warmup' },
+  { reps: '1', mode: 'pct', value: '95', phase: 'warmup' },
+  { reps: '1', mode: 'pct', value: '100', phase: 'md' },
+  { reps: '2', mode: 'pct', value: '90', phase: 'backoff' },
+  { reps: '2', mode: 'pct', value: '90', phase: 'backoff' }
+];
+
 const normalizeExerciseName = (ex) => {
   if (!ex) return '';
   if (typeof ex === 'string') return ex;
@@ -398,14 +410,22 @@ export const SessionExecutionModal = ({ session, isOpen, onClose }) => {
                     const exList = (Array.isArray(block.exercises) ? block.exercises : (block.exercises ? [block.exercises] : []))
                       .map(normalizeExerciseName)
                       .filter(Boolean);
-                    const isVariable = block.setScheme === 'variable' && Array.isArray(block.setDetails) && block.setDetails.length > 0;
+                    const pct = Number(block.percentage) || 0;
+                    const fixedKg = Number(block.fixedWeightKg) || 0;
+                    const sessionLooksBulgarian = /b[uú]lgaro|m[aá]ximo\s+diario|\bMD\b/i.test(
+                      `${session?.title || ''} ${session?.notes || ''}`
+                    );
                     const isDailyMaxBlock = Boolean(
                       block.isDailyMax ||
                       (Array.isArray(block.setDetails) && block.setDetails.some(sd => sd.phase === 'md' || sd.phase === 'backoff')) ||
-                      /m[aá]ximo\s+diario|\bMD\b/i.test(block.notes || '')
+                      /m[aá]ximo\s+diario|\bMD\b|b[uú]lgaro/i.test(block.notes || '') ||
+                      (sessionLooksBulgarian && pct >= 85)
                     );
-                    const pct = Number(block.percentage) || 0;
-                    const fixedKg = Number(block.fixedWeightKg) || 0;
+                    const effectiveSetDetails =
+                      block.setScheme === 'variable' && Array.isArray(block.setDetails) && block.setDetails.length > 0
+                        ? block.setDetails
+                        : (isDailyMaxBlock ? DEFAULT_MD_RAMP : []);
+                    const isVariable = effectiveSetDetails.length > 0;
 
                     return (
                       <div
@@ -566,7 +586,7 @@ export const SessionExecutionModal = ({ session, isOpen, onClose }) => {
 
                                     {isVariable ? (
                                       <div className="flex flex-wrap gap-1.5 pt-0.5">
-                                        {block.setDetails.map((sd, sIdx) => {
+                                        {effectiveSetDetails.map((sd, sIdx) => {
                                           const val = Number(sd.value) || 0;
                                           const todayMd = parseFloat(dailyMaxInputs[exKey]) || 0;
                                           const baseRefKg = sd.phase === 'backoff' && todayMd > 0 ? todayMd : best1RM;
