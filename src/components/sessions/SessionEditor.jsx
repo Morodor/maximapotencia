@@ -91,6 +91,7 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
         reps: b?.reps || '',
         setScheme: b?.setScheme || (Array.isArray(b?.setDetails) && b.setDetails.length > 0 ? 'variable' : 'uniform'),
         setDetails: Array.isArray(b?.setDetails) ? b.setDetails : [],
+        isDailyMax: Boolean(b?.isDailyMax),
         percentage: b?.percentage || '',
         fixedWeightKg: b?.fixedWeightKg || '',
         supersetTag: b?.supersetTag || ''
@@ -117,6 +118,7 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
   const [selectedExercise, setSelectedExercise] = useState('');
   const [sessionNotes, setSessionNotes] = useState('');
   const [setScheme, setSetScheme] = useState('uniform'); // 'uniform' | 'variable'
+  const [isDailyMaxBlock, setIsDailyMaxBlock] = useState(false);
   const [blockSets, setBlockSets] = useState('4');
   const [blockReps, setBlockReps] = useState('5');
   const [setDetails, setSetDetails] = useState([
@@ -357,6 +359,7 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
     setSessionNotes(typeof block.notes === 'string' ? block.notes : '');
     const isVar = block.setScheme === 'variable' || (Array.isArray(block.setDetails) && block.setDetails.length > 0);
     setSetScheme(isVar ? 'variable' : 'uniform');
+    setIsDailyMaxBlock(Boolean(block.isDailyMax));
     setBlockSets(block.sets ? String(block.sets) : '4');
     setBlockReps(block.reps ? String(block.reps) : '5');
     setSupersetTag(block.supersetTag || '');
@@ -364,7 +367,8 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
       setSetDetails(block.setDetails.map(sd => ({
         reps: String(sd.reps ?? '3'),
         mode: sd.mode === 'kg' ? 'kg' : 'pct',
-        value: String(sd.value ?? '')
+        value: String(sd.value ?? ''),
+        ...(sd.phase ? { phase: sd.phase } : {})
       })));
     }
     if (block.fixedWeightKg) {
@@ -385,6 +389,7 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
     setSessionNotes('');
     setSelectedExercise('');
     setSetScheme('uniform');
+    setIsDailyMaxBlock(false);
     setBlockSets('4');
     setBlockReps('5');
     setLoadMode('pct');
@@ -419,6 +424,7 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
     setSessionNotes(typeof block.notes === 'string' ? block.notes : '');
     const isVar = block.setScheme === 'variable' || (Array.isArray(block.setDetails) && block.setDetails.length > 0);
     setSetScheme(isVar ? 'variable' : 'uniform');
+    setIsDailyMaxBlock(Boolean(block.isDailyMax));
     setBlockSets(block.sets ? String(block.sets) : '4');
     setBlockReps(block.reps ? String(block.reps) : '5');
     setSupersetTag(block.supersetTag || '');
@@ -426,7 +432,8 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
       setSetDetails(block.setDetails.map(sd => ({
         reps: String(sd.reps ?? '3'),
         mode: sd.mode === 'kg' ? 'kg' : 'pct',
-        value: String(sd.value ?? '')
+        value: String(sd.value ?? ''),
+        ...(sd.phase ? { phase: sd.phase } : {})
       })));
     }
     if (block.fixedWeightKg) {
@@ -458,7 +465,30 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
     setSetDetails(prev => (prev.length > 1 ? prev.filter((_, i) => i !== idx) : prev));
   };
 
+  const DAILY_MAX_PROTOCOL_NOTE =
+    'Máximo Diario (MD): Aproximación 50%/3, 65%/2, 75%/1, 85%/1, 90%/1, 95%/1, 100%/1 (subir hasta fallo o pérdida de técnica limpia). Luego series de respaldo: 2×2 al 90% del MD logrado hoy.';
+
   const applyVariablePreset = (presetType) => {
+    if (presetType === 'daily_max') {
+      setSetScheme('variable');
+      setIsDailyMaxBlock(true);
+      setSetDetails([
+        { reps: '3', mode: 'pct', value: '50', phase: 'warmup' },
+        { reps: '2', mode: 'pct', value: '65', phase: 'warmup' },
+        { reps: '1', mode: 'pct', value: '75', phase: 'warmup' },
+        { reps: '1', mode: 'pct', value: '85', phase: 'warmup' },
+        { reps: '1', mode: 'pct', value: '90', phase: 'warmup' },
+        { reps: '1', mode: 'pct', value: '95', phase: 'warmup' },
+        { reps: '1', mode: 'pct', value: '100', phase: 'md' },
+        { reps: '2', mode: 'pct', value: '90', phase: 'backoff' },
+        { reps: '2', mode: 'pct', value: '90', phase: 'backoff' }
+      ]);
+      if (!sessionNotes.trim()) {
+        setSessionNotes(DAILY_MAX_PROTOCOL_NOTE);
+      }
+      return;
+    }
+    setIsDailyMaxBlock(false);
     if (presetType === 'pyramid') {
       setSetDetails([
         { reps: '5', mode: 'pct', value: '65' },
@@ -501,7 +531,8 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
         .map(sd => ({
           reps: String(sd.reps || '1').trim(),
           mode: sd.mode === 'kg' ? 'kg' : 'pct',
-          value: String(sd.value || '').trim()
+          value: String(sd.value || '').trim(),
+          ...(sd.phase ? { phase: sd.phase } : {})
         }));
       resolvedSets = String(resolvedSetDetails.length || 1);
       resolvedReps = resolvedSetDetails.map(sd => sd.reps).join('-');
@@ -522,6 +553,7 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
       reps: resolvedReps,
       setScheme,
       setDetails: resolvedSetDetails,
+      isDailyMax: setScheme === 'variable' && Boolean(isDailyMaxBlock),
       percentage: resolvedPct,
       fixedWeightKg: resolvedFixedKg,
       supersetTag: supersetTag || ''
@@ -538,6 +570,7 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
     setSessionNotes('');
     setSelectedExercise('');
     setSetScheme('uniform');
+    setIsDailyMaxBlock(false);
     setBlockSets('4');
     setBlockReps('5');
     setBlockPercentage('');
@@ -1223,11 +1256,14 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
                 <span>2. Series, Repeticiones y Carga</span>
               </span>
 
-              {/* Selector de Esquema: Series Iguales vs Por Serie / Pirámide */}
-              <div className="inline-flex items-center bg-slate-900 border border-slate-700 rounded-lg p-0.5">
+              {/* Selector de Esquema: Series Iguales vs Por Serie / Pirámide vs Máximo Diario (MD) */}
+              <div className="inline-flex flex-wrap items-center bg-slate-900 border border-slate-700 rounded-lg p-0.5 gap-0.5">
                 <button
                   type="button"
-                  onClick={() => setSetScheme('uniform')}
+                  onClick={() => {
+                    setSetScheme('uniform');
+                    setIsDailyMaxBlock(false);
+                  }}
                   className={`px-2.5 py-1 rounded-md text-[11px] font-black transition-colors cursor-pointer ${
                     setScheme === 'uniform'
                       ? 'bg-red-600 text-white shadow'
@@ -1238,14 +1274,29 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
                 </button>
                 <button
                   type="button"
-                  onClick={() => setSetScheme('variable')}
+                  onClick={() => {
+                    setSetScheme('variable');
+                    setIsDailyMaxBlock(false);
+                  }}
                   className={`px-2.5 py-1 rounded-md text-[11px] font-black transition-colors cursor-pointer ${
-                    setScheme === 'variable'
+                    setScheme === 'variable' && !isDailyMaxBlock
                       ? 'bg-sky-500 text-slate-950 shadow'
                       : 'text-slate-400 hover:text-white'
                   }`}
                 >
                   Por Serie / Pirámide
+                </button>
+                <button
+                  type="button"
+                  onClick={() => applyVariablePreset('daily_max')}
+                  className={`px-2.5 py-1 rounded-md text-[11px] font-black transition-colors cursor-pointer ${
+                    setScheme === 'variable' && isDailyMaxBlock
+                      ? 'bg-amber-500 text-slate-950 shadow'
+                      : 'text-amber-300/90 hover:text-amber-200'
+                  }`}
+                  title="Genera automáticamente la rampa de aproximación al Máximo Diario (50% a 100%) + 2x2 al 90% MD"
+                >
+                  Máximo Diario (MD)
                 </button>
               </div>
             </div>
@@ -1485,6 +1536,17 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
                     >
                       Onda 85% → 75%
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => applyVariablePreset('daily_max')}
+                      className={`px-2 py-1 rounded-lg border text-[10px] font-black transition-colors ${
+                        isDailyMaxBlock
+                          ? 'bg-amber-500/25 border-amber-400 text-amber-200'
+                          : 'bg-slate-900 hover:bg-slate-800 border-amber-500/40 text-amber-300'
+                      }`}
+                    >
+                      Máximo Diario (MD) + 90% 2×2
+                    </button>
                   </div>
 
                   {athletes.length > 0 && (
@@ -1506,6 +1568,21 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
                     </div>
                   )}
                 </div>
+
+                {/* Guía explicativa del protocolo Máximo Diario (MD) */}
+                {isDailyMaxBlock && (
+                  <div className="p-2.5 rounded-xl bg-amber-950/30 border border-amber-500/40 text-[11px] text-amber-100/90 leading-snug space-y-1">
+                    <p className="font-black text-amber-300">
+                      Protocolo Máximo Diario (MD) — Aproximación + Back-off 2×2
+                    </p>
+                    <p className="text-slate-300">
+                      <strong className="text-sky-300">Aproximación:</strong> 50%/3 → 65%/2 → 75%/1 → 85%/1 → 90%/1 → 95%/1 →{' '}
+                      <strong className="text-amber-300">100%/1 (MD)</strong>{' '}
+                      <em>(detener al fallo o al perder técnica limpia)</em>. Luego{' '}
+                      <strong className="text-emerald-300">Back-off: 2×2 al 90% del MD logrado hoy</strong>.
+                    </p>
+                  </div>
+                )}
 
                 {/* Filas editables por serie */}
                 <div className="space-y-1.5">
@@ -1536,9 +1613,20 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
                         key={sIdx}
                         className="grid grid-cols-12 gap-1.5 items-center bg-slate-900/80 border border-slate-800 rounded-xl px-2 py-1.5"
                       >
-                        <span className="col-span-2 text-xs font-black font-mono text-sky-400">
-                          S{sIdx + 1}
-                        </span>
+                        <div className="col-span-2 flex flex-col leading-tight">
+                          <span className="text-xs font-black font-mono text-sky-400">
+                            S{sIdx + 1}
+                          </span>
+                          {sd.phase === 'warmup' && (
+                            <span className="text-[9px] font-bold text-slate-400">Aprox</span>
+                          )}
+                          {sd.phase === 'md' && (
+                            <span className="text-[9px] font-black text-amber-400">MD</span>
+                          )}
+                          {sd.phase === 'backoff' && (
+                            <span className="text-[9px] font-black text-emerald-400">90% MD</span>
+                          )}
+                        </div>
 
                         <input
                           type="text"
