@@ -64,12 +64,14 @@ export const SessionExecutionModal = ({ session, isOpen, onClose }) => {
   const {
     athletes,
     rmRecords,
+    wellnessLogs = [],
     linkedAthlete,
     isSuperAdmin,
     canInviteInActiveGym,
     isFreeSoloPlan,
     toggleSessionCompletion,
-    addRMRecord
+    addRMRecord,
+    addWellnessLog
   } = useApp();
 
   const isStaffInActiveGym = Boolean(isSuperAdmin || canInviteInActiveGym || isFreeSoloPlan);
@@ -83,6 +85,15 @@ export const SessionExecutionModal = ({ session, isOpen, onClose }) => {
   const [quickRmReps, setQuickRmReps] = useState('1');
   const [dailyMaxInputs, setDailyMaxInputs] = useState({});
   const [showJustifyPicker, setShowJustifyPicker] = useState(false);
+  const [showQuickWellness, setShowQuickWellness] = useState(false);
+  const [quickWellness, setQuickWellness] = useState({
+    sleep: 4,
+    energy: 4,
+    stress: 4,
+    soreness: 4,
+    mood: 4,
+    hydration: 4
+  });
 
   const sessionAttendees = useMemo(() => {
     if (!session) return [];
@@ -130,7 +141,17 @@ export const SessionExecutionModal = ({ session, isOpen, onClose }) => {
   useEffect(() => {
     setSRpeInput(currentCompletion?.sRpe ? String(currentCompletion.sRpe) : '');
     setNotesInput(currentCompletion?.notes || '');
-  }, [currentAthlete?.id, currentCompletion?.sRpe, currentCompletion?.notes]);
+    const savedMd = currentCompletion?.dailyMaxByExercise;
+    setDailyMaxInputs(savedMd && typeof savedMd === 'object' ? { ...savedMd } : {});
+  }, [currentAthlete?.id, currentCompletion?.sRpe, currentCompletion?.notes, currentCompletion?.dailyMaxByExercise]);
+
+  const todayISO = toLocalISODate(new Date());
+  const hasTodayWellness = useMemo(() => {
+    if (!currentAthlete) return true;
+    return (wellnessLogs || []).some(
+      w => w.athleteId === currentAthlete.id && toLocalISODate(w.date) === todayISO
+    );
+  }, [wellnessLogs, currentAthlete, todayISO]);
 
   const getBest1RM = (athleteId, exerciseName) => {
     if (!athleteId || !exerciseName) return 0;
@@ -163,6 +184,7 @@ export const SessionExecutionModal = ({ session, isOpen, onClose }) => {
         completedBlocks: nextList,
         sRpe: sRpeInput ? Number(sRpeInput) : (currentCompletion?.sRpe || null),
         notes: notesInput.trim(),
+        dailyMaxByExercise: dailyMaxInputs,
         silent: true
       });
     } finally {
@@ -186,6 +208,7 @@ export const SessionExecutionModal = ({ session, isOpen, onClose }) => {
         completedBlocks: nextCompleted ? allBlockKeys : [],
         sRpe: athleteId === currentAthlete?.id && sRpeInput ? Number(sRpeInput) : (existing?.sRpe || null),
         notes: athleteId === currentAthlete?.id ? notesInput.trim() : (existing?.notes || ''),
+        dailyMaxByExercise: athleteId === currentAthlete?.id ? dailyMaxInputs : (existing?.dailyMaxByExercise || {}),
         silent: false
       });
       setShowJustifyPicker(false);
@@ -240,17 +263,59 @@ export const SessionExecutionModal = ({ session, isOpen, onClose }) => {
     }
   };
 
-  const handleSaveDailyMaxAsPR = async (exKey, exerciseName, weightKg) => {
+  const handleSaveDailyMaxRecord = async (exKey, exerciseName, weightKg, best1RM) => {
     if (!currentAthlete || !addRMRecord || !weightKg || weightKg <= 0) return;
     setBusyId(`md_pr_${exKey}`);
     try {
+      const isPR = best1RM === 0 || weightKg > best1RM;
+      const pctOf1RM = best1RM > 0 ? Math.round((weightKg / best1RM) * 1000) / 10 : 100;
       await addRMRecord({
         userId: currentAthlete.id,
         exercise: exerciseName,
         weight: weightKg,
         date: toLocalISODate(new Date()),
-        notes: `Nuevo 1RM en Máximo Diario (${session.title || 'Sesión'})`
+        notes: isPR
+          ? `Nuevo 1RM en Máximo Diario (${session.title || 'Sesión'})`
+          : `Máximo Diario (MD: ${pctOf1RM}% del 1RM histórico — ${session.title || 'Sesión'})`
       });
+      // Guardar también el MD dentro del cumplimiento de esta sesión para trazabilidad directa
+      const nextMdMap = { ...dailyMaxInputs, [exKey]: String(weightKg) };
+      setDailyMaxInputs(nextMdMap);
+      await toggleSessionCompletion(session.id, currentAthlete.id, {
+        completed: Boolean(currentCompletion?.completed),
+        completedDate: currentCompletion?.completedDate || toLocalISODate(new Date()),
+        completedBlocks: Array.from(completedBlocksSet),
+        sRpe: sRpeInput ? Number(sRpeInput) : (currentCompletion?.sRpe || null),
+        notes: notesInput.trim(),
+        dailyMaxByExercise: nextMdMap,
+        silent: true
+      });
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleSaveQuickWellness = async () => {
+    if (!currentAthlete || typeof addWellnessLog !== 'function') return;
+    setBusyId('quick_wellness');
+    try {
+      await addWellnessLog({
+        athleteId: currentAthlete.id,
+        date: todayISO,
+        sleep: Number(quickWellness.sleep),
+        fatigue: Number(quickWellness.energy),
+        stress: Number(quickWellness.stress),
+        doms: Number(quickWellness.soreness),
+        mood: Number(quickWellness.mood),
+        hydration: Number(quickWellness.hydration),
+        patellarPain: 0,
+        shoulderPain: 0,
+        sRpe: sRpeInput ? Number(sRpeInput) : 0,
+        durationMin: 60,
+        sessionLoad: sRpeInput ? Math.round(Number(sRpeInput) * 60) : 0,
+        notes: `Check-In desde sesión: ${session.title || 'Sesión'}`
+      });
+      setShowQuickWellness(false);
     } finally {
       setBusyId(null);
     }
@@ -537,6 +602,9 @@ export const SessionExecutionModal = ({ session, isOpen, onClose }) => {
                                       const deltaPR = best1RM > 0 && todayMdVal > best1RM
                                         ? Math.round((todayMdVal - best1RM) * 10) / 10
                                         : 0;
+                                      const pctOf1RM = best1RM > 0 && todayMdVal > 0
+                                        ? Math.round((todayMdVal / best1RM) * 1000) / 10
+                                        : 0;
                                       return (
                                         <div className="p-2.5 rounded-xl bg-amber-950/25 border border-amber-500/35 space-y-2 text-[11px]">
                                           <p className="text-amber-200/90 leading-snug">
@@ -561,21 +629,29 @@ export const SessionExecutionModal = ({ session, isOpen, onClose }) => {
                                                 Back-off 90% MD (2×2): {roundToPlate(todayMdVal * 0.9, 2.5)} kg
                                               </span>
                                             )}
-                                            {isNewPR && currentAthlete && (
+                                            {todayMdVal > 0 && currentAthlete && (
                                               <button
                                                 type="button"
                                                 disabled={busyId === `md_pr_${exKey}`}
-                                                onClick={() => handleSaveDailyMaxAsPR(exKey, exName, todayMdVal)}
-                                                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-slate-950 text-[11px] font-black shadow transition-all active:scale-95"
-                                                title="Registrar este peso como tu nuevo 1RM oficial en la app"
+                                                onClick={() => handleSaveDailyMaxRecord(exKey, exName, todayMdVal, best1RM)}
+                                                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg disabled:opacity-50 text-[11px] font-black shadow transition-all active:scale-95 ${
+                                                  isNewPR
+                                                    ? 'bg-amber-500 hover:bg-amber-400 text-slate-950'
+                                                    : 'bg-sky-600 hover:bg-sky-500 text-white'
+                                                }`}
+                                                title={
+                                                  isNewPR
+                                                    ? 'Registrar este peso como tu nuevo 1RM oficial en la app'
+                                                    : 'Registrar este Máximo Diario en tu historial de evaluación (sin bajar tu 1RM histórico)'
+                                                }
                                               >
                                                 <Trophy className="w-3.5 h-3.5 shrink-0" />
                                                 <span>
                                                   {busyId === `md_pr_${exKey}`
                                                     ? 'Guardando...'
-                                                    : deltaPR > 0
-                                                      ? `¡Nuevo PR (+${deltaPR} kg)! Guardar 1RM`
-                                                      : 'Guardar como 1RM'}
+                                                    : isNewPR
+                                                      ? (deltaPR > 0 ? `¡Nuevo PR (+${deltaPR} kg)! Guardar 1RM` : 'Guardar como 1RM')
+                                                      : `Registrar MD (${pctOf1RM}% 1RM)`}
                                                 </span>
                                               </button>
                                             )}
@@ -709,6 +785,7 @@ export const SessionExecutionModal = ({ session, isOpen, onClose }) => {
                               completedBlocks: Array.from(completedBlocksSet),
                               sRpe: sRpeInput ? Number(sRpeInput) : (currentCompletion?.sRpe || null),
                               notes: notesInput.trim(),
+                              dailyMaxByExercise: dailyMaxInputs,
                               silent: false
                             });
                           } finally {
@@ -728,6 +805,72 @@ export const SessionExecutionModal = ({ session, isOpen, onClose }) => {
                     placeholder="Ej. Subí 2.5 kg en sentadilla, barra muy rápida / molestia leve en rodilla..."
                     className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-sky-500 resize-none"
                   />
+                </div>
+              )}
+
+              {/* Recordatorio rápido de Check-In Wellness de hoy si el atleta aún no lo registra */}
+              {currentAthlete && !hasTodayWellness && typeof addWellnessLog === 'function' && (
+                <div className="bg-emerald-950/20 border border-emerald-500/35 rounded-xl p-3.5 space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 text-xs">
+                      <Activity className="w-4 h-4 text-emerald-400 shrink-0" />
+                      <span className="font-bold text-emerald-300">
+                        Check-In Wellness de hoy pendiente ({currentAthlete.name})
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setShowQuickWellness(prev => !prev)}
+                      className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-black"
+                    >
+                      {showQuickWellness ? 'Cerrar' : 'Completar Wellness'}
+                    </button>
+                  </div>
+
+                  {showQuickWellness && (
+                    <div className="space-y-2.5 pt-2 border-t border-emerald-500/20">
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                        {[
+                          { key: 'sleep', label: 'Sueño' },
+                          { key: 'energy', label: 'Energía' },
+                          { key: 'stress', label: 'Estrés' },
+                          { key: 'soreness', label: 'Músculos (DOMS)' },
+                          { key: 'mood', label: 'Ánimo' },
+                          { key: 'hydration', label: 'Hidratación' }
+                        ].map(item => (
+                          <div key={item.key} className="bg-slate-950/70 border border-slate-800 rounded-lg p-2 space-y-1">
+                            <span className="text-[10px] font-bold text-slate-300 block">{item.label}</span>
+                            <div className="grid grid-cols-5 gap-1">
+                              {[1, 2, 3, 4, 5].map(val => (
+                                <button
+                                  key={val}
+                                  type="button"
+                                  onClick={() => setQuickWellness(prev => ({ ...prev, [item.key]: val }))}
+                                  className={`py-1 rounded text-[10px] font-black transition-colors ${
+                                    quickWellness[item.key] === val
+                                      ? 'bg-emerald-500 text-slate-950'
+                                      : 'bg-slate-900 text-slate-400 hover:text-white'
+                                  }`}
+                                >
+                                  {val}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                      <div className="flex justify-end">
+                        <button
+                          type="button"
+                          disabled={busyId === 'quick_wellness'}
+                          onClick={handleSaveQuickWellness}
+                          className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-black"
+                        >
+                          {busyId === 'quick_wellness' ? 'Guardando...' : 'Guardar Wellness de hoy'}
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
 

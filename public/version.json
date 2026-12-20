@@ -1,8 +1,8 @@
 {
-  "latestVersion": "2.6.18",
-  "releaseDate": "2026-12-19",
+  "latestVersion": "2.6.19",
+  "releaseDate": "2026-12-20",
   "downloadUrl": "https://maximapotencia.web.app/descargar",
   "apkUrl": "https://maximapotencia.web.app/descargar",
   "mandatory": false,
-  "releaseNotes": "• Android App Links: al tocar el botón del correo o enlaces de maximapotencia.web.app se abre directamente la app instalada en tu teléfono.\n• Semanas de descarga del PDF ahora se integran dentro de su Mesociclo (Sem 5 · Descarga) en lugar de quedar como mesociclos aparte.\n• Al clonar un mesociclo a otra sede se respeta la opción «Fecha libre (cada atleta elige)».\n• Asunto de correos de notificación simplificado y más claro."
+  "releaseNotes": "• Protocolo Máximo Diario (MD — Sistema Búlgaro): rampa automática 50%/3 → 100%/1 + Back-off 2×2 al 90% MD + intento de Nuevo PR (>100%).\n• Registro en 1 clic del MD logrado hoy tanto si supera el 100% (Nuevo PR) como si es menor al 100% (trazabilidad diaria sin bajar tu 1RM histórico).\n• Sincronización inmediata al pulsar «Marcar Día Cumplido» en Mesociclos hacia el calendario de Sesiones Diarias.\n• Recordatorio rápido de Check-In Wellness integrado dentro de Kilos & Check.\n• Aviso automático por correo al clonar un mesociclo a otra sede."
 }

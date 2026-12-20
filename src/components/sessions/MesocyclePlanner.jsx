@@ -120,6 +120,7 @@ export const MesocyclePlanner = () => {
   const [cloneTargetGymId, setCloneTargetGymId] = useState('');
   const [cloneStartDate, setCloneStartDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [cloneFreeDates, setCloneFreeDates] = useState(false);
+  const [cloneNotifyEmail, setCloneNotifyEmail] = useState(true);
   const [cloning, setCloning] = useState(false);
 
   const [showPublishBar, setShowPublishBar] = useState(false);
@@ -1299,6 +1300,16 @@ export const MesocyclePlanner = () => {
                         <span>Fecha libre (cada atleta elige)</span>
                       </label>
 
+                      <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-[11px] font-bold text-sky-300 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={cloneNotifyEmail}
+                          onChange={e => setCloneNotifyEmail(e.target.checked)}
+                          className="accent-sky-500"
+                        />
+                        <span>Avisar por correo</span>
+                      </label>
+
                       {!cloneFreeDates && (
                         <div className="flex items-center gap-1.5">
                           <span className="text-[11px] text-slate-400">Inicio:</span>
@@ -1321,7 +1332,7 @@ export const MesocyclePlanner = () => {
                             activeMeso,
                             cloneTargetGymId,
                             cloneFreeDates ? '' : cloneStartDate,
-                            { selfScheduleByAthlete: cloneFreeDates }
+                            { selfScheduleByAthlete: cloneFreeDates, notifyByEmail: cloneNotifyEmail }
                           );
                           setCloning(false);
                           if (ok) setShowCloneBar(false);

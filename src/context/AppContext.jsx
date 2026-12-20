@@ -39,6 +39,7 @@ import {
   limit
 } from '../config/firebase';
 import { DEFAULT_EXERCISES_DATA } from '../data/defaultExercises';
+import { sendPlanNotificationEmail } from '../utils/emailNotifier';
 import { 
   CURRENT_APP_VERSION, 
   DEFAULT_APK_URL,
@@ -4665,8 +4666,30 @@ export const AppProvider = ({ children }) => {
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp()
       });
+      let emailSuffix = '';
+      if (options?.notifyByEmail) {
+        try {
+          const athSnap = await getDocs(targetRefs.athletesRef);
+          const targetAthletes = athSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+          const mailRes = await sendPlanNotificationEmail({
+            athletes: targetAthletes,
+            planTitle: meso.name,
+            planDetails: `${meso.weeks || 4} semanas${meso.includeDeloadWeek ? ' + semana de descarga' : ''}`,
+            gymName: targetGymName,
+            coachName: currentUser?.displayName || currentUser?.email || '',
+            selfScheduleByAthlete: isFreeDates,
+            startDate: isFreeDates ? '' : (newStartDate || meso.startDate || toLocalISODate(new Date()))
+          });
+          if (mailRes.ok && mailRes.count > 0) {
+            emailSuffix = ` · Correo enviado a ${mailRes.count} atleta(s).`;
+          }
+        } catch (mailErr) {
+          console.warn('Aviso al notificar por correo en clonado:', mailErr);
+        }
+      }
+
       showNotification(
-        `Mesociclo "${meso.name}" clonado a "${targetGymName}"${isFreeDates ? ' (fecha libre para cada atleta)' : ''}.`
+        `Mesociclo "${meso.name}" clonado a "${targetGymName}"${isFreeDates ? ' (fecha libre para cada atleta)' : ''}.${emailSuffix}`
       );
       return true;
     } catch (e) {
@@ -4699,6 +4722,10 @@ export const AppProvider = ({ children }) => {
       completedBlocks: Array.isArray(payload.completedBlocks) ? payload.completedBlocks : [],
       sRpe: payload.sRpe !== undefined && payload.sRpe !== null && payload.sRpe !== '' ? Number(payload.sRpe) : null,
       notes: payload.notes || '',
+      dailyMaxByExercise:
+        payload.dailyMaxByExercise && typeof payload.dailyMaxByExercise === 'object'
+          ? payload.dailyMaxByExercise
+          : {},
       updatedBy: currentUser?.email || 'athlete'
     };
 
