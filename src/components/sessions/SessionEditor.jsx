@@ -466,7 +466,7 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
   };
 
   const DAILY_MAX_PROTOCOL_NOTE =
-    'Máximo Diario (MD): Aproximación 50%/3, 65%/2, 75%/1, 85%/1, 90%/1, 95%/1, 100%/1 (subir hasta fallo o pérdida de técnica limpia). Luego series de respaldo: 2×2 al 90% del MD logrado hoy.';
+    'Máximo Diario (MD): Aproximación 50%/3, 65%/2, 75%/1, 85%/1, 90%/1, 95%/1, 100%/1 (si sale sólido, intentar nuevo PR 102.5–105%; detener al fallo o al perder técnica limpia). Luego series de respaldo: 2×2 al 90% del MD logrado hoy.';
 
   const applyVariablePreset = (presetType) => {
     if (presetType === 'daily_max') {
@@ -1578,7 +1578,7 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
                     <p className="text-slate-300">
                       <strong className="text-sky-300">Aproximación:</strong> 50%/3 → 65%/2 → 75%/1 → 85%/1 → 90%/1 → 95%/1 →{' '}
                       <strong className="text-amber-300">100%/1 (MD)</strong>{' '}
-                      <em>(detener al fallo o al perder técnica limpia)</em>. Luego{' '}
+                      <em>(si sale sólido, intentar nuevo PR 102.5–105%; detener al fallo o al perder técnica limpia)</em>. Luego{' '}
                       <strong className="text-emerald-300">Back-off: 2×2 al 90% del MD logrado hoy</strong>.
                     </p>
                   </div>
@@ -1622,6 +1622,9 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
                           )}
                           {sd.phase === 'md' && (
                             <span className="text-[9px] font-black text-amber-400">MD</span>
+                          )}
+                          {sd.phase === 'pr' && (
+                            <span className="text-[9px] font-black text-purple-400">PR &gt;100%</span>
                           )}
                           {sd.phase === 'backoff' && (
                             <span className="text-[9px] font-black text-emerald-400">90% MD</span>
@@ -1679,14 +1682,40 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
                   })}
                 </div>
 
-                <button
-                  type="button"
-                  onClick={handleAddVariableSet}
-                  className="w-full py-2 rounded-xl border border-dashed border-sky-500/40 bg-sky-500/10 hover:bg-sky-500/20 text-sky-300 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>Agregar Serie ({setDetails.length + 1})</span>
-                </button>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={handleAddVariableSet}
+                    className="flex-1 py-2 rounded-xl border border-dashed border-sky-500/40 bg-sky-500/10 hover:bg-sky-500/20 text-sky-300 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Agregar Serie ({setDetails.length + 1})</span>
+                  </button>
+                  {isDailyMaxBlock && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSetDetails(prev => {
+                          const firstBackoffIdx = prev.findIndex(r => r.phase === 'backoff');
+                          const lastPr = [...prev].reverse().find(r => r.phase === 'pr');
+                          const nextPct = lastPr ? String((parseFloat(lastPr.value) || 102.5) + 2.5) : '102.5';
+                          const newRow = { reps: '1', mode: 'pct', value: nextPct, phase: 'pr' };
+                          if (firstBackoffIdx >= 0) {
+                            const copy = [...prev];
+                            copy.splice(firstBackoffIdx, 0, newRow);
+                            return copy;
+                          }
+                          return [...prev, newRow];
+                        });
+                      }}
+                      className="px-3 py-2 rounded-xl border border-dashed border-purple-500/50 bg-purple-500/15 hover:bg-purple-500/25 text-purple-300 text-xs font-black flex items-center justify-center gap-1.5 transition-colors"
+                      title="Inserta una serie de intento de Nuevo PR (>100%) antes de las series de respaldo 2×2"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Intento PR (&gt;100%)</span>
+                    </button>
+                  )}
+                </div>
               </div>
             )}
 

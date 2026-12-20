@@ -18,7 +18,8 @@ import {
   CheckSquare,
   Square,
   TrendingUp,
-  ShieldAlert
+  ShieldAlert,
+  Trophy
 } from 'lucide-react';
 
 const JUSTIFY_REASONS = [
@@ -222,6 +223,22 @@ export const SessionExecutionModal = ({ session, isOpen, onClose }) => {
         setQuickRmWeight('');
         setQuickRmReps('1');
       }
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleSaveDailyMaxAsPR = async (exKey, exerciseName, weightKg) => {
+    if (!currentAthlete || !addRMRecord || !weightKg || weightKg <= 0) return;
+    setBusyId(`md_pr_${exKey}`);
+    try {
+      await addRMRecord({
+        userId: currentAthlete.id,
+        exercise: exerciseName,
+        weight: weightKg,
+        date: toLocalISODate(new Date()),
+        notes: `Nuevo 1RM en Máximo Diario (${session.title || 'Sesión'})`
+      });
     } finally {
       setBusyId(null);
     }
@@ -494,33 +511,58 @@ export const SessionExecutionModal = ({ session, isOpen, onClose }) => {
                                       </div>
                                     )}
 
-                                    {isDailyMaxBlock && (
-                                      <div className="p-2.5 rounded-xl bg-amber-950/25 border border-amber-500/35 space-y-2 text-[11px]">
-                                        <p className="text-amber-200/90 leading-snug">
-                                          <strong className="text-amber-300">Protocolo Máximo Diario (MD):</strong>{' '}
-                                          Aproxima progresivamente (50%/3 → 65%/2 → 75%/1 → 85%/1 → 90%/1 → 95%/1 → 100%/1) hasta el máximo limpio de hoy (detente si fallas o se degrada la técnica). Luego realiza <strong>2×2 al 90% del MD logrado hoy</strong>.
-                                        </p>
-                                        <div className="flex flex-wrap items-center gap-2">
-                                          <span className="font-bold text-slate-300">MD logrado hoy (kg):</span>
-                                          <input
-                                            type="number"
-                                            step="0.5"
-                                            min="1"
-                                            value={dailyMaxInputs[exKey] ?? ''}
-                                            onChange={e =>
-                                              setDailyMaxInputs(prev => ({ ...prev, [exKey]: e.target.value }))
-                                            }
-                                            placeholder={best1RM > 0 ? String(best1RM) : 'Ej. 90'}
-                                            className="w-20 bg-slate-900 border border-amber-500/50 rounded-lg px-2 py-1 text-xs font-mono font-bold text-white text-center"
-                                          />
-                                          {parseFloat(dailyMaxInputs[exKey]) > 0 && (
-                                            <span className="px-2 py-1 rounded-lg bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 font-mono font-black">
-                                              Back-off 90% MD (2×2): {roundToPlate(parseFloat(dailyMaxInputs[exKey]) * 0.9, 2.5)} kg
-                                            </span>
-                                          )}
+                                    {isDailyMaxBlock && (() => {
+                                      const todayMdVal = parseFloat(dailyMaxInputs[exKey]) || 0;
+                                      const isNewPR = todayMdVal > 0 && (best1RM === 0 || todayMdVal > best1RM);
+                                      const deltaPR = best1RM > 0 && todayMdVal > best1RM
+                                        ? Math.round((todayMdVal - best1RM) * 10) / 10
+                                        : 0;
+                                      return (
+                                        <div className="p-2.5 rounded-xl bg-amber-950/25 border border-amber-500/35 space-y-2 text-[11px]">
+                                          <p className="text-amber-200/90 leading-snug">
+                                            <strong className="text-amber-300">Protocolo Máximo Diario (MD):</strong>{' '}
+                                            Aproxima progresivamente (50%/3 → 65%/2 → 75%/1 → 85%/1 → 90%/1 → 95%/1 → 100%/1). Si el 100% sale sólido y con buena técnica, intenta superar tu marca (<strong>102.5–105% · Nuevo PR</strong>); detente al fallo o al perder técnica limpia. Luego realiza <strong>2×2 al 90% del MD logrado hoy</strong>.
+                                          </p>
+                                          <div className="flex flex-wrap items-center gap-2">
+                                            <span className="font-bold text-slate-300">MD logrado hoy (kg):</span>
+                                            <input
+                                              type="number"
+                                              step="0.5"
+                                              min="1"
+                                              value={dailyMaxInputs[exKey] ?? ''}
+                                              onChange={e =>
+                                                setDailyMaxInputs(prev => ({ ...prev, [exKey]: e.target.value }))
+                                              }
+                                              placeholder={best1RM > 0 ? String(best1RM) : 'Ej. 90'}
+                                              className="w-20 bg-slate-900 border border-amber-500/50 rounded-lg px-2 py-1 text-xs font-mono font-bold text-white text-center"
+                                            />
+                                            {todayMdVal > 0 && (
+                                              <span className="px-2 py-1 rounded-lg bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 font-mono font-black">
+                                                Back-off 90% MD (2×2): {roundToPlate(todayMdVal * 0.9, 2.5)} kg
+                                              </span>
+                                            )}
+                                            {isNewPR && currentAthlete && (
+                                              <button
+                                                type="button"
+                                                disabled={busyId === `md_pr_${exKey}`}
+                                                onClick={() => handleSaveDailyMaxAsPR(exKey, exName, todayMdVal)}
+                                                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-slate-950 text-[11px] font-black shadow transition-all active:scale-95"
+                                                title="Registrar este peso como tu nuevo 1RM oficial en la app"
+                                              >
+                                                <Trophy className="w-3.5 h-3.5 shrink-0" />
+                                                <span>
+                                                  {busyId === `md_pr_${exKey}`
+                                                    ? 'Guardando...'
+                                                    : deltaPR > 0
+                                                      ? `¡Nuevo PR (+${deltaPR} kg)! Guardar 1RM`
+                                                      : 'Guardar como 1RM'}
+                                                </span>
+                                              </button>
+                                            )}
+                                          </div>
                                         </div>
-                                      </div>
-                                    )}
+                                      );
+                                    })()}
 
                                     {isVariable ? (
                                       <div className="flex flex-wrap gap-1.5 pt-0.5">
@@ -532,21 +574,23 @@ export const SessionExecutionModal = ({ session, isOpen, onClose }) => {
                                             ? val
                                             : (baseRefKg > 0 && val > 0 ? roundToPlate((baseRefKg * val) / 100, 2.5) : 0);
                                           const chipBorder =
-                                            sd.phase === 'md'
-                                              ? 'border-amber-500/60 bg-amber-950/30'
-                                              : sd.phase === 'backoff'
-                                                ? 'border-emerald-500/50 bg-emerald-950/25'
-                                                : 'border-slate-800 bg-slate-950';
+                                            sd.phase === 'pr'
+                                              ? 'border-purple-500/60 bg-purple-950/35'
+                                              : sd.phase === 'md'
+                                                ? 'border-amber-500/60 bg-amber-950/30'
+                                                : sd.phase === 'backoff'
+                                                  ? 'border-emerald-500/50 bg-emerald-950/25'
+                                                  : 'border-slate-800 bg-slate-950';
                                           return (
                                             <div
                                               key={sIdx}
                                               className={`px-2 py-1 rounded-lg border text-[11px] font-mono flex items-center gap-1.5 ${chipBorder}`}
                                             >
-                                              <span className={sd.phase === 'md' ? 'text-amber-300 font-black' : sd.phase === 'backoff' ? 'text-emerald-300 font-black' : 'text-slate-500'}>
-                                                {sd.phase === 'md' ? 'MD' : sd.phase === 'backoff' ? `BO${sIdx + 1}` : `S${sIdx + 1}`}:
+                                              <span className={sd.phase === 'pr' ? 'text-purple-300 font-black' : sd.phase === 'md' ? 'text-amber-300 font-black' : sd.phase === 'backoff' ? 'text-emerald-300 font-black' : 'text-slate-500'}>
+                                                {sd.phase === 'pr' ? 'PR' : sd.phase === 'md' ? 'MD' : sd.phase === 'backoff' ? `BO${sIdx + 1}` : `S${sIdx + 1}`}:
                                               </span>
                                               <span className="text-slate-200 font-bold">{sd.reps}r</span>
-                                              <span className={sd.phase === 'md' ? 'text-amber-300' : sd.phase === 'backoff' ? 'text-emerald-300' : 'text-sky-400'}>
+                                              <span className={sd.phase === 'pr' ? 'text-purple-300' : sd.phase === 'md' ? 'text-amber-300' : sd.phase === 'backoff' ? 'text-emerald-300' : 'text-sky-400'}>
                                                 @{val}{sd.mode === 'kg' ? 'kg' : (sd.phase === 'backoff' ? '% MD' : '%')}
                                               </span>
                                               {sd.mode !== 'kg' && calcKg > 0 && (
