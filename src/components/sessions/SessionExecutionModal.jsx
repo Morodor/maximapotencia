@@ -646,6 +646,7 @@ export const SessionExecutionModal = ({ session, isOpen, onClose }) => {
                             {/* Ejercicios y sus kilos calculados */}
                             <div className="space-y-2">
                               {(exList.length > 0 ? exList : ['Ejercicio sin nombre']).map((exName, eIdx) => {
+                                const exKey = `${blockKey}_${eIdx}`;
                                 const best1RM = currentAthlete ? getBest1RM(currentAthlete.id, exName) : 0;
                                 const uniformKg = pct > 0 && best1RM > 0 ? roundToPlate((best1RM * pct) / 100, 2.5) : 0;
 

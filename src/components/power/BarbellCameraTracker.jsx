@@ -23,6 +23,7 @@ import {
   Loader2
 } from 'lucide-react';
 import { getVelocityZone } from '../../utils/vbtAnalysis';
+import { ExerciseSearchSelect } from '../common/ExerciseSearchSelect';
 import { playBeep, hapticSuccess, hapticAlert } from '../../utils/feedback';
 import { launchSpeedTracker } from '../../utils/suiteLauncher';
 
