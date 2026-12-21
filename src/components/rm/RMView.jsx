@@ -34,7 +34,6 @@ export const RMView = () => {
       setSelectedAthlete(linkedAthlete.id);
     }
   }, [isStaffInActiveGym, linkedAthlete?.id]);
-  const [selectedCategory, setSelectedCategory] = useState('ALL');
   const [selectedExercise, setSelectedExercise] = useState('');
   const [calcWeight, setCalcWeight] = useState('');
   const [calcReps, setCalcReps] = useState('');
@@ -54,16 +53,9 @@ export const RMView = () => {
   const [wPatellar, setWPatellar] = useState(0);
   const [wShoulder, setWShoulder] = useState(0);
 
-  const exerciseCategories = Object.keys(exercises || {}).filter(
-    cat => Array.isArray(exercises[cat]) && exercises[cat].length > 0
-  );
-
-  // Lista de ejercicios filtrada según la categoría seleccionada (o todas)
-  const availableExercises = (
-    selectedCategory === 'ALL'
-      ? Object.values(exercises || {}).flatMap(list => (list || []).map(e => e.name))
-      : (exercises?.[selectedCategory] || []).map(e => e.name)
-  )
+  // Lista completa de ejercicios (el modal permite filtrar por Tipo/Categoría y buscar arriba)
+  const availableExercises = Object.values(exercises || {})
+    .flatMap(list => (list || []).map(e => e.name))
     .filter(Boolean)
     .filter((v, idx, arr) => arr.indexOf(v) === idx)
     .sort((a, b) => a.localeCompare(b, 'es'));
@@ -162,45 +154,18 @@ export const RMView = () => {
             </select>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-semibold text-slate-300 mb-1.5 uppercase">
-                Tipo de Ejercicio (Categoría)
-              </label>
-              <select
-                value={selectedCategory}
-                onChange={e => {
-                  const nextCat = e.target.value;
-                  setSelectedCategory(nextCat);
-                  if (nextCat !== 'ALL') {
-                    const catNames = (exercises?.[nextCat] || []).map(ex => ex.name);
-                    if (selectedExercise && !catNames.includes(selectedExercise)) {
-                      setSelectedExercise('');
-                    }
-                  }
-                }}
-                className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3.5 py-2.5 text-white focus:outline-none focus:ring-2 focus:ring-red-500 text-sm"
-              >
-                <option value="ALL">Todas las categorías</option>
-                {exerciseCategories.map(cat => (
-                  <option key={cat} value={cat}>{cat}</option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-slate-300 mb-1.5 uppercase">
-                Ejercicio *
-              </label>
-              <ExerciseSearchSelect
-                required
-                value={selectedExercise}
-                onChange={setSelectedExercise}
-                options={availableExercises}
-                exercisesMap={exercises}
-                placeholder="Buscar ejercicio (ej. sentadilla, squat, clean)..."
-              />
-            </div>
+          <div>
+            <label className="block text-xs font-semibold text-slate-300 mb-1.5 uppercase">
+              Ejercicio (abrir catálogo por tipo y buscador) *
+            </label>
+            <ExerciseSearchSelect
+              required
+              value={selectedExercise}
+              onChange={setSelectedExercise}
+              options={availableExercises}
+              exercisesMap={exercises}
+              placeholder="Toca para elegir ejercicio por categoría o buscar..."
+            />
           </div>
 
           {/* Calculadora Estimada Brzycki */}

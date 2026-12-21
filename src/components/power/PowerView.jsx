@@ -47,7 +47,19 @@ export const PowerView = () => {
   // Modal Suite Speed Tracker
   const [isSpeedTrackerModalOpen, setIsSpeedTrackerModalOpen] = useState(false);
 
-  const categoryExercises = (exercises[selectedCategory] || []).map(e => e.name);
+  // Todos los ejercicios disponibles (el modal permite filtrar por categoría y buscar)
+  const allPowerExercises = Object.values(exercises || {})
+    .flatMap(list => (list || []).map(e => e.name))
+    .filter(Boolean)
+    .filter((v, idx, arr) => arr.indexOf(v) === idx)
+    .sort((a, b) => a.localeCompare(b, 'es'));
+
+  const resolveCategoryForExercise = (exName) => {
+    for (const [cat, arr] of Object.entries(exercises || {})) {
+      if ((arr || []).some(e => e?.name === exName)) return cat;
+    }
+    return selectedCategory || 'Balístico Explosivo';
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -113,38 +125,21 @@ export const PowerView = () => {
             </select>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-semibold text-slate-300 mb-1.5 uppercase">
-                Tipo de Ejercicio (Categoría) *
-              </label>
-              <select
-                value={selectedCategory}
-                onChange={e => {
-                  setSelectedCategory(e.target.value);
-                  setSelectedExercise('');
-                }}
-                className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3.5 py-2.5 text-white focus:outline-none focus:ring-2 focus:ring-red-500 text-sm"
-              >
-                {Object.keys(exercises).map(cat => (
-                  <option key={cat} value={cat}>{cat}</option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-slate-300 mb-1.5 uppercase">
-                Ejercicio *
-              </label>
-              <ExerciseSearchSelect
-                required
-                value={selectedExercise}
-                onChange={setSelectedExercise}
-                options={categoryExercises}
-                exercisesMap={exercises}
-                placeholder="Buscar ejercicio..."
-              />
-            </div>
+          <div>
+            <label className="block text-xs font-semibold text-slate-300 mb-1.5 uppercase">
+              Ejercicio (abrir catálogo por tipo y buscador) *
+            </label>
+            <ExerciseSearchSelect
+              required
+              value={selectedExercise}
+              onChange={(exName) => {
+                setSelectedExercise(exName);
+                if (exName) setSelectedCategory(resolveCategoryForExercise(exName));
+              }}
+              options={allPowerExercises}
+              exercisesMap={exercises}
+              placeholder="Toca para elegir ejercicio por categoría o buscar..."
+            />
           </div>
 
           {/* Métricas: Distancia, Carga, Velocidad */}
