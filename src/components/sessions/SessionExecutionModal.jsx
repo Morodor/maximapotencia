@@ -1075,17 +1075,22 @@ export const SessionExecutionModal = ({ session, isOpen, onClose }) => {
 
                   {showQuickWellness && (
                     <div className="space-y-2.5 pt-2 border-t border-emerald-500/20">
+                      <p className="text-[11px] text-slate-300 leading-snug">
+                        <strong className="text-emerald-300">Escala 1 a 5:</strong>{' '}
+                        <span className="text-red-300 font-bold">1 = Muy mal / Peor estado</span> ·{' '}
+                        <span className="text-emerald-300 font-bold">5 = Óptimo / Mejor estado</span>
+                      </p>
                       <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                         {[
-                          { key: 'sleep', label: 'Sueño' },
-                          { key: 'energy', label: 'Energía' },
-                          { key: 'stress', label: 'Estrés' },
-                          { key: 'soreness', label: 'Músculos (DOMS)' },
-                          { key: 'mood', label: 'Ánimo' },
-                          { key: 'hydration', label: 'Hidratación' }
+                          { key: 'sleep', label: 'Sueño', low: '1: Mal', high: '5: Excelente' },
+                          { key: 'energy', label: 'Energía', low: '1: Agotado', high: '5: A tope' },
+                          { key: 'stress', label: 'Estrés', low: '1: Alto', high: '5: Relajado' },
+                          { key: 'soreness', label: 'Músculos (DOMS)', low: '1: Adolorido', high: '5: Fresco' },
+                          { key: 'mood', label: 'Ánimo', low: '1: Bajo', high: '5: Motivado' },
+                          { key: 'hydration', label: 'Hidratación', low: '1: Baja', high: '5: Óptima' }
                         ].map(item => (
-                          <div key={item.key} className="bg-slate-950/70 border border-slate-800 rounded-lg p-2 space-y-1">
-                            <span className="text-[10px] font-bold text-slate-300 block">{item.label}</span>
+                          <div key={item.key} className="bg-slate-950/70 border border-slate-800 rounded-lg p-2 space-y-1.5">
+                            <span className="text-[11px] font-bold text-slate-200 block">{item.label}</span>
                             <div className="grid grid-cols-5 gap-1">
                               {[1, 2, 3, 4, 5].map(val => (
                                 <button
@@ -1101,6 +1106,10 @@ export const SessionExecutionModal = ({ session, isOpen, onClose }) => {
                                   {val}
                                 </button>
                               ))}
+                            </div>
+                            <div className="flex items-center justify-between text-[9px] text-slate-400">
+                              <span>{item.low}</span>
+                              <span>{item.high}</span>
                             </div>
                           </div>
                         ))}
