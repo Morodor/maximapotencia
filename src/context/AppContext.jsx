@@ -4726,6 +4726,10 @@ export const AppProvider = ({ children }) => {
         payload.dailyMaxByExercise && typeof payload.dailyMaxByExercise === 'object'
           ? payload.dailyMaxByExercise
           : {},
+      actualWeightsByExercise:
+        payload.actualWeightsByExercise && typeof payload.actualWeightsByExercise === 'object'
+          ? payload.actualWeightsByExercise
+          : {},
       updatedBy: currentUser?.email || 'athlete'
     };
 

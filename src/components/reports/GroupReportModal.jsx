@@ -5,6 +5,7 @@ import { RadarChart } from './RadarChart';
 import { generateGroupPdfReport, sharePdfReport } from '../../utils/pdfGenerator';
 import { generateGroupWhatsAppReport, openWhatsApp } from '../../utils/whatsappFormatter';
 import { computeTeamPerformance } from '../../utils/athleteMetrics';
+import { toLocalISODate } from '../../utils/dateUtils';
 import { 
   X, 
   Download, 
@@ -20,7 +21,7 @@ import {
 } from 'lucide-react';
 
 export const GroupReportModal = ({ group, isOpen, onClose }) => {
-  const { athletes, rmRecords, powerRecords, sessions, coaches, currentCoach, showNotification, activeGymId, registeredGyms, profile } = useApp();
+  const { athletes, rmRecords, powerRecords, sessions, wellnessLogs = [], coaches, currentCoach, showNotification, activeGymId, registeredGyms, profile } = useApp();
   const reportRef = useRef(null);
 
   const [pdfTheme, setPdfTheme] = useState('light');
@@ -78,13 +79,58 @@ export const GroupReportModal = ({ group, isOpen, onClose }) => {
         height: x.avgCMJ
       }));
 
+    const todayISO = toLocalISODate(new Date());
+    const cutoff = new Date();
+    cutoff.setDate(cutoff.getDate() - 30);
+    const cutoffISO = toLocalISODate(cutoff);
+    const recentSessions = (sessions || []).filter(s => {
+      const d = toLocalISODate(s.date);
+      return d && d >= cutoffISO && d <= todayISO;
+    });
+
+    const adherenceByAthlete = groupAthletes.map(a => {
+      const athSes = recentSessions.filter(s => {
+        const ids = Array.isArray(s.attendees) ? s.attendees : [];
+        return ids.length === 0 || ids.includes(a.id);
+      });
+      let comp = 0;
+      let just = 0;
+      athSes.forEach(s => {
+        const c = s.completions && s.completions[a.id];
+        if (c?.completed || c?.status === 'completed') comp += 1;
+        else if (c?.justified || c?.status === 'justified') just += 1;
+      });
+      const eff = Math.max(0, athSes.length - just);
+      const pct = eff > 0 ? Math.round((comp / eff) * 100) : null;
+
+      const lastW = (wellnessLogs || [])
+        .filter(w => w.athleteId === a.id)
+        .sort((x, y) => toLocalISODate(y.date).localeCompare(toLocalISODate(x.date)))[0];
+      let wPct = null;
+      if (lastW) {
+        const vals = [lastW.sleep, lastW.fatigue, lastW.stress, lastW.doms, lastW.mood, lastW.hydration]
+          .map(v => Number(v))
+          .filter(v => !Number.isNaN(v) && v > 0);
+        if (vals.length > 0) wPct = Math.round((vals.reduce((x, y) => x + y, 0) / (vals.length * 5)) * 100);
+      }
+
+      return { id: a.id, name: a.name, comp, just, pct, wPct };
+    });
+
+    const validAdh = adherenceByAthlete.filter(x => x.pct !== null);
+    const teamAvgAdherence = validAdh.length > 0
+      ? Math.round(validAdh.reduce((s, x) => s + x.pct, 0) / validAdh.length)
+      : null;
+
     return {
       ...team,
       athleteSummaries,
       topLifters,
-      topJumpers
+      topJumpers,
+      adherenceByAthlete,
+      teamAvgAdherence
     };
-  }, [groupAthletes, rmRecords, powerRecords, sessions]);
+  }, [groupAthletes, rmRecords, powerRecords, sessions, wellnessLogs]);
 
   if (!isOpen || !group) return null;
 
@@ -541,6 +587,47 @@ export const GroupReportModal = ({ group, isOpen, onClose }) => {
                 </table>
               </div>
             </div>
+
+            {/* Resumen de Adherencia & Bienestar del Equipo (30 días) */}
+            {stats.adherenceByAthlete && stats.adherenceByAthlete.length > 0 && (
+              <div className="py-5 border-b" style={{ borderColor: paperColors.border }}>
+                <div className="flex items-center justify-between gap-2 mb-3">
+                  <h3 className="text-xs font-black uppercase tracking-wider" style={{ color: paperColors.text }}>
+                    Adherencia & Wellness del Equipo (Últimos 30 días)
+                  </h3>
+                  {stats.teamAvgAdherence !== null && (
+                    <span className="text-xs font-mono font-black" style={{ color: paperColors.emerald }}>
+                      Promedio Equipo: {stats.teamAvgAdherence}%
+                    </span>
+                  )}
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-[11px]">
+                  {stats.adherenceByAthlete.map(row => (
+                    <div
+                      key={row.id}
+                      className="p-2.5 rounded-xl border flex items-center justify-between gap-2"
+                      style={{ backgroundColor: paperColors.cardBg, borderColor: paperColors.border }}
+                    >
+                      <div className="min-w-0">
+                        <p className="font-bold truncate" style={{ color: paperColors.text }}>{row.name}</p>
+                        <p className="text-[10px]" style={{ color: paperColors.muted }}>
+                          {row.comp} hechas{row.just > 0 ? ` · ${row.just} just.` : ''}
+                          {row.wPct !== null ? ` · W ${row.wPct}%` : ''}
+                        </p>
+                      </div>
+                      <span
+                        className="font-mono font-black shrink-0"
+                        style={{
+                          color: row.pct === null ? paperColors.muted : row.pct >= 80 ? paperColors.emerald : paperColors.amber
+                        }}
+                      >
+                        {row.pct !== null ? `${row.pct}%` : 'S/D'}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {/* Firma */}
             <div className="mt-7 pt-4 border-t flex items-center justify-between text-[11px]" style={{ borderColor: paperColors.border, color: paperColors.muted }}>

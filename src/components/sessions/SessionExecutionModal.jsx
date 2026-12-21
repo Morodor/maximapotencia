@@ -64,6 +64,7 @@ export const SessionExecutionModal = ({ session, isOpen, onClose }) => {
   const {
     athletes,
     rmRecords,
+    sessions = [],
     wellnessLogs = [],
     linkedAthlete,
     isSuperAdmin,
@@ -84,6 +85,9 @@ export const SessionExecutionModal = ({ session, isOpen, onClose }) => {
   const [quickRmWeight, setQuickRmWeight] = useState('');
   const [quickRmReps, setQuickRmReps] = useState('1');
   const [dailyMaxInputs, setDailyMaxInputs] = useState({});
+  const [actualWeightInputs, setActualWeightInputs] = useState({});
+  const [restSecondsLeft, setRestSecondsLeft] = useState(0);
+  const [restTimerRunning, setRestTimerRunning] = useState(false);
   const [showJustifyPicker, setShowJustifyPicker] = useState(false);
   const [showQuickWellness, setShowQuickWellness] = useState(false);
   const [quickWellness, setQuickWellness] = useState({
@@ -143,7 +147,70 @@ export const SessionExecutionModal = ({ session, isOpen, onClose }) => {
     setNotesInput(currentCompletion?.notes || '');
     const savedMd = currentCompletion?.dailyMaxByExercise;
     setDailyMaxInputs(savedMd && typeof savedMd === 'object' ? { ...savedMd } : {});
-  }, [currentAthlete?.id, currentCompletion?.sRpe, currentCompletion?.notes, currentCompletion?.dailyMaxByExercise]);
+    const savedActual = currentCompletion?.actualWeightsByExercise;
+    setActualWeightInputs(savedActual && typeof savedActual === 'object' ? { ...savedActual } : {});
+  }, [
+    currentAthlete?.id,
+    currentCompletion?.sRpe,
+    currentCompletion?.notes,
+    currentCompletion?.dailyMaxByExercise,
+    currentCompletion?.actualWeightsByExercise
+  ]);
+
+  // Temporizador rápido de descanso integrado con aviso sonoro suave al llegar a 00:00
+  useEffect(() => {
+    if (!restTimerRunning || restSecondsLeft <= 0) return;
+    const id = setInterval(() => {
+      setRestSecondsLeft(prev => {
+        if (prev <= 1) {
+          setRestTimerRunning(false);
+          try {
+            const Ctx = window.AudioContext || window.webkitAudioContext;
+            if (Ctx) {
+              const ctx = new Ctx();
+              const osc = ctx.createOscillator();
+              const gain = ctx.createGain();
+              osc.type = 'sine';
+              osc.frequency.value = 880;
+              gain.gain.value = 0.15;
+              osc.connect(gain);
+              gain.connect(ctx.destination);
+              osc.start();
+              osc.stop(ctx.currentTime + 0.25);
+            }
+          } catch {}
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => clearInterval(id);
+  }, [restTimerRunning, restSecondsLeft]);
+
+  const startRestTimer = (secs) => {
+    setRestSecondsLeft(secs);
+    setRestTimerRunning(true);
+  };
+
+  // Último peso real usado en accesorios/ejercicios en sesiones anteriores del mismo atleta
+  const lastUsedWeightByExercise = useMemo(() => {
+    const map = new Map();
+    if (!currentAthlete?.id) return map;
+    const prevSessions = (sessions || [])
+      .filter(s => s.id !== session?.id && s.completions && s.completions[currentAthlete.id]?.actualWeightsByExercise)
+      .sort((a, b) => parseLocalDate(b.date) - parseLocalDate(a.date));
+    prevSessions.forEach(s => {
+      const aw = s.completions[currentAthlete.id].actualWeightsByExercise || {};
+      Object.entries(aw).forEach(([k, val]) => {
+        const cleanVal = String(val || '').trim();
+        if (!cleanVal) return;
+        // La clave guarda el nombre normalizado del ejercicio
+        const normKey = k.toLowerCase();
+        if (!map.has(normKey)) map.set(normKey, cleanVal);
+      });
+    });
+    return map;
+  }, [sessions, session?.id, currentAthlete?.id]);
 
   const todayISO = toLocalISODate(new Date());
   const hasTodayWellness = useMemo(() => {
@@ -185,6 +252,7 @@ export const SessionExecutionModal = ({ session, isOpen, onClose }) => {
         sRpe: sRpeInput ? Number(sRpeInput) : (currentCompletion?.sRpe || null),
         notes: notesInput.trim(),
         dailyMaxByExercise: dailyMaxInputs,
+        actualWeightsByExercise: actualWeightInputs,
         silent: true
       });
     } finally {
@@ -209,6 +277,7 @@ export const SessionExecutionModal = ({ session, isOpen, onClose }) => {
         sRpe: athleteId === currentAthlete?.id && sRpeInput ? Number(sRpeInput) : (existing?.sRpe || null),
         notes: athleteId === currentAthlete?.id ? notesInput.trim() : (existing?.notes || ''),
         dailyMaxByExercise: athleteId === currentAthlete?.id ? dailyMaxInputs : (existing?.dailyMaxByExercise || {}),
+        actualWeightsByExercise: athleteId === currentAthlete?.id ? actualWeightInputs : (existing?.actualWeightsByExercise || {}),
         silent: false
       });
       setShowJustifyPicker(false);
@@ -288,6 +357,7 @@ export const SessionExecutionModal = ({ session, isOpen, onClose }) => {
         sRpe: sRpeInput ? Number(sRpeInput) : (currentCompletion?.sRpe || null),
         notes: notesInput.trim(),
         dailyMaxByExercise: nextMdMap,
+        actualWeightsByExercise: actualWeightInputs,
         silent: true
       });
     } finally {
@@ -389,6 +459,59 @@ export const SessionExecutionModal = ({ session, isOpen, onClose }) => {
         <div className="flex-1 overflow-y-auto custom-scrollbar p-5 space-y-4">
           {activeTab === 'execution' ? (
             <>
+              {/* Temporizador rápido de descanso entre series */}
+              <div className="bg-slate-950/70 border border-slate-800 rounded-xl px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="flex items-center gap-2">
+                  <Clock className={`w-4 h-4 shrink-0 ${restTimerRunning ? 'text-amber-400 animate-pulse' : 'text-slate-400'}`} />
+                  <span className="text-[11px] font-bold text-slate-300">Descanso:</span>
+                  {restSecondsLeft > 0 ? (
+                    <span className="px-2.5 py-0.5 rounded-lg bg-amber-500/20 border border-amber-500/40 font-mono font-black text-amber-300 text-xs">
+                      {String(Math.floor(restSecondsLeft / 60)).padStart(2, '0')}:{String(restSecondsLeft % 60).padStart(2, '0')}
+                    </span>
+                  ) : (
+                    <span className="text-[11px] text-slate-500 font-mono">Listo</span>
+                  )}
+                </div>
+                <div className="flex flex-wrap items-center gap-1">
+                  {[
+                    { label: '1:00', secs: 60 },
+                    { label: '1:30', secs: 90 },
+                    { label: '2:00', secs: 120 },
+                    { label: '3:00', secs: 180 }
+                  ].map(preset => (
+                    <button
+                      key={preset.secs}
+                      type="button"
+                      onClick={() => startRestTimer(preset.secs)}
+                      className="px-2 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[10px] font-mono font-bold text-slate-200 transition-colors"
+                    >
+                      {preset.label}
+                    </button>
+                  ))}
+                  {restSecondsLeft > 0 && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => setRestTimerRunning(prev => !prev)}
+                        className="px-2 py-1 rounded-lg bg-amber-500/20 border border-amber-500/40 text-[10px] font-bold text-amber-300"
+                      >
+                        {restTimerRunning ? 'Pausa' : 'Seguir'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRestTimerRunning(false);
+                          setRestSecondsLeft(0);
+                        }}
+                        className="px-2 py-1 rounded-lg bg-slate-800 text-[10px] font-bold text-slate-400 hover:text-white"
+                      >
+                        0
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+
               {/* Selector de atleta (para Staff) o ficha fija (para Atleta) */}
               <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="min-w-0">
@@ -727,6 +850,31 @@ export const SessionExecutionModal = ({ session, isOpen, onClose }) => {
                                         ) : null}
                                       </div>
                                     )}
+
+                                    {/* Peso real usado en accesorios / ejercicios sin 1RM (recordatorio automático) */}
+                                    {!isDailyMaxBlock && pct === 0 && currentAthlete && (() => {
+                                      const exNormKey = exName.trim().toLowerCase();
+                                      const prevUsed = lastUsedWeightByExercise.get(exNormKey);
+                                      return (
+                                        <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px]">
+                                          <span className="text-slate-400 font-semibold">Peso usado hoy (kg):</span>
+                                          <input
+                                            type="text"
+                                            value={actualWeightInputs[exNormKey] ?? ''}
+                                            onChange={e =>
+                                              setActualWeightInputs(prev => ({ ...prev, [exNormKey]: e.target.value }))
+                                            }
+                                            placeholder={prevUsed ? `${prevUsed}` : 'Ej. 20'}
+                                            className="w-20 bg-slate-900 border border-slate-700 rounded-md px-2 py-0.5 text-xs font-mono font-bold text-white text-center focus:outline-none focus:border-emerald-500"
+                                          />
+                                          {prevUsed && (
+                                            <span className="px-2 py-0.5 rounded-md bg-slate-900 border border-slate-700 text-sky-300 font-mono text-[10px] font-bold">
+                                              Último: {prevUsed} kg
+                                            </span>
+                                          )}
+                                        </div>
+                                      );
+                                    })()}
                                   </div>
                                 );
                               })}
@@ -786,6 +934,7 @@ export const SessionExecutionModal = ({ session, isOpen, onClose }) => {
                               sRpe: sRpeInput ? Number(sRpeInput) : (currentCompletion?.sRpe || null),
                               notes: notesInput.trim(),
                               dailyMaxByExercise: dailyMaxInputs,
+                              actualWeightsByExercise: actualWeightInputs,
                               silent: false
                             });
                           } finally {

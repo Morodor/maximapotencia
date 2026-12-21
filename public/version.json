@@ -1,8 +1,8 @@
 {
-  "latestVersion": "2.6.19",
-  "releaseDate": "2026-12-20",
+  "latestVersion": "2.7.0",
+  "releaseDate": "2026-12-21",
   "downloadUrl": "https://maximapotencia.web.app/descargar",
   "apkUrl": "https://maximapotencia.web.app/descargar",
   "mandatory": false,
-  "releaseNotes": "• Protocolo Máximo Diario (MD — Sistema Búlgaro): rampa automática 50%/3 → 100%/1 + Back-off 2×2 al 90% MD + intento de Nuevo PR (>100%).\n• Registro en 1 clic del MD logrado hoy tanto si supera el 100% (Nuevo PR) como si es menor al 100% (trazabilidad diaria sin bajar tu 1RM histórico).\n• Sincronización inmediata al pulsar «Marcar Día Cumplido» en Mesociclos hacia el calendario de Sesiones Diarias.\n• Recordatorio rápido de Check-In Wellness integrado dentro de Kilos & Check.\n• Aviso automático por correo al clonar un mesociclo a otra sede."
+  "releaseNotes": "• Semáforo de Adherencia & Bienestar del Equipo (30 días) en el Dashboard con alertas de atrasos y dolor articular.\n• Nuevo módulo «Saltos & Vóley» en Potencia: CMJ, SJ, Abalakov, Drop Jump (RSI), Índice de Elasticidad, Sayers y alcances de ataque/bloqueo con curva evolutiva.\n• Nuevo gráfico integrado «Carga (ACWR) vs. Wellness vs. Máximo Diario (MD)» en el Centro de Análisis.\n• Reportes PDF individuales y grupales enriquecidos con Adherencia, Wellness, Lesiones Activas y Saltos.\n• Temporizador rápido de descanso (1:00–3:00 con aviso sonoro) y memoria de «Peso usado hoy» en accesorios dentro de Kilos & Check."
 }

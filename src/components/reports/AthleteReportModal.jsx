@@ -7,6 +7,7 @@ import { generateAthleteWhatsAppReport, openWhatsApp } from '../../utils/whatsap
 import { UserAvatar } from '../common/UserAvatar';
 import { computeAthletePerformance } from '../../utils/athleteMetrics';
 import { computeUnilateralAsymmetries, computeForceJumpTransferProfile } from '../../utils/sportsScienceEngine';
+import { toLocalISODate, parseLocalDate } from '../../utils/dateUtils';
 import { 
   X, 
   Download, 
@@ -24,7 +25,7 @@ import {
 } from 'lucide-react';
 
 export const AthleteReportModal = ({ athlete, isOpen, onClose }) => {
-  const { athletes, rmRecords, powerRecords, getAthleteGroups, currentCoach, showNotification, activeGymId, registeredGyms, profile } = useApp();
+  const { athletes, rmRecords, powerRecords, sessions = [], wellnessLogs = [], getAthleteGroups, currentCoach, showNotification, activeGymId, registeredGyms, profile } = useApp();
   const reportRef = useRef(null);
   const notesRef = useRef(null);
 
@@ -54,6 +55,63 @@ export const AthleteReportModal = ({ athlete, isOpen, onClose }) => {
     () => (liveAthlete ? computeUnilateralAsymmetries(liveAthlete.id, powerRecords) : { items: [], hasData: false }),
     [liveAthlete, powerRecords]
   );
+
+  // Adherencia (30d), Wellness promedio, Lesiones activas y última evaluación de Saltos
+  const clinicalSummary = useMemo(() => {
+    if (!liveAthlete) return null;
+    const todayISO = toLocalISODate(new Date());
+    const cutoff = new Date();
+    cutoff.setDate(cutoff.getDate() - 30);
+    const cutoffISO = toLocalISODate(cutoff);
+
+    const athSessions = (sessions || []).filter(s => {
+      const d = toLocalISODate(s.date);
+      if (!d || d < cutoffISO || d > todayISO) return false;
+      const ids = Array.isArray(s.attendees) ? s.attendees : [];
+      return ids.length === 0 || ids.includes(liveAthlete.id);
+    });
+
+    let completed = 0;
+    let justified = 0;
+    let overdue = 0;
+    athSessions.forEach(s => {
+      const c = s.completions && s.completions[liveAthlete.id];
+      if (c?.completed || c?.status === 'completed') completed += 1;
+      else if (c?.justified || c?.status === 'justified') justified += 1;
+      else if (toLocalISODate(s.date) < todayISO) overdue += 1;
+    });
+    const effTotal = Math.max(0, athSessions.length - justified);
+    const adherencePct = effTotal > 0 ? Math.round((completed / effTotal) * 100) : null;
+
+    const athW = (wellnessLogs || [])
+      .filter(w => w.athleteId === liveAthlete.id && toLocalISODate(w.date) >= cutoffISO)
+      .sort((a, b) => toLocalISODate(b.date).localeCompare(toLocalISODate(a.date)));
+    const readinessVals = athW.map(w => {
+      const arr = [w.sleep, w.fatigue, w.stress, w.doms, w.mood, w.hydration]
+        .map(v => Number(v))
+        .filter(v => !Number.isNaN(v) && v > 0);
+      return arr.length > 0 ? (arr.reduce((x, y) => x + y, 0) / (arr.length * 5)) * 100 : null;
+    }).filter(v => v !== null);
+    const avgWellnessPct = readinessVals.length > 0
+      ? Math.round(readinessVals.reduce((x, y) => x + y, 0) / readinessVals.length)
+      : null;
+
+    const activeInjuries = (liveAthlete.injuries || []).filter(i => i && i.status !== 'resolved');
+    const latestJump = (powerRecords || [])
+      .filter(p => p.recordType === 'jump' && p.userId === liveAthlete.id)
+      .sort((a, b) => parseLocalDate(b.date) - parseLocalDate(a.date))[0] || null;
+
+    return {
+      completed,
+      justified,
+      overdue,
+      adherencePct,
+      avgWellnessPct,
+      wellnessCount: athW.length,
+      activeInjuries,
+      latestJump
+    };
+  }, [liveAthlete, sessions, wellnessLogs, powerRecords]);
 
   useEffect(() => {
     setAthletePhone(liveAthlete?.phone || '');
@@ -640,6 +698,64 @@ export const AthleteReportModal = ({ athlete, isOpen, onClose }) => {
                       </div>
                     </div>
                   )}
+                </div>
+              </div>
+            )}
+
+            {/* Adherencia, Wellness, Lesiones y Saltos (30 días) */}
+            {clinicalSummary && (
+              <div className="py-5 border-b" style={{ borderColor: paperColors.border }}>
+                <h3 className="text-xs font-black uppercase tracking-wider mb-3" style={{ color: paperColors.text }}>
+                  Adherencia, Bienestar Clínico & Saltos (Últimos 30 días)
+                </h3>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                  <div className="p-3 rounded-xl border" style={{ backgroundColor: paperColors.cardBg, borderColor: paperColors.border }}>
+                    <p className="text-[10px] font-black uppercase tracking-wider" style={{ color: paperColors.emerald }}>
+                      Adherencia al Plan
+                    </p>
+                    <p className="text-lg font-mono font-black mt-0.5" style={{ color: paperColors.text }}>
+                      {clinicalSummary.adherencePct !== null ? `${clinicalSummary.adherencePct}%` : 'Sin sesiones'}
+                    </p>
+                    <p className="text-[10px] mt-0.5" style={{ color: paperColors.muted }}>
+                      {clinicalSummary.completed} cumplidas · {clinicalSummary.justified} just. · {clinicalSummary.overdue} atrasadas
+                    </p>
+                  </div>
+
+                  <div className="p-3 rounded-xl border" style={{ backgroundColor: paperColors.cardBg, borderColor: paperColors.border }}>
+                    <p className="text-[10px] font-black uppercase tracking-wider" style={{ color: paperColors.accent }}>
+                      Wellness & Estado Clínico
+                    </p>
+                    <p className="text-lg font-mono font-black mt-0.5" style={{ color: paperColors.text }}>
+                      {clinicalSummary.avgWellnessPct !== null ? `${clinicalSummary.avgWellnessPct}%` : 'S/D'}
+                    </p>
+                    <p className="text-[10px] mt-0.5" style={{ color: paperColors.muted }}>
+                      {clinicalSummary.activeInjuries.length > 0
+                        ? `Lesiones activas: ${clinicalSummary.activeInjuries.map(i => i.name || i.area).join(', ')}`
+                        : `${clinicalSummary.wellnessCount} check-ins · Sin lesiones activas`}
+                    </p>
+                  </div>
+
+                  <div className="p-3 rounded-xl border" style={{ backgroundColor: paperColors.cardBg, borderColor: paperColors.border }}>
+                    <p className="text-[10px] font-black uppercase tracking-wider" style={{ color: '#f59e0b' }}>
+                      Evaluación de Saltos (Vóley)
+                    </p>
+                    {clinicalSummary.latestJump ? (
+                      <>
+                        <p className="text-sm font-mono font-black mt-1" style={{ color: paperColors.text }}>
+                          CMJ {clinicalSummary.latestJump.cmjCm || '--'} cm · SJ {clinicalSummary.latestJump.sjCm || '--'} cm
+                        </p>
+                        <p className="text-[10px] mt-0.5" style={{ color: paperColors.muted }}>
+                          IE: {clinicalSummary.latestJump.elasticityIndex != null ? `${clinicalSummary.latestJump.elasticityIndex}%` : '--'}
+                          {clinicalSummary.latestJump.rsi != null ? ` · RSI: ${clinicalSummary.latestJump.rsi}` : ''}
+                          {clinicalSummary.latestJump.attackReachCm ? ` · Ataque: ${clinicalSummary.latestJump.attackReachCm} cm` : ''}
+                        </p>
+                      </>
+                    ) : (
+                      <p className="text-[11px] mt-1" style={{ color: paperColors.muted }}>
+                        Sin evaluación CMJ/SJ registrada.
+                      </p>
+                    )}
+                  </div>
                 </div>
               </div>
             )}

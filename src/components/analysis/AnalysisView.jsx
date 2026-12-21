@@ -29,6 +29,7 @@ import {
 import { VBTChart } from '../charts/VBTChart';
 import { ProgressLineChart, PROGRESS_SERIES_COLORS } from '../charts/ProgressLineChart';
 import { TeamLeaderboardChart } from '../charts/TeamLeaderboardChart';
+import { LoadWellnessMDChart } from '../charts/LoadWellnessMDChart';
 import { 
   calculateVBTRegression, 
   getMVTForExercise, 
@@ -47,7 +48,7 @@ import { ProFeatureGate } from '../common/ProFeatureGate';
 import { ExerciseSearchSelect } from '../common/ExerciseSearchSelect';
 
 export const AnalysisView = () => {
-  const { athletes, groups, getAthleteGroups, rmRecords, powerRecords, exercises, isFreeSoloPlan } = useApp();
+  const { athletes, groups, getAthleteGroups, rmRecords, powerRecords, wellnessLogs = [], sessions = [], exercises, isFreeSoloPlan } = useApp();
 
   const [selectedProfile, setSelectedProfile] = useState('carga-velocidad'); // 'carga-velocidad' | 'salto-potencia' | 'progreso-historico' | 'comparacion-records'
   const [selectedAthleteId, setSelectedAthleteId] = useState(athletes[0]?.id || '');
@@ -300,12 +301,13 @@ export const AnalysisView = () => {
             </div>
           </div>
 
-          {/* Selector de Pestaña Principal (Cuadrícula Simétrica 2x2) */}
-          <div className="grid grid-cols-2 gap-1.5 p-1.5 bg-slate-950 rounded-2xl border border-slate-800 w-full xl:w-auto xl:min-w-[440px]">
+          {/* Selector de Pestaña Principal */}
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 p-1.5 bg-slate-950 rounded-2xl border border-slate-800 w-full xl:w-auto xl:min-w-[520px]">
             {[
               { id: 'carga-velocidad', name: 'Perfil VBT (F-V)', icon: Activity },
               { id: 'salto-potencia', name: 'Potencia & Salto (Bosco)', icon: Zap },
               { id: 'progreso-historico', name: 'Progresión 1RM', icon: TrendingUp },
+              { id: 'carga-wellness-md', name: 'Carga · Wellness · MD', icon: Flame },
               { id: 'comparacion-records', name: 'Ranking de Equipo', icon: Users },
             ].map(tab => {
               const Icon = tab.icon;
@@ -1475,6 +1477,16 @@ export const AnalysisView = () => {
             </div>
           );
         })()}
+
+        {selectedProfile === 'carga-wellness-md' && (
+          <LoadWellnessMDChart
+            athlete={activeAthleteForScience}
+            exerciseName={selectedExercise}
+            rmRecords={rmRecords}
+            wellnessLogs={wellnessLogs}
+            sessions={sessions}
+          />
+        )}
 
       </div>
     </div>

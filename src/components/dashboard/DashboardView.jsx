@@ -37,7 +37,7 @@ import { AthleteReportModal } from '../reports/AthleteReportModal';
 import { GroupReportModal } from '../reports/GroupReportModal';
 import { PRShareCardModal } from '../common/PRShareCardModal';
 import { computeTeamPerformance } from '../../utils/athleteMetrics';
-import { parseLocalDate } from '../../utils/dateUtils';
+import { parseLocalDate, toLocalISODate } from '../../utils/dateUtils';
 
 const LEADERBOARD_TABS = [
   { id: 'score', label: 'Índice 8D (Edad)' },
@@ -60,6 +60,7 @@ export const DashboardView = () => {
     rmRecords, 
     powerRecords, 
     sessions,
+    wellnessLogs = [],
     isSuperAdmin,
     allowedGyms = [],
     activeGymId,
@@ -118,6 +119,99 @@ export const DashboardView = () => {
   const filteredPowerRecords = useMemo(() => {
     return powerRecords.filter(p => filteredAthleteIds.has(p.userId));
   }, [powerRecords, filteredAthleteIds]);
+
+  // Semáforo de Adherencia (30 días) + Alertas de Wellness / Dolor por Atleta
+  const adherenceMonitor = useMemo(() => {
+    const todayISO = toLocalISODate(new Date());
+    const cutoffDate = new Date();
+    cutoffDate.setDate(cutoffDate.getDate() - 30);
+    const cutoffISO = toLocalISODate(cutoffDate);
+
+    const recentSessions = (sessions || []).filter(s => {
+      const d = toLocalISODate(s.date);
+      return d && d >= cutoffISO && d <= todayISO;
+    });
+
+    const rows = filteredAthletes.map(ath => {
+      const athSessions = recentSessions.filter(s => {
+        const ids = Array.isArray(s.attendees) && s.attendees.length > 0 ? s.attendees : [];
+        return ids.length === 0 || ids.includes(ath.id);
+      });
+
+      let completed = 0;
+      let justified = 0;
+      let overdue = 0;
+
+      athSessions.forEach(s => {
+        const comp = s.completions && s.completions[ath.id];
+        if (comp?.completed || comp?.status === 'completed') {
+          completed += 1;
+        } else if (comp?.justified || comp?.status === 'justified') {
+          justified += 1;
+        } else {
+          const sDate = toLocalISODate(s.date);
+          if (sDate && sDate < todayISO) overdue += 1;
+        }
+      });
+
+      const effectiveTotal = Math.max(0, athSessions.length - justified);
+      const adherencePct = effectiveTotal > 0 ? Math.round((completed / effectiveTotal) * 100) : null;
+
+      // Último Wellness registrado
+      const athWellness = (wellnessLogs || [])
+        .filter(w => w.athleteId === ath.id)
+        .sort((a, b) => toLocalISODate(b.date).localeCompare(toLocalISODate(a.date)));
+      const lastW = athWellness[0] || null;
+      let readinessPct = null;
+      let kneePain = 0;
+      let shoulderPain = 0;
+      if (lastW) {
+        const vals = [lastW.sleep, lastW.fatigue, lastW.stress, lastW.doms, lastW.mood, lastW.hydration]
+          .map(v => Number(v))
+          .filter(v => !Number.isNaN(v) && v > 0);
+        if (vals.length > 0) {
+          readinessPct = Math.round((vals.reduce((a, b) => a + b, 0) / (vals.length * 5)) * 100);
+        }
+        kneePain = Number(lastW.patellarPain || 0);
+        shoulderPain = Number(lastW.shoulderPain || 0);
+      }
+
+      const hasPainAlert = kneePain >= 4 || shoulderPain >= 4;
+      let level = 'green';
+      if (hasPainAlert || overdue >= 3 || (adherencePct !== null && adherencePct < 50)) {
+        level = 'red';
+      } else if (overdue >= 1 || (adherencePct !== null && adherencePct < 80) || (readinessPct !== null && readinessPct < 60)) {
+        level = 'amber';
+      }
+
+      return {
+        athlete: ath,
+        total: athSessions.length,
+        completed,
+        justified,
+        overdue,
+        adherencePct,
+        readinessPct,
+        kneePain,
+        shoulderPain,
+        hasPainAlert,
+        level
+      };
+    });
+
+    const rankOrder = { red: 0, amber: 1, green: 2 };
+    rows.sort((a, b) => {
+      if (rankOrder[a.level] !== rankOrder[b.level]) return rankOrder[a.level] - rankOrder[b.level];
+      return (a.adherencePct ?? 101) - (b.adherencePct ?? 101);
+    });
+
+    return {
+      rows,
+      redCount: rows.filter(r => r.level === 'red').length,
+      amberCount: rows.filter(r => r.level === 'amber').length,
+      greenCount: rows.filter(r => r.level === 'green').length
+    };
+  }, [filteredAthletes, sessions, wellnessLogs]);
 
   const filteredSessions = useMemo(() => {
     if (selectedGroupFilter === 'all' && accessibleAthletes.length === athletes.length) return sessions;
@@ -1035,6 +1129,119 @@ export const DashboardView = () => {
           </div>
         </div>
       </section>
+
+      {/* 4.5 SEMÁFORO DE ADHERENCIA & ALERTAS DE WELLNESS (ÚLTIMOS 30 DÍAS) */}
+      {adherenceMonitor.rows.length > 0 && (
+        <section className="bg-slate-900 border border-slate-800 rounded-3xl p-5 sm:p-6 shadow-xl space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-800">
+            <div>
+              <h3 className="text-base sm:text-lg font-bold text-white flex items-center gap-2">
+                <Activity className="w-5 h-5 text-emerald-400" />
+                <span>Semáforo de Adherencia & Bienestar (30 días)</span>
+              </h3>
+              <p className="text-xs text-slate-400">
+                Cumplimiento real de sesiones (excluyendo justificadas), atrasos y alertas de dolor articular
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 text-[11px] font-extrabold">
+              <span className="px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300">
+                Óptimo: {adherenceMonitor.greenCount}
+              </span>
+              <span className="px-2.5 py-1 rounded-full bg-amber-500/15 border border-amber-500/40 text-amber-300">
+                Atención: {adherenceMonitor.amberCount}
+              </span>
+              <span className="px-2.5 py-1 rounded-full bg-red-500/15 border border-red-500/40 text-red-300">
+                Alerta / Dolor: {adherenceMonitor.redCount}
+              </span>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 max-h-[340px] overflow-y-auto custom-scrollbar pr-1">
+            {adherenceMonitor.rows.map(item => {
+              const borderClass =
+                item.level === 'red'
+                  ? 'border-red-500/45 bg-red-950/15'
+                  : item.level === 'amber'
+                    ? 'border-amber-500/40 bg-amber-950/15'
+                    : 'border-slate-800 bg-slate-950/60';
+              const dotClass =
+                item.level === 'red'
+                  ? 'bg-red-500'
+                  : item.level === 'amber'
+                    ? 'bg-amber-400'
+                    : 'bg-emerald-400';
+
+              return (
+                <div
+                  key={item.athlete.id}
+                  onClick={() => setWellnessAthlete(item.athlete)}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') setWellnessAthlete(item.athlete); }}
+                  className={`p-3 rounded-2xl border transition-all hover:border-slate-600 cursor-pointer flex flex-col justify-between gap-2 ${borderClass}`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${dotClass}`} />
+                      <UserAvatar user={item.athlete} size="sm" />
+                      <span className="text-xs font-extrabold text-white truncate">{item.athlete.name}</span>
+                    </div>
+                    <span className={`text-xs font-mono font-black shrink-0 ${
+                      item.adherencePct === null
+                        ? 'text-slate-500'
+                        : item.adherencePct >= 80
+                          ? 'text-emerald-400'
+                          : item.adherencePct >= 50
+                            ? 'text-amber-400'
+                            : 'text-red-400'
+                    }`}>
+                      {item.adherencePct !== null ? `${item.adherencePct}%` : 'S/D'}
+                    </span>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-bold">
+                    <span className="px-2 py-0.5 rounded-md bg-slate-900 border border-slate-800 text-slate-300">
+                      {item.completed} hechas
+                    </span>
+                    {item.justified > 0 && (
+                      <span className="px-2 py-0.5 rounded-md bg-sky-500/15 border border-sky-500/30 text-sky-300">
+                        {item.justified} just.
+                      </span>
+                    )}
+                    {item.overdue > 0 && (
+                      <span className="px-2 py-0.5 rounded-md bg-red-500/15 border border-red-500/35 text-red-300">
+                        {item.overdue} atrasada(s)
+                      </span>
+                    )}
+                    {item.readinessPct !== null && (
+                      <span className={`px-2 py-0.5 rounded-md border ml-auto ${
+                        item.readinessPct >= 75
+                          ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300'
+                          : item.readinessPct >= 60
+                            ? 'bg-amber-500/15 border-amber-500/30 text-amber-300'
+                            : 'bg-red-500/15 border-red-500/30 text-red-300'
+                      }`}>
+                        W {item.readinessPct}%
+                      </span>
+                    )}
+                  </div>
+
+                  {item.hasPainAlert && (
+                    <div className="text-[10px] font-black text-red-300 flex items-center gap-1.5 pt-1 border-t border-red-500/20">
+                      <AlertCircle className="w-3.5 h-3.5 shrink-0 text-red-400" />
+                      <span>
+                        Alerta dolor:
+                        {item.kneePain >= 4 ? ` Rodilla ${item.kneePain}/10` : ''}
+                        {item.shoulderPain >= 4 ? ` Hombro ${item.shoulderPain}/10` : ''}
+                      </span>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       {/* 5. FILA OPERATIVA DE PISO: Pizarra Última Sesión + Feed en Vivo */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-6">

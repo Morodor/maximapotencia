@@ -1,9 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { useApp } from '../../context/AppContext';
-import { Zap, Save, Trash2, Award, Camera, Edit3, History, ArrowRight, Sparkles } from 'lucide-react';
+import { Zap, Save, Trash2, Award, Camera, Edit3, History, ArrowRight, Sparkles, ArrowUpRight } from 'lucide-react';
 import { getVelocityZone } from '../../utils/vbtAnalysis';
 import { BarbellCameraTracker } from './BarbellCameraTracker';
 import { SpeedTrackerModal } from './SpeedTrackerModal';
+import { JumpAssessmentPanel } from './JumpAssessmentPanel';
 import { ExerciseSearchSelect } from '../common/ExerciseSearchSelect';
 
 export const PowerView = () => {
@@ -96,34 +97,46 @@ export const PowerView = () => {
         </div>
 
         {/* Pestañas de Modo */}
-        <div className="flex p-1 bg-slate-950 rounded-2xl border border-slate-800 w-full sm:w-auto">
+        <div className="flex flex-wrap p-1 bg-slate-950 rounded-2xl border border-slate-800 w-full sm:w-auto gap-1">
           <button
             onClick={() => setActiveTab('camera')}
-            className={`flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all ${
+            className={`flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold transition-all ${
               activeTab === 'camera'
                 ? 'bg-red-600 text-white shadow-md shadow-red-950/40'
                 : 'text-slate-400 hover:text-white hover:bg-slate-800/60'
             }`}
           >
             <Camera className="w-4 h-4" />
-            <span>VBT Cam (En Vivo)</span>
+            <span>VBT Cam</span>
+          </button>
+
+          <button
+            onClick={() => setActiveTab('jumps')}
+            className={`flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold transition-all ${
+              activeTab === 'jumps'
+                ? 'bg-emerald-600 text-white shadow-md shadow-emerald-950/40'
+                : 'text-emerald-300/85 hover:text-white hover:bg-slate-800/60'
+            }`}
+          >
+            <ArrowUpRight className="w-4 h-4" />
+            <span>Saltos & Vóley</span>
           </button>
 
           <button
             onClick={() => setActiveTab('manual')}
-            className={`flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all ${
+            className={`flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold transition-all ${
               activeTab === 'manual'
                 ? 'bg-amber-600 text-white shadow-md shadow-amber-950/40'
                 : 'text-slate-400 hover:text-white hover:bg-slate-800/60'
             }`}
           >
             <Edit3 className="w-4 h-4" />
-            <span>Registro Manual</span>
+            <span>Manual</span>
           </button>
 
           <button
             onClick={() => setActiveTab('history')}
-            className={`flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all ${
+            className={`flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold transition-all ${
               activeTab === 'history'
                 ? 'bg-slate-800 text-white shadow-md'
                 : 'text-slate-400 hover:text-white hover:bg-slate-800/60'
@@ -192,6 +205,9 @@ export const PowerView = () => {
           </div>
         </div>
       )}
+
+      {/* CONTENIDO 1.5: EVALUACIÓN DE SALTOS & VÓLEIBOL */}
+      {activeTab === 'jumps' && <JumpAssessmentPanel />}
 
       {/* CONTENIDO 2: REGISTRO MANUAL / ENCODERS */}
       {activeTab === 'manual' && (
