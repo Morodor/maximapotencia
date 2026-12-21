@@ -679,7 +679,7 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
   };
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-150">
+    <div className="space-y-6 pb-24 lg:pb-8 animate-in fade-in duration-150">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <button
           onClick={onBack}
@@ -2025,6 +2025,39 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
                 ))}
               </div>
             )}
+          </div>
+        </div>
+      </div>
+
+      {/* Barra fija inferior siempre visible para no olvidar guardar la sesión (especialmente en móvil) */}
+      <div className="fixed bottom-[64px] left-0 right-0 lg:sticky lg:bottom-3 z-30 px-3 sm:px-4 lg:px-0 pointer-events-none">
+        <div className="max-w-5xl mx-auto bg-slate-900/95 backdrop-blur-md border border-emerald-500/40 rounded-2xl p-3 shadow-2xl shadow-slate-950/90 flex items-center justify-between gap-3 pointer-events-auto">
+          <div className="min-w-0">
+            <p className="text-xs font-extrabold text-white truncate">
+              {sessionTitle.trim() || (isEditing ? 'Editando Sesión' : 'Nueva Sesión')}
+            </p>
+            <p className="text-[11px] text-slate-400">
+              {sessionBlocks.length} bloque(s) · {selectedAttendees.length} atleta(s)
+              {editingBlockId !== null ? ' · Editando bloque' : ''}
+            </p>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={onBack}
+              className="px-3 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold transition-colors"
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              onClick={handleSaveFullSession}
+              disabled={sessionBlocks.length === 0 || selectedAttendees.length === 0}
+              className="inline-flex items-center gap-2 px-4 sm:px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-45 disabled:cursor-not-allowed text-white text-xs sm:text-sm font-black shadow-lg shadow-emerald-950/40 transition-all active:scale-95"
+            >
+              <Save className="w-4 h-4 shrink-0" />
+              <span>{isEditing ? 'Guardar Cambios' : 'Guardar Sesión'}</span>
+            </button>
           </div>
         </div>
       </div>
