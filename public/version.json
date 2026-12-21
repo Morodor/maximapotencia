@@ -1,8 +1,8 @@
 {
-  "latestVersion": "2.7.1",
+  "latestVersion": "2.7.2",
   "releaseDate": "2026-12-21",
   "downloadUrl": "https://maximapotencia.web.app/descargar",
   "apkUrl": "https://maximapotencia.web.app/descargar",
   "mandatory": false,
-  "releaseNotes": "• Corrección en Kilos & Detalle (MD logrado hoy + Registrar MD <100% / Nuevo PR) y módulo de Potencia (VBT Cam + Saltos & Vóley)."
+  "releaseNotes": "• Botón «Marcar Todos Presentes» en 1 clic y carga rápida grupal de MD por atleta desde Cumplimiento Equipo.\n• Check-In Wellness con botones 1–5 y leyenda clara de escala (1 = peor estado · 5 = óptimo) en cada indicador.\n• Corrección de visualización de Wellness ya guardado tras recargar en Kilos & Detalle y precarga automática al editar sesiones."
 }
