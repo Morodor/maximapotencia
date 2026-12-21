@@ -34,6 +34,7 @@ export const RMView = () => {
       setSelectedAthlete(linkedAthlete.id);
     }
   }, [isStaffInActiveGym, linkedAthlete?.id]);
+  const [selectedCategory, setSelectedCategory] = useState('ALL');
   const [selectedExercise, setSelectedExercise] = useState('');
   const [calcWeight, setCalcWeight] = useState('');
   const [calcReps, setCalcReps] = useState('');
@@ -53,15 +54,19 @@ export const RMView = () => {
   const [wPatellar, setWPatellar] = useState(0);
   const [wShoulder, setWShoulder] = useState(0);
 
-  // Lista de ejercicios de fuerza, halterofilia (DLP) y complejos (Complexes)
-  const availableExercises = [
-    ...(exercises['Ley de Hill (Fuerza)'] || []).map(e => e.name),
-    ...(exercises['DLP (Derivados del Levantamiento Olímpico)'] || []).map(e => e.name),
-    ...(exercises['Complexes / Combinados (DLP)'] || []).map(e => e.name),
-    ...Object.entries(exercises || {})
-      .filter(([cat]) => !['Ley de Hill (Fuerza)', 'DLP (Derivados del Levantamiento Olímpico)', 'Complexes / Combinados (DLP)', 'Balístico Explosivo'].includes(cat))
-      .flatMap(([, list]) => (list || []).map(e => e.name))
-  ].sort();
+  const exerciseCategories = Object.keys(exercises || {}).filter(
+    cat => Array.isArray(exercises[cat]) && exercises[cat].length > 0
+  );
+
+  // Lista de ejercicios filtrada según la categoría seleccionada (o todas)
+  const availableExercises = (
+    selectedCategory === 'ALL'
+      ? Object.values(exercises || {}).flatMap(list => (list || []).map(e => e.name))
+      : (exercises?.[selectedCategory] || []).map(e => e.name)
+  )
+    .filter(Boolean)
+    .filter((v, idx, arr) => arr.indexOf(v) === idx)
+    .sort((a, b) => a.localeCompare(b, 'es'));
 
   // Calcular con Brzycki
   const handleCalculateBrzycki = () => {
@@ -157,18 +162,45 @@ export const RMView = () => {
             </select>
           </div>
 
-          <div>
-            <label className="block text-xs font-semibold text-slate-300 mb-1.5 uppercase">
-              Ejercicio *
-            </label>
-            <ExerciseSearchSelect
-              required
-              value={selectedExercise}
-              onChange={setSelectedExercise}
-              options={availableExercises}
-              exercisesMap={exercises}
-              placeholder="Buscar ejercicio (ej. sentadilla, squat, prensa, clean)..."
-            />
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-semibold text-slate-300 mb-1.5 uppercase">
+                Tipo de Ejercicio (Categoría)
+              </label>
+              <select
+                value={selectedCategory}
+                onChange={e => {
+                  const nextCat = e.target.value;
+                  setSelectedCategory(nextCat);
+                  if (nextCat !== 'ALL') {
+                    const catNames = (exercises?.[nextCat] || []).map(ex => ex.name);
+                    if (selectedExercise && !catNames.includes(selectedExercise)) {
+                      setSelectedExercise('');
+                    }
+                  }
+                }}
+                className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3.5 py-2.5 text-white focus:outline-none focus:ring-2 focus:ring-red-500 text-sm"
+              >
+                <option value="ALL">Todas las categorías</option>
+                {exerciseCategories.map(cat => (
+                  <option key={cat} value={cat}>{cat}</option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-300 mb-1.5 uppercase">
+                Ejercicio *
+              </label>
+              <ExerciseSearchSelect
+                required
+                value={selectedExercise}
+                onChange={setSelectedExercise}
+                options={availableExercises}
+                exercisesMap={exercises}
+                placeholder="Buscar ejercicio (ej. sentadilla, squat, clean)..."
+              />
+            </div>
           </div>
 
           {/* Calculadora Estimada Brzycki */}
