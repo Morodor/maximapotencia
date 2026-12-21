@@ -85,6 +85,7 @@ export const SessionExecutionModal = ({ session, isOpen, onClose }) => {
   const [quickRmWeight, setQuickRmWeight] = useState('');
   const [quickRmReps, setQuickRmReps] = useState('1');
   const [dailyMaxInputs, setDailyMaxInputs] = useState({});
+  const [teamMdInputs, setTeamMdInputs] = useState({});
   const [actualWeightInputs, setActualWeightInputs] = useState({});
   const [restSecondsLeft, setRestSecondsLeft] = useState(0);
   const [restTimerRunning, setRestTimerRunning] = useState(false);
@@ -386,6 +387,101 @@ export const SessionExecutionModal = ({ session, isOpen, onClose }) => {
         notes: `Check-In desde sesión: ${session.title || 'Sesión'}`
       });
       setShowQuickWellness(false);
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  // Lista de ejercicios de Máximo Diario (MD) detectados en esta sesión (para carga rápida grupal en Cumplimiento Equipo)
+  const sessionDailyMaxExercises = useMemo(() => {
+    if (!session) return [];
+    const blks = Array.isArray(session.blocks) ? session.blocks : [];
+    const sessionLooksBulgarian = /b[uú]lgaro|m[aá]ximo\s+diario|\bMD\b/i.test(
+      `${session?.title || ''} ${session?.notes || ''}`
+    );
+    const list = [];
+    blks.forEach((block, idx) => {
+      const blockKey = block.id || `blk_${idx}`;
+      const pct = Number(block.percentage) || 0;
+      const isMD = Boolean(
+        block.isDailyMax ||
+        (Array.isArray(block.setDetails) && block.setDetails.some(sd => sd.phase === 'md' || sd.phase === 'backoff')) ||
+        /m[aá]ximo\s+diario|\bMD\b|b[uú]lgaro/i.test(block.notes || '') ||
+        (sessionLooksBulgarian && pct >= 85)
+      );
+      if (!isMD) return;
+      const exList = (Array.isArray(block.exercises) ? block.exercises : (block.exercises ? [block.exercises] : []))
+        .map(normalizeExerciseName)
+        .filter(Boolean);
+      exList.forEach((exName, eIdx) => {
+        list.push({ exKey: `${blockKey}_${eIdx}`, exName });
+      });
+    });
+    return list;
+  }, [session]);
+
+  const handleMarkAllPresent = async (markDone = true) => {
+    if (sessionAttendees.length === 0) return;
+    const allBlockKeys = blocks.map((b, idx) => b.id || `blk_${idx}`);
+    setBusyId('mark_all');
+    try {
+      await Promise.all(
+        sessionAttendees.map(ath => {
+          const existing = completionsMap[ath.id];
+          return toggleSessionCompletion(session.id, ath.id, {
+            status: markDone ? 'completed' : 'pending',
+            completed: markDone,
+            justified: false,
+            completedDate: markDone ? toLocalISODate(new Date()) : '',
+            completedBlocks: markDone ? allBlockKeys : [],
+            sRpe: existing?.sRpe || null,
+            notes: existing?.notes || '',
+            dailyMaxByExercise: existing?.dailyMaxByExercise || {},
+            actualWeightsByExercise: existing?.actualWeightsByExercise || {},
+            silent: true
+          });
+        })
+      );
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleSaveAthleteTeamMD = async (ath, exKey, exName, weightKg) => {
+    if (!ath?.id || !addRMRecord || !weightKg || weightKg <= 0) return;
+    const busyKey = `team_md_${ath.id}_${exKey}`;
+    setBusyId(busyKey);
+    try {
+      const best1RM = getBest1RM(ath.id, exName);
+      const isPR = best1RM === 0 || weightKg > best1RM;
+      const pctOf1RM = best1RM > 0 ? Math.round((weightKg / best1RM) * 1000) / 10 : 100;
+      await addRMRecord({
+        userId: ath.id,
+        exercise: exName,
+        weight: weightKg,
+        date: toLocalISODate(new Date()),
+        notes: isPR
+          ? `Nuevo 1RM en Máximo Diario (${session.title || 'Sesión'})`
+          : `Máximo Diario (MD: ${pctOf1RM}% del 1RM histórico — ${session.title || 'Sesión'})`
+      });
+      const existing = completionsMap[ath.id];
+      const allBlockKeys = blocks.map((b, idx) => b.id || `blk_${idx}`);
+      const nextMdMap = { ...(existing?.dailyMaxByExercise || {}), [exKey]: String(weightKg) };
+      await toggleSessionCompletion(session.id, ath.id, {
+        status: 'completed',
+        completed: true,
+        justified: false,
+        completedDate: existing?.completedDate || toLocalISODate(new Date()),
+        completedBlocks:
+          Array.isArray(existing?.completedBlocks) && existing.completedBlocks.length > 0
+            ? existing.completedBlocks
+            : allBlockKeys,
+        sRpe: existing?.sRpe || null,
+        notes: existing?.notes || '',
+        dailyMaxByExercise: nextMdMap,
+        actualWeightsByExercise: existing?.actualWeightsByExercise || {},
+        silent: true
+      });
     } finally {
       setBusyId(null);
     }
@@ -1036,19 +1132,42 @@ export const SessionExecutionModal = ({ session, isOpen, onClose }) => {
           ) : (
             /* PESTAÑA 2: CUMPLIMIENTO DEL EQUIPO (Solo Staff) */
             <div className="space-y-4">
-              <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-4 space-y-2.5">
-                <div className="flex items-center justify-between">
+              <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <p className="text-xs font-black text-white">Adherencia de esta sesión</p>
                     <p className="text-[11px] text-slate-400">
                       {completedAthletesCount} de {totalAthletes} atletas marcaron la sesión completada
                     </p>
                   </div>
-                  <span className={`text-xl font-black font-mono ${
-                    compliancePct >= 80 ? 'text-emerald-400' : compliancePct >= 40 ? 'text-amber-400' : 'text-slate-400'
-                  }`}>
-                    {compliancePct}%
-                  </span>
+                  <div className="flex items-center gap-2">
+                    {sessionAttendees.length > 0 && (
+                      <button
+                        type="button"
+                        disabled={busyId === 'mark_all'}
+                        onClick={() => handleMarkAllPresent(completedAthletesCount < totalAthletes)}
+                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-black transition-all active:scale-95 disabled:opacity-50 ${
+                          completedAthletesCount < totalAthletes
+                            ? 'bg-emerald-600 hover:bg-emerald-500 text-white shadow'
+                            : 'bg-slate-800 hover:bg-red-900/40 text-slate-300 hover:text-red-300 border border-slate-700'
+                        }`}
+                      >
+                        <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                        <span>
+                          {busyId === 'mark_all'
+                            ? 'Guardando...'
+                            : completedAthletesCount < totalAthletes
+                              ? 'Marcar Todos Presentes'
+                              : 'Desmarcar Todos'}
+                        </span>
+                      </button>
+                    )}
+                    <span className={`text-xl font-black font-mono ${
+                      compliancePct >= 80 ? 'text-emerald-400' : compliancePct >= 40 ? 'text-amber-400' : 'text-slate-400'
+                    }`}>
+                      {compliancePct}%
+                    </span>
+                  </div>
                 </div>
                 <div className="w-full h-2.5 bg-slate-800 rounded-full overflow-hidden">
                   <div
@@ -1075,7 +1194,7 @@ export const SessionExecutionModal = ({ session, isOpen, onClose }) => {
                     return (
                       <div
                         key={ath.id}
-                        className={`flex items-center justify-between gap-3 p-3 rounded-xl border transition-all ${
+                        className={`p-3 rounded-xl border transition-all space-y-2.5 ${
                           done
                             ? 'bg-emerald-950/15 border-emerald-500/35'
                             : justified
@@ -1083,69 +1202,132 @@ export const SessionExecutionModal = ({ session, isOpen, onClose }) => {
                               : 'bg-slate-950/70 border-slate-800'
                         }`}
                       >
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-2">
-                            {done ? (
-                              <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                            ) : justified ? (
-                              <ShieldAlert className="w-4 h-4 text-sky-400 shrink-0" />
-                            ) : (
-                              <Circle className="w-4 h-4 text-slate-600 shrink-0" />
+                        <div className="flex items-center justify-between gap-3">
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-2">
+                              {done ? (
+                                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                              ) : justified ? (
+                                <ShieldAlert className="w-4 h-4 text-sky-400 shrink-0" />
+                              ) : (
+                                <Circle className="w-4 h-4 text-slate-600 shrink-0" />
+                              )}
+                              <p className="text-xs sm:text-sm font-bold text-white truncate">{ath.name}</p>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-2 mt-1 pl-6 text-[11px] text-slate-400">
+                              {done ? (
+                                <span className="text-emerald-300 font-semibold">
+                                  Completada el {formatShortDate(comp.completedDate)}
+                                </span>
+                              ) : justified ? (
+                                <span className="text-sky-300 font-semibold">
+                                  Justificada ({comp.justifyReason || 'Justificada'}) · {formatShortDate(comp.completedDate)}
+                                </span>
+                              ) : (
+                                <span className="text-amber-400/90">Pendiente</span>
+                              )}
+                              <span>•</span>
+                              <span>Bloques: {blocksDoneCount}/{blocks.length}</span>
+                              {comp?.sRpe && (
+                                <>
+                                  <span>•</span>
+                                  <span className="text-sky-300 font-mono font-bold">sRPE {comp.sRpe}/10</span>
+                                </>
+                              )}
+                            </div>
+                            {comp?.notes && (
+                              <p className="text-[11px] text-slate-300 italic mt-1 pl-6">
+                                «{comp.notes}»
+                              </p>
                             )}
-                            <p className="text-xs sm:text-sm font-bold text-white truncate">{ath.name}</p>
                           </div>
-                          <div className="flex flex-wrap items-center gap-2 mt-1 pl-6 text-[11px] text-slate-400">
-                            {done ? (
-                              <span className="text-emerald-300 font-semibold">
-                                Completada el {formatShortDate(comp.completedDate)}
-                              </span>
-                            ) : justified ? (
-                              <span className="text-sky-300 font-semibold">
-                                Justificada ({comp.justifyReason || 'Justificada'}) · {formatShortDate(comp.completedDate)}
-                              </span>
-                            ) : (
-                              <span className="text-amber-400/90">Pendiente</span>
-                            )}
-                            <span>•</span>
-                            <span>Bloques: {blocksDoneCount}/{blocks.length}</span>
-                            {comp?.sRpe && (
-                              <>
-                                <span>•</span>
-                                <span className="text-sky-300 font-mono font-bold">sRPE {comp.sRpe}/10</span>
-                              </>
-                            )}
+
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSelectedAthleteId(ath.id);
+                                setActiveTab('execution');
+                              }}
+                              className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] font-bold transition-colors"
+                            >
+                              Ver kilos
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busyId === ath.id}
+                              onClick={() => handleToggleWholeSession(ath.id, !done)}
+                              className={`px-3 py-1.5 rounded-lg text-[11px] font-extrabold transition-all active:scale-95 ${
+                                done
+                                  ? 'bg-slate-800 hover:bg-red-900/50 text-slate-300 hover:text-red-300 border border-slate-700'
+                                  : 'bg-emerald-600 hover:bg-emerald-500 text-white'
+                              }`}
+                            >
+                              {done ? 'Desmarcar' : 'Marcar'}
+                            </button>
                           </div>
-                          {comp?.notes && (
-                            <p className="text-[11px] text-slate-300 italic mt-1 pl-6">
-                              «{comp.notes}»
-                            </p>
-                          )}
                         </div>
 
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setSelectedAthleteId(ath.id);
-                              setActiveTab('execution');
-                            }}
-                            className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] font-bold transition-colors"
-                          >
-                            Ver kilos
-                          </button>
-                          <button
-                            type="button"
-                            disabled={busyId === ath.id}
-                            onClick={() => handleToggleWholeSession(ath.id, !done)}
-                            className={`px-3 py-1.5 rounded-lg text-[11px] font-extrabold transition-all active:scale-95 ${
-                              done
-                                ? 'bg-slate-800 hover:bg-red-900/50 text-slate-300 hover:text-red-300 border border-slate-700'
-                                : 'bg-emerald-600 hover:bg-emerald-500 text-white'
-                            }`}
-                          >
-                            {done ? 'Desmarcar' : 'Marcar'}
-                          </button>
-                        </div>
+                        {/* Carga rápida de Máximo Diario (MD) de este atleta directo desde la vista grupal */}
+                        {sessionDailyMaxExercises.length > 0 && (
+                          <div className="pl-6 pt-2 border-t border-slate-800/80 space-y-1.5">
+                            {sessionDailyMaxExercises.map(({ exKey, exName }) => {
+                              const mapKey = `${ath.id}__${exKey}`;
+                              const savedVal = comp?.dailyMaxByExercise?.[exKey] ?? '';
+                              const rawVal = teamMdInputs[mapKey] !== undefined ? teamMdInputs[mapKey] : savedVal;
+                              const numVal = parseFloat(rawVal) || 0;
+                              const bestAthRM = getBest1RM(ath.id, exName);
+                              const isPR = numVal > 0 && (bestAthRM === 0 || numVal > bestAthRM);
+                              const pctOf1RM = bestAthRM > 0 && numVal > 0 ? Math.round((numVal / bestAthRM) * 1000) / 10 : 0;
+                              const rowBusy = busyId === `team_md_${ath.id}_${exKey}`;
+
+                              return (
+                                <div key={mapKey} className="flex flex-wrap items-center gap-2 text-[11px]">
+                                  <span className="font-bold text-amber-300 truncate max-w-[180px]" title={exName}>
+                                    MD {exName}:
+                                  </span>
+                                  <input
+                                    type="number"
+                                    step="0.5"
+                                    min="1"
+                                    value={rawVal}
+                                    onChange={e =>
+                                      setTeamMdInputs(prev => ({ ...prev, [mapKey]: e.target.value }))
+                                    }
+                                    placeholder={bestAthRM > 0 ? `1RM ${bestAthRM}` : 'kg'}
+                                    className="w-20 bg-slate-900 border border-amber-500/40 rounded-lg px-2 py-1 text-xs font-mono font-bold text-white text-center"
+                                  />
+                                  {numVal > 0 && (
+                                    <span className="text-[10px] font-mono text-emerald-300 font-bold">
+                                      90%: {roundToPlate(numVal * 0.9, 2.5)}kg
+                                    </span>
+                                  )}
+                                  {numVal > 0 && (
+                                    <button
+                                      type="button"
+                                      disabled={rowBusy}
+                                      onClick={() => handleSaveAthleteTeamMD(ath, exKey, exName, numVal)}
+                                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10px] font-black transition-all active:scale-95 disabled:opacity-50 ${
+                                        isPR
+                                          ? 'bg-amber-500 hover:bg-amber-400 text-slate-950'
+                                          : 'bg-sky-600 hover:bg-sky-500 text-white'
+                                      }`}
+                                    >
+                                      <Trophy className="w-3 h-3 shrink-0" />
+                                      <span>
+                                        {rowBusy
+                                          ? 'Guardando...'
+                                          : isPR
+                                            ? 'Guardar PR'
+                                            : `Guardar MD (${pctOf1RM}%)`}
+                                      </span>
+                                    </button>
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
                       </div>
                     );
                   })}
