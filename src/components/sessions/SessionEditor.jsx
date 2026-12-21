@@ -51,7 +51,7 @@ const hasActiveClinicalAlert = (a) =>
   (Array.isArray(a?.injuries) && a.injuries.some(i => i && i.status !== 'resolved'));
 
 export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null, initialDate = null, onBack }) => {
-  const { athletes, groups, exercises, rmRecords, addSession, updateSession, addWellnessLog, showNotification } = useApp();
+  const { athletes, groups, exercises, rmRecords, wellnessLogs = [], addSession, updateSession, addWellnessLog, showNotification } = useApp();
   const isEditing = Boolean(sessionToEdit);
   const isDuplicating = Boolean(sessionToDuplicate && !sessionToEdit);
   const sourceSession = sessionToEdit || sessionToDuplicate;
@@ -152,6 +152,38 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
     return athletes[0]?.id || '';
   });
   const [wellnessByAthlete, setWellnessByAthlete] = useState({});
+
+  // Al editar una sesión existente, precargar automáticamente cualquier Wellness ya guardado para esa fecha
+  useEffect(() => {
+    if (!isEditing || !date || !Array.isArray(wellnessLogs) || wellnessLogs.length === 0) return;
+    const matchingLogs = wellnessLogs.filter(w => toLocalISODate(w.date) === date);
+    if (matchingLogs.length === 0) return;
+
+    setWellnessByAthlete(prev => {
+      const next = { ...prev };
+      let addedAny = false;
+      matchingLogs.forEach(w => {
+        const athId = w.athleteId || w.userId;
+        if (!athId || next[athId]) return;
+        next[athId] = {
+          enabled: true,
+          srpe: Number(w.sRpe) || 7,
+          durationMin: Number(w.durationMin) || 75,
+          sleep: Number(w.sleep) || 4,
+          energy: Number(w.fatigue) || 4,
+          stress: Number(w.stress) || 4,
+          soreness: Number(w.doms) || 4,
+          mood: Number(w.mood) || 4,
+          hydration: Number(w.hydration) || 4,
+          kneePain: Number(w.patellarPain) || 0,
+          shoulderPain: Number(w.shoulderPain) || 0
+        };
+        addedAny = true;
+      });
+      if (addedAny) setIncludeWellness(true);
+      return addedAny ? next : prev;
+    });
+  }, [isEditing, date, wellnessLogs]);
 
   // Mantener un atleta válido seleccionado en el panel de Wellness cuando cambia la asistencia
   useEffect(() => {

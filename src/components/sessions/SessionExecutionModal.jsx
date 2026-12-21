@@ -214,12 +214,24 @@ export const SessionExecutionModal = ({ session, isOpen, onClose }) => {
   }, [sessions, session?.id, currentAthlete?.id]);
 
   const todayISO = toLocalISODate(new Date());
-  const hasTodayWellness = useMemo(() => {
-    if (!currentAthlete) return true;
-    return (wellnessLogs || []).some(
-      w => w.athleteId === currentAthlete.id && toLocalISODate(w.date) === todayISO
-    );
-  }, [wellnessLogs, currentAthlete, todayISO]);
+  const sessionDateISO = session?.date ? toLocalISODate(session.date) : todayISO;
+  const sessionWellnessLog = useMemo(() => {
+    if (!currentAthlete) return null;
+    const matches = (wellnessLogs || [])
+      .filter(w => {
+        const wAthId = w.athleteId || w.userId;
+        if (wAthId !== currentAthlete.id) return false;
+        const wDate = toLocalISODate(w.date);
+        return wDate === sessionDateISO || wDate === todayISO;
+      })
+      .sort((a, b) => {
+        const ta = a.createdAt?.toMillis ? a.createdAt.toMillis() : new Date(a.createdAt || 0).getTime();
+        const tb = b.createdAt?.toMillis ? b.createdAt.toMillis() : new Date(b.createdAt || 0).getTime();
+        return tb - ta;
+      });
+    return matches[0] || null;
+  }, [wellnessLogs, currentAthlete, sessionDateISO, todayISO]);
+  const hasTodayWellness = Boolean(sessionWellnessLog);
 
   const getBest1RM = (athleteId, exerciseName) => {
     if (!athleteId || !exerciseName) return 0;
@@ -372,7 +384,7 @@ export const SessionExecutionModal = ({ session, isOpen, onClose }) => {
     try {
       await addWellnessLog({
         athleteId: currentAthlete.id,
-        date: todayISO,
+        date: sessionDateISO,
         sleep: Number(quickWellness.sleep),
         fatigue: Number(quickWellness.energy),
         stress: Number(quickWellness.stress),
@@ -1054,80 +1066,129 @@ export const SessionExecutionModal = ({ session, isOpen, onClose }) => {
                 </div>
               )}
 
-              {/* Recordatorio rápido de Check-In Wellness de hoy si el atleta aún no lo registra */}
-              {currentAthlete && !hasTodayWellness && typeof addWellnessLog === 'function' && (
-                <div className="bg-emerald-950/20 border border-emerald-500/35 rounded-xl p-3.5 space-y-2.5">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 text-xs">
-                      <Activity className="w-4 h-4 text-emerald-400 shrink-0" />
-                      <span className="font-bold text-emerald-300">
-                        Check-In Wellness de hoy pendiente ({currentAthlete.name})
-                      </span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setShowQuickWellness(prev => !prev)}
-                      className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-black"
-                    >
-                      {showQuickWellness ? 'Cerrar' : 'Completar Wellness'}
-                    </button>
-                  </div>
+              {/* Estado / Check-In Wellness de la sesión (siempre visible para confirmar guardado tras recargar) */}
+              {currentAthlete && typeof addWellnessLog === 'function' && (() => {
+                const wLog = sessionWellnessLog;
+                const wVals = wLog
+                  ? [wLog.sleep, wLog.fatigue, wLog.stress, wLog.doms, wLog.mood, wLog.hydration]
+                      .map(v => Number(v))
+                      .filter(v => !Number.isNaN(v) && v > 0)
+                  : [];
+                const savedReadinessPct = wVals.length > 0
+                  ? Math.round((wVals.reduce((a, b) => a + b, 0) / (wVals.length * 5)) * 100)
+                  : null;
 
-                  {showQuickWellness && (
-                    <div className="space-y-2.5 pt-2 border-t border-emerald-500/20">
-                      <p className="text-[11px] text-slate-300 leading-snug">
-                        <strong className="text-emerald-300">Escala 1 a 5:</strong>{' '}
-                        <span className="text-red-300 font-bold">1 = Muy mal / Peor estado</span> ·{' '}
-                        <span className="text-emerald-300 font-bold">5 = Óptimo / Mejor estado</span>
-                      </p>
-                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                        {[
-                          { key: 'sleep', label: 'Sueño', low: '1: Mal', high: '5: Excelente' },
-                          { key: 'energy', label: 'Energía', low: '1: Agotado', high: '5: A tope' },
-                          { key: 'stress', label: 'Estrés', low: '1: Alto', high: '5: Relajado' },
-                          { key: 'soreness', label: 'Músculos (DOMS)', low: '1: Adolorido', high: '5: Fresco' },
-                          { key: 'mood', label: 'Ánimo', low: '1: Bajo', high: '5: Motivado' },
-                          { key: 'hydration', label: 'Hidratación', low: '1: Baja', high: '5: Óptima' }
-                        ].map(item => (
-                          <div key={item.key} className="bg-slate-950/70 border border-slate-800 rounded-lg p-2 space-y-1.5">
-                            <span className="text-[11px] font-bold text-slate-200 block">{item.label}</span>
-                            <div className="grid grid-cols-5 gap-1">
-                              {[1, 2, 3, 4, 5].map(val => (
-                                <button
-                                  key={val}
-                                  type="button"
-                                  onClick={() => setQuickWellness(prev => ({ ...prev, [item.key]: val }))}
-                                  className={`py-1 rounded text-[10px] font-black transition-colors ${
-                                    quickWellness[item.key] === val
-                                      ? 'bg-emerald-500 text-slate-950'
-                                      : 'bg-slate-900 text-slate-400 hover:text-white'
-                                  }`}
-                                >
-                                  {val}
-                                </button>
-                              ))}
-                            </div>
-                            <div className="flex items-center justify-between text-[9px] text-slate-400">
-                              <span>{item.low}</span>
-                              <span>{item.high}</span>
-                            </div>
-                          </div>
-                        ))}
+                return (
+                  <div className={`rounded-xl p-3.5 space-y-2.5 border ${
+                    wLog
+                      ? 'bg-emerald-950/25 border-emerald-500/45'
+                      : 'bg-emerald-950/15 border-emerald-500/30'
+                  }`}>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 text-xs">
+                        {wLog ? (
+                          <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                        ) : (
+                          <Activity className="w-4 h-4 text-emerald-400 shrink-0" />
+                        )}
+                        <span className="font-bold text-emerald-300">
+                          {wLog
+                            ? `Wellness registrado (${currentAthlete.name})${savedReadinessPct !== null ? ` · Readiness ${savedReadinessPct}%` : ''}`
+                            : `Check-In Wellness pendiente (${currentAthlete.name})`}
+                        </span>
                       </div>
-                      <div className="flex justify-end">
-                        <button
-                          type="button"
-                          disabled={busyId === 'quick_wellness'}
-                          onClick={handleSaveQuickWellness}
-                          className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-black"
-                        >
-                          {busyId === 'quick_wellness' ? 'Guardando...' : 'Guardar Wellness de hoy'}
-                        </button>
-                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (!showQuickWellness && wLog) {
+                            setQuickWellness({
+                              sleep: Number(wLog.sleep) || 4,
+                              energy: Number(wLog.fatigue) || 4,
+                              stress: Number(wLog.stress) || 4,
+                              soreness: Number(wLog.doms) || 4,
+                              mood: Number(wLog.mood) || 4,
+                              hydration: Number(wLog.hydration) || 4
+                            });
+                          }
+                          setShowQuickWellness(prev => !prev);
+                        }}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-black ${
+                          wLog
+                            ? 'bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-emerald-500/35'
+                            : 'bg-emerald-600 hover:bg-emerald-500 text-white'
+                        }`}
+                      >
+                        {showQuickWellness ? 'Cerrar' : (wLog ? 'Editar / Actualizar' : 'Completar Wellness')}
+                      </button>
                     </div>
-                  )}
-                </div>
-              )}
+
+                    {wLog && !showQuickWellness && (
+                      <div className="flex flex-wrap gap-1.5 text-[10px] font-mono text-slate-300 pt-1 border-t border-emerald-500/20">
+                        <span className="px-2 py-0.5 rounded bg-slate-950/80 border border-slate-800">Sueño: <strong className="text-emerald-300">{wLog.sleep ?? '-'}/5</strong></span>
+                        <span className="px-2 py-0.5 rounded bg-slate-950/80 border border-slate-800">Energía: <strong className="text-emerald-300">{wLog.fatigue ?? '-'}/5</strong></span>
+                        <span className="px-2 py-0.5 rounded bg-slate-950/80 border border-slate-800">Estrés: <strong className="text-emerald-300">{wLog.stress ?? '-'}/5</strong></span>
+                        <span className="px-2 py-0.5 rounded bg-slate-950/80 border border-slate-800">DOMS: <strong className="text-emerald-300">{wLog.doms ?? '-'}/5</strong></span>
+                        <span className="px-2 py-0.5 rounded bg-slate-950/80 border border-slate-800">Ánimo: <strong className="text-emerald-300">{wLog.mood ?? '-'}/5</strong></span>
+                        <span className="px-2 py-0.5 rounded bg-slate-950/80 border border-slate-800">Hidrat.: <strong className="text-emerald-300">{wLog.hydration ?? '-'}/5</strong></span>
+                      </div>
+                    )}
+
+                    {showQuickWellness && (
+                      <div className="space-y-2.5 pt-2 border-t border-emerald-500/20">
+                        <p className="text-[11px] text-slate-300 leading-snug">
+                          <strong className="text-emerald-300">Escala 1 a 5:</strong>{' '}
+                          <span className="text-red-300 font-bold">1 = Muy mal / Peor estado</span> ·{' '}
+                          <span className="text-emerald-300 font-bold">5 = Óptimo / Mejor estado</span>
+                        </p>
+                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                          {[
+                            { key: 'sleep', label: 'Sueño', low: '1: Mal', high: '5: Excelente' },
+                            { key: 'energy', label: 'Energía', low: '1: Agotado', high: '5: A tope' },
+                            { key: 'stress', label: 'Estrés', low: '1: Alto', high: '5: Relajado' },
+                            { key: 'soreness', label: 'Músculos (DOMS)', low: '1: Adolorido', high: '5: Fresco' },
+                            { key: 'mood', label: 'Ánimo', low: '1: Bajo', high: '5: Motivado' },
+                            { key: 'hydration', label: 'Hidratación', low: '1: Baja', high: '5: Óptima' }
+                          ].map(item => (
+                            <div key={item.key} className="bg-slate-950/70 border border-slate-800 rounded-lg p-2 space-y-1.5">
+                              <span className="text-[11px] font-bold text-slate-200 block">{item.label}</span>
+                              <div className="grid grid-cols-5 gap-1">
+                                {[1, 2, 3, 4, 5].map(val => (
+                                  <button
+                                    key={val}
+                                    type="button"
+                                    onClick={() => setQuickWellness(prev => ({ ...prev, [item.key]: val }))}
+                                    className={`py-1 rounded text-[10px] font-black transition-colors ${
+                                      quickWellness[item.key] === val
+                                        ? 'bg-emerald-500 text-slate-950'
+                                        : 'bg-slate-900 text-slate-400 hover:text-white'
+                                    }`}
+                                  >
+                                    {val}
+                                  </button>
+                                ))}
+                              </div>
+                              <div className="flex items-center justify-between text-[9px] text-slate-400">
+                                <span>{item.low}</span>
+                                <span>{item.high}</span>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                        <div className="flex justify-end">
+                          <button
+                            type="button"
+                            disabled={busyId === 'quick_wellness'}
+                            onClick={handleSaveQuickWellness}
+                            className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-black"
+                          >
+                            {busyId === 'quick_wellness' ? 'Guardando...' : 'Guardar Wellness'}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
 
               {session.notes && (
                 <div className="bg-slate-950/60 border border-slate-800 rounded-xl p-3 text-xs text-slate-300">
