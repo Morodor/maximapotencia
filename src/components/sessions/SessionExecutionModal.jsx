@@ -241,6 +241,34 @@ export const SessionExecutionModal = ({ session, isOpen, onClose }) => {
     return matches.reduce((max, r) => Math.max(max, Number(r.weight) || 0), 0);
   };
 
+  // Lista de ejercicios de Máximo Diario (MD) detectados en esta sesión (siempre antes del return condicional)
+  const sessionDailyMaxExercises = useMemo(() => {
+    if (!session) return [];
+    const blks = Array.isArray(session.blocks) ? session.blocks : [];
+    const sessionLooksBulgarian = /b[uú]lgaro|m[aá]ximo\s+diario|\bMD\b/i.test(
+      `${session?.title || ''} ${session?.notes || ''}`
+    );
+    const list = [];
+    blks.forEach((block, idx) => {
+      const blockKey = block.id || `blk_${idx}`;
+      const pct = Number(block.percentage) || 0;
+      const isMD = Boolean(
+        block.isDailyMax ||
+        (Array.isArray(block.setDetails) && block.setDetails.some(sd => sd.phase === 'md' || sd.phase === 'backoff')) ||
+        /m[aá]ximo\s+diario|\bMD\b|b[uú]lgaro/i.test(block.notes || '') ||
+        (sessionLooksBulgarian && pct >= 85)
+      );
+      if (!isMD) return;
+      const exList = (Array.isArray(block.exercises) ? block.exercises : (block.exercises ? [block.exercises] : []))
+        .map(normalizeExerciseName)
+        .filter(Boolean);
+      exList.forEach((exName, eIdx) => {
+        list.push({ exKey: `${blockKey}_${eIdx}`, exName });
+      });
+    });
+    return list;
+  }, [session]);
+
   if (!isOpen || !session) return null;
 
   const blocks = Array.isArray(session.blocks) ? session.blocks : [];
@@ -403,34 +431,6 @@ export const SessionExecutionModal = ({ session, isOpen, onClose }) => {
       setBusyId(null);
     }
   };
-
-  // Lista de ejercicios de Máximo Diario (MD) detectados en esta sesión (para carga rápida grupal en Cumplimiento Equipo)
-  const sessionDailyMaxExercises = useMemo(() => {
-    if (!session) return [];
-    const blks = Array.isArray(session.blocks) ? session.blocks : [];
-    const sessionLooksBulgarian = /b[uú]lgaro|m[aá]ximo\s+diario|\bMD\b/i.test(
-      `${session?.title || ''} ${session?.notes || ''}`
-    );
-    const list = [];
-    blks.forEach((block, idx) => {
-      const blockKey = block.id || `blk_${idx}`;
-      const pct = Number(block.percentage) || 0;
-      const isMD = Boolean(
-        block.isDailyMax ||
-        (Array.isArray(block.setDetails) && block.setDetails.some(sd => sd.phase === 'md' || sd.phase === 'backoff')) ||
-        /m[aá]ximo\s+diario|\bMD\b|b[uú]lgaro/i.test(block.notes || '') ||
-        (sessionLooksBulgarian && pct >= 85)
-      );
-      if (!isMD) return;
-      const exList = (Array.isArray(block.exercises) ? block.exercises : (block.exercises ? [block.exercises] : []))
-        .map(normalizeExerciseName)
-        .filter(Boolean);
-      exList.forEach((exName, eIdx) => {
-        list.push({ exKey: `${blockKey}_${eIdx}`, exName });
-      });
-    });
-    return list;
-  }, [session]);
 
   const handleMarkAllPresent = async (markDone = true) => {
     if (sessionAttendees.length === 0) return;
