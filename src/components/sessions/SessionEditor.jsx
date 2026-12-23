@@ -51,7 +51,7 @@ const hasActiveClinicalAlert = (a) =>
   (Array.isArray(a?.injuries) && a.injuries.some(i => i && i.status !== 'resolved'));
 
 export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null, initialDate = null, onBack }) => {
-  const { athletes, groups, exercises, rmRecords, wellnessLogs = [], addSession, updateSession, addWellnessLog, showNotification } = useApp();
+  const { athletes, groups, exercises, rmRecords, wellnessLogs = [], addSession, updateSession, addWellnessLog, addRMRecord, showNotification } = useApp();
   const isEditing = Boolean(sessionToEdit);
   const isDuplicating = Boolean(sessionToDuplicate && !sessionToEdit);
   const sourceSession = sessionToEdit || sessionToDuplicate;
@@ -1620,30 +1620,73 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
                 <div className="space-y-1.5">
                   <div className="grid grid-cols-12 gap-1.5 px-2 text-[10px] font-bold uppercase text-slate-400">
                     <span className="col-span-2">Serie</span>
-                    <span className="col-span-3">Reps</span>
+                    <span className="col-span-2">Reps</span>
                     <span className="col-span-2 text-center">Tipo</span>
                     <span className="col-span-4">Carga / %</span>
-                    <span className="col-span-1" />
+                    <span className="col-span-2 text-right pr-1">{isDailyMaxBlock ? 'MD / ×' : ''}</span>
                   </div>
 
                   {setDetails.map((sd, sIdx) => {
                     const firstEx = currentBlockExercises[0] || '';
                     const targetAthId = calcAthleteId || selectedAttendees[0] || athletes[0]?.id;
                     let autoKg = null;
-                    if (sd.mode === 'pct' && firstEx && targetAthId && parseFloat(sd.value) > 0) {
-                      const norm = firstEx.trim().toLowerCase();
-                      const bestRM = (rmRecords || [])
-                        .filter(r => r.userId === targetAthId && String(r.exercise || '').trim().toLowerCase() === norm)
-                        .reduce((m, r) => Math.max(m, parseFloat(r.weight) || 0), 0);
-                      if (bestRM > 0) {
-                        autoKg = Math.round((bestRM * parseFloat(sd.value) / 100) * 2) / 2;
+                    let refLabel = '';
+                    if (firstEx && targetAthId && parseFloat(sd.value) > 0) {
+                      if (sd.mode === 'kg') {
+                        autoKg = parseFloat(sd.value);
+                      } else {
+                        const norm = firstEx.trim().toLowerCase();
+                        const matchingRms = (rmRecords || []).filter(
+                          r => r.userId === targetAthId && String(r.exercise || '').trim().toLowerCase() === norm
+                        );
+                        const latestMdRec = isDailyMaxBlock
+                          ? [...matchingRms]
+                              .filter(r => r.isDailyMaxRecord || /m[aá]ximo\s+diario|\bMD\b/i.test(String(r.notes || '')))
+                              .sort((a, b) => toLocalISODate(b.date).localeCompare(toLocalISODate(a.date)))[0]
+                          : null;
+                        const bestRM = matchingRms.reduce((m, r) => Math.max(m, parseFloat(r.weight) || 0), 0);
+                        const baseRef = latestMdRec ? parseFloat(latestMdRec.weight) : bestRM;
+                        refLabel = latestMdRec ? `MD ${baseRef}kg` : (bestRM > 0 ? `1RM ${bestRM}kg` : '');
+                        if (baseRef > 0) {
+                          autoKg = Math.round((baseRef * parseFloat(sd.value) / 100) * 2) / 2;
+                        }
                       }
                     }
+
+                    const handleMarkRowAsDailyMax = async () => {
+                      // 1) Marcar esta serie como el MD del bloque (re-etiquetando fases)
+                      setSetDetails(prev =>
+                        prev.map((row, idx) => {
+                          if (idx === sIdx) return { ...row, phase: 'md' };
+                          if (row.phase === 'md') return { ...row, phase: idx < sIdx ? 'warmup' : 'pr' };
+                          return row;
+                        })
+                      );
+                      // 2) Si hay atleta y peso calculado, registrar inmediatamente como 1RM del día (MD) para la próxima sesión
+                      if (autoKg > 0 && firstEx && targetAthId && typeof addRMRecord === 'function') {
+                        const athName = athletes.find(a => a.id === targetAthId)?.name || 'Atleta';
+                        const ok = await addRMRecord({
+                          userId: targetAthId,
+                          exercise: firstEx,
+                          weight: autoKg,
+                          date: date || toLocalISODate(new Date()),
+                          isDailyMaxRecord: true,
+                          notes: `Máximo Diario (MD — ${sd.value}${sd.mode === 'kg' ? ' kg' : '%'} · ${sessionTitle.trim() || 'Sesión'})`
+                        });
+                        if (ok) {
+                          showNotification?.(`MD guardado para ${athName}: ${autoKg} kg (vigente para la próxima sesión MD).`);
+                        }
+                      }
+                    };
 
                     return (
                       <div
                         key={sIdx}
-                        className="grid grid-cols-12 gap-1.5 items-center bg-slate-900/80 border border-slate-800 rounded-xl px-2 py-1.5"
+                        className={`grid grid-cols-12 gap-1.5 items-center rounded-xl px-2 py-1.5 border ${
+                          sd.phase === 'md'
+                            ? 'bg-amber-950/25 border-amber-500/50'
+                            : 'bg-slate-900/80 border-slate-800'
+                        }`}
                       >
                         <div className="col-span-2 flex flex-col leading-tight">
                           <span className="text-xs font-black font-mono text-sky-400">
@@ -1668,7 +1711,7 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
                           value={sd.reps}
                           onChange={e => handleUpdateVariableSet(sIdx, 'reps', e.target.value)}
                           placeholder="3"
-                          className="col-span-3 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs font-mono font-bold text-white text-center focus:outline-none focus:border-sky-500"
+                          className="col-span-2 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs font-mono font-bold text-white text-center focus:outline-none focus:border-sky-500"
                         />
 
                         <button
@@ -1694,21 +1737,41 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
                             className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs font-mono font-bold text-white text-center focus:outline-none focus:border-amber-500"
                           />
                           {autoKg && (
-                            <span className="text-[10px] font-mono text-emerald-400 shrink-0" title={`Calculado para ${firstEx}`}>
+                            <span className="text-[10px] font-mono text-emerald-400 shrink-0" title={refLabel ? `Calculado sobre ${refLabel}` : `Calculado para ${firstEx}`}>
                               {autoKg}kg
                             </span>
                           )}
                         </div>
 
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveVariableSet(sIdx)}
-                          disabled={setDetails.length <= 1}
-                          className="col-span-1 flex justify-center text-slate-500 hover:text-red-400 disabled:opacity-30"
-                          title="Quitar serie"
-                        >
-                          <X className="w-3.5 h-3.5" />
-                        </button>
+                        <div className="col-span-2 flex items-center justify-end gap-1">
+                          {isDailyMaxBlock && sd.phase !== 'backoff' && (
+                            <button
+                              type="button"
+                              onClick={handleMarkRowAsDailyMax}
+                              className={`px-1.5 py-1 rounded-md text-[10px] font-black border transition-all active:scale-95 ${
+                                sd.phase === 'md'
+                                  ? 'bg-amber-500 border-amber-400 text-slate-950 shadow'
+                                  : 'bg-amber-500/15 hover:bg-amber-500 border-amber-500/40 text-amber-300 hover:text-slate-950'
+                              }`}
+                              title={
+                                autoKg
+                                  ? `Marcar esta serie (${autoKg} kg) como Máximo Diario (1RM del día) y dejarlo vigente para la siguiente sesión`
+                                  : 'Marcar esta serie como Máximo Diario (MD)'
+                              }
+                            >
+                              MD
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveVariableSet(sIdx)}
+                            disabled={setDetails.length <= 1}
+                            className="p-1 text-slate-500 hover:text-red-400 disabled:opacity-30"
+                            title="Quitar serie"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
                       </div>
                     );
                   })}

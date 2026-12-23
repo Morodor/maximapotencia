@@ -85,6 +85,7 @@ export const SessionExecutionModal = ({ session, isOpen, onClose }) => {
   const [quickRmWeight, setQuickRmWeight] = useState('');
   const [quickRmReps, setQuickRmReps] = useState('1');
   const [dailyMaxInputs, setDailyMaxInputs] = useState({});
+  const [mdBaseMode, setMdBaseMode] = useState({}); // { [exKey]: 'last_md' | 'hist_1rm' }
   const [teamMdInputs, setTeamMdInputs] = useState({});
   const [actualWeightInputs, setActualWeightInputs] = useState({});
   const [restSecondsLeft, setRestSecondsLeft] = useState(0);
@@ -241,6 +242,29 @@ export const SessionExecutionModal = ({ session, isOpen, onClose }) => {
     return matches.reduce((max, r) => Math.max(max, Number(r.weight) || 0), 0);
   };
 
+  // Último Máximo Diario (MD) registrado para este atleta y ejercicio (referencia vigente para la siguiente sesión MD)
+  const getLatestDailyMax = (athleteId, exerciseName) => {
+    if (!athleteId || !exerciseName) return null;
+    const matches = (rmRecords || [])
+      .filter(
+        r =>
+          r.userId === athleteId &&
+          isSameExercise(r.exercise, exerciseName) &&
+          (r.isDailyMaxRecord || /m[aá]ximo\s+diario|\bMD\b/i.test(String(r.notes || '')))
+      )
+      .sort((a, b) => {
+        const da = parseLocalDate(a.date).getTime();
+        const db = parseLocalDate(b.date).getTime();
+        if (db !== da) return db - da;
+        const ta = a.createdAt?.toMillis ? a.createdAt.toMillis() : new Date(a.createdAt || 0).getTime();
+        const tb = b.createdAt?.toMillis ? b.createdAt.toMillis() : new Date(b.createdAt || 0).getTime();
+        return tb - ta;
+      });
+    const top = matches[0];
+    if (!top || !(Number(top.weight) > 0)) return null;
+    return { weight: Number(top.weight), date: top.date };
+  };
+
   // Lista de ejercicios de Máximo Diario (MD) detectados en esta sesión (siempre antes del return condicional)
   const sessionDailyMaxExercises = useMemo(() => {
     if (!session) return [];
@@ -384,6 +408,7 @@ export const SessionExecutionModal = ({ session, isOpen, onClose }) => {
         exercise: exerciseName,
         weight: weightKg,
         date: toLocalISODate(new Date()),
+        isDailyMaxRecord: true,
         notes: isPR
           ? `Nuevo 1RM en Máximo Diario (${session.title || 'Sesión'})`
           : `Máximo Diario (MD: ${pctOf1RM}% del 1RM histórico — ${session.title || 'Sesión'})`
@@ -756,6 +781,11 @@ export const SessionExecutionModal = ({ session, isOpen, onClose }) => {
                               {(exList.length > 0 ? exList : ['Ejercicio sin nombre']).map((exName, eIdx) => {
                                 const exKey = `${blockKey}_${eIdx}`;
                                 const best1RM = currentAthlete ? getBest1RM(currentAthlete.id, exName) : 0;
+                                const latestMD = currentAthlete ? getLatestDailyMax(currentAthlete.id, exName) : null;
+                                const activeBaseMode = mdBaseMode[exKey] || (latestMD ? 'last_md' : 'hist_1rm');
+                                const workingRef1RM = isDailyMaxBlock
+                                  ? (activeBaseMode === 'last_md' && latestMD ? latestMD.weight : (best1RM || latestMD?.weight || 0))
+                                  : best1RM;
                                 const uniformKg = pct > 0 && best1RM > 0 ? roundToPlate((best1RM * pct) / 100, 2.5) : 0;
 
                                 return (
@@ -841,8 +871,37 @@ export const SessionExecutionModal = ({ session, isOpen, onClose }) => {
                                         <div className="p-2.5 rounded-xl bg-amber-950/25 border border-amber-500/35 space-y-2 text-[11px]">
                                           <p className="text-amber-200/90 leading-snug">
                                             <strong className="text-amber-300">Protocolo Máximo Diario (MD):</strong>{' '}
-                                            Aproxima progresivamente (50%/3 → 65%/2 → 75%/1 → 85%/1 → 90%/1 → 95%/1 → 100%/1). Si el 100% sale sólido y con buena técnica, intenta superar tu marca (<strong>102.5–105% · Nuevo PR</strong>); detente al fallo o al perder técnica limpia. Luego realiza <strong>2×2 al 90% del MD logrado hoy</strong>.
+                                            Toca el botón <span className="px-1.5 py-0.5 rounded bg-amber-500 text-slate-950 font-black text-[10px]">MD</span> al costado de la última serie limpia que lograste hoy (aunque sea menor a tu 1RM) o anótalo abajo. Ese peso queda guardado como <strong>1RM del día</strong> y será tu referencia para la próxima sesión de MD.
                                           </p>
+                                          {latestMD && (
+                                            <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
+                                              <span className="text-slate-400 font-bold">Base de rampa hoy:</span>
+                                              <button
+                                                type="button"
+                                                onClick={() => setMdBaseMode(prev => ({ ...prev, [exKey]: 'last_md' }))}
+                                                className={`px-2 py-0.5 rounded-md border font-bold transition-colors ${
+                                                  activeBaseMode === 'last_md'
+                                                    ? 'bg-amber-500 border-amber-400 text-slate-950'
+                                                    : 'bg-slate-900 border-slate-700 text-slate-300 hover:text-white'
+                                                }`}
+                                              >
+                                                Último MD: {latestMD.weight} kg ({formatShortDate(latestMD.date)})
+                                              </button>
+                                              {best1RM > 0 && best1RM !== latestMD.weight && (
+                                                <button
+                                                  type="button"
+                                                  onClick={() => setMdBaseMode(prev => ({ ...prev, [exKey]: 'hist_1rm' }))}
+                                                  className={`px-2 py-0.5 rounded-md border font-bold transition-colors ${
+                                                    activeBaseMode === 'hist_1rm'
+                                                      ? 'bg-sky-500 border-sky-400 text-slate-950'
+                                                      : 'bg-slate-900 border-slate-700 text-slate-300 hover:text-white'
+                                                  }`}
+                                                >
+                                                  1RM Hist.: {best1RM} kg
+                                                </button>
+                                              )}
+                                            </div>
+                                          )}
                                           <div className="flex flex-wrap items-center gap-2">
                                             <span className="font-bold text-slate-300">MD logrado hoy (kg):</span>
                                             <input
@@ -897,12 +956,14 @@ export const SessionExecutionModal = ({ session, isOpen, onClose }) => {
                                         {effectiveSetDetails.map((sd, sIdx) => {
                                           const val = Number(sd.value) || 0;
                                           const todayMd = parseFloat(dailyMaxInputs[exKey]) || 0;
-                                          const baseRefKg = sd.phase === 'backoff' && todayMd > 0 ? todayMd : best1RM;
+                                          const baseRefKg = sd.phase === 'backoff' && todayMd > 0 ? todayMd : workingRef1RM;
                                           const calcKg = sd.mode === 'kg'
                                             ? val
                                             : (baseRefKg > 0 && val > 0 ? roundToPlate((baseRefKg * val) / 100, 2.5) : 0);
-                                          const chipBorder =
-                                            sd.phase === 'pr'
+                                          const isMarkedAsTodayMd = isDailyMaxBlock && sd.phase !== 'backoff' && todayMd > 0 && calcKg > 0 && Math.abs(todayMd - calcKg) < 0.01;
+                                          const chipBorder = isMarkedAsTodayMd
+                                            ? 'border-amber-400 bg-amber-500/25 ring-1 ring-amber-400/50'
+                                            : sd.phase === 'pr'
                                               ? 'border-purple-500/60 bg-purple-950/35'
                                               : sd.phase === 'md'
                                                 ? 'border-amber-500/60 bg-amber-950/30'
@@ -925,6 +986,21 @@ export const SessionExecutionModal = ({ session, isOpen, onClose }) => {
                                                 <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-black">
                                                   {calcKg} kg
                                                 </span>
+                                              )}
+                                              {isDailyMaxBlock && sd.phase !== 'backoff' && currentAthlete && calcKg > 0 && (
+                                                <button
+                                                  type="button"
+                                                  disabled={busyId === `md_pr_${exKey}`}
+                                                  onClick={() => handleSaveDailyMaxRecord(exKey, exName, calcKg, best1RM)}
+                                                  className={`ml-0.5 px-1.5 py-0.5 rounded text-[9px] font-black transition-all active:scale-95 ${
+                                                    isMarkedAsTodayMd
+                                                      ? 'bg-amber-400 text-slate-950'
+                                                      : 'bg-amber-500/20 hover:bg-amber-500 text-amber-300 hover:text-slate-950 border border-amber-500/40'
+                                                  }`}
+                                                  title={`Marcar ${calcKg} kg como tu Máximo Diario (1RM del día) y recalcular 90% MD`}
+                                                >
+                                                  {isMarkedAsTodayMd ? 'MD ✓' : 'MD'}
+                                                </button>
                                               )}
                                             </div>
                                           );
