@@ -275,11 +275,11 @@ export const JumpAssessmentPanel = () => {
 
   return (
     <div className="space-y-6 animate-in fade-in duration-150">
-      {/* Formulario + KPIs Científicos en Vivo */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      {/* Formulario + KPIs Científicos en Vivo (apilados para evitar columnas angostas dentro del panel derecho) */}
+      <div className="space-y-5">
         <form
           onSubmit={handleSaveJump}
-          className="lg:col-span-7 bg-slate-900 border border-slate-800 rounded-3xl p-5 sm:p-6 shadow-xl space-y-4"
+          className="bg-slate-900 border border-slate-800 rounded-3xl p-5 sm:p-6 shadow-xl space-y-4"
         >
           <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-800">
             <div>
@@ -432,15 +432,15 @@ export const JumpAssessmentPanel = () => {
           )}
         </form>
 
-        {/* Tarjeta Derecha: KPIs Científicos + Transferencia Fuerza → Salto */}
-        <div className="lg:col-span-5 bg-slate-900 border border-slate-800 rounded-3xl p-5 sm:p-6 shadow-xl flex flex-col justify-between gap-4">
+        {/* KPIs Científicos + Transferencia Fuerza → Salto */}
+        <div className="bg-slate-900 border border-slate-800 rounded-3xl p-5 sm:p-6 shadow-xl flex flex-col justify-between gap-4">
           <div className="space-y-3">
             <h4 className="text-sm font-black text-white flex items-center gap-2">
               <Zap className="w-4 h-4 text-amber-400" />
               <span>Perfil Biométrico & Transferencia</span>
             </h4>
 
-            <div className="grid grid-cols-2 gap-2.5">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               <div className="p-3 rounded-2xl bg-slate-950 border border-slate-800">
                 <span className="text-[10px] font-bold text-slate-400 uppercase block">Índice Elasticidad (IE)</span>
                 <span className="text-lg font-mono font-black text-amber-400">

@@ -95,9 +95,9 @@ export const PowerView = () => {
   };
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 animate-in fade-in duration-150">
+    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 xl:gap-8 animate-in fade-in duration-150">
       {/* COLUMNA IZQUIERDA (Principal — igual que Registro de 1RM): Registro de Potencia / Velocidad */}
-      <div className="lg:col-span-6 bg-slate-900 border border-slate-800 rounded-2xl p-6 lg:p-8 shadow-xl h-fit">
+      <div className="lg:col-span-5 bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl h-fit">
         <h3 className="text-xl font-bold text-white mb-6 flex items-center gap-2.5">
           <Zap className="w-5 h-5 text-amber-400" />
           <span>Registrar Potencia / Velocidad (VBT)</span>
@@ -231,7 +231,7 @@ export const PowerView = () => {
       </div>
 
       {/* COLUMNA DERECHA: Todo lo demás (Historial, Saltos & Vóley, VBT Cam y Suite VBT Lab) */}
-      <div className="lg:col-span-6 space-y-5 flex flex-col">
+      <div className="lg:col-span-7 space-y-5 flex flex-col min-w-0">
         {/* Selector de pestañas de la columna derecha */}
         <div className="bg-slate-900 border border-slate-800 p-2 rounded-2xl shadow-xl flex flex-wrap gap-1.5">
           <button
