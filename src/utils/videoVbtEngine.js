@@ -73,10 +73,16 @@ export class KinoveaPlateTracker {
     this.plateR = 0;
     this.plateG = 0;
     this.plateB = 0;
+    this.hubLum = 0;
+    this.rimContrastRef = 0;
     this.templateHalf = 10;
     this.template = null;
     this.templateMean = 0;
     this.templateStd = 1;
+    this.prevLum = null;
+    this.restLum = null;
+    this.frameW = 0;
+    this.frameH = 0;
     this.isInitialized = false;
   }
 
@@ -85,8 +91,19 @@ export class KinoveaPlateTracker {
     return 0.299 * data[idx] + 0.587 * data[idx + 1] + 0.114 * data[idx + 2];
   }
 
+  static extractLumBuffer(data, width, height) {
+    const n = width * height;
+    const lum = new Float32Array(n);
+    for (let i = 0, p = 0; i < n; i++, p += 4) {
+      lum[i] = 0.299 * data[p] + 0.587 * data[p + 1] + 0.114 * data[p + 2];
+    }
+    return lum;
+  }
+
   initialize(imageData, cx, cy, radiusPx) {
     const { data, width, height } = imageData;
+    this.frameW = width;
+    this.frameH = height;
     this.calibratedRadius = Math.max(10, Math.min(radiusPx, Math.min(width, height) * 0.45));
     this.currentX = cx;
     this.currentY = cy;
@@ -94,6 +111,10 @@ export class KinoveaPlateTracker {
     this.velY = 0;
     this.filterX.reset(cx);
     this.filterY.reset(cy);
+
+    const lumBuf = KinoveaPlateTracker.extractLumBuffer(data, width, height);
+    this.restLum = lumBuf;
+    this.prevLum = lumBuf;
 
     // 1. Firma cromática del anillo del disco (0.52R y 0.76R)
     let sumR = 0;
@@ -120,7 +141,7 @@ export class KinoveaPlateTracker {
       this.plateB = sumB / count;
     }
 
-    // 2. Plantilla ZNCC del buje central (~0.30R, máx 12px half-size para rapidez)
+    // 2. Plantilla ZNCC del buje central (~0.30R, máx 12px half-size)
     this.templateHalf = Math.max(6, Math.min(12, Math.round(this.calibratedRadius * 0.3)));
     const side = this.templateHalf * 2 + 1;
     this.template = new Float32Array(side * side);
@@ -133,12 +154,13 @@ export class KinoveaPlateTracker {
       const py = Math.max(0, Math.min(height - 1, icy + dy));
       for (let dx = -this.templateHalf; dx <= this.templateHalf; dx++) {
         const px = Math.max(0, Math.min(width - 1, icx + dx));
-        const l = KinoveaPlateTracker.lumAt(data, width, px, py);
+        const l = lumBuf[py * width + px];
         this.template[k++] = l;
         tSum += l;
       }
     }
     this.templateMean = tSum / this.template.length;
+    this.hubLum = this.templateMean;
     let varSum = 0;
     for (let i = 0; i < this.template.length; i++) {
       const d = this.template[i] - this.templateMean;
@@ -148,16 +170,30 @@ export class KinoveaPlateTracker {
     this.isInitialized = true;
   }
 
-  scoreCandidate(data, width, height, cx, cy) {
+  scoreCandidate(data, lumBuf, width, height, cx, cy, predX, predY, isMoving) {
     const r = this.calibratedRadius;
-    // A) Similitud cromática del anillo (0.55R y 0.78R) con guardia de 4 cuadrantes
+
+    // A) Similitud cromática del anillo (0.52R y 0.78R) con guardia de 4 cuadrantes
     let colorErr = 0;
     let colorCount = 0;
-    const rings = [0.55, 0.78];
-    for (const f of rings) {
-      for (let i = 0; i < this.numAngles; i += 2) {
-        const sx = Math.round(cx + this.cosT[i] * r * f);
-        const sy = Math.round(cy + this.sinT[i] * r * f);
+    let rimInSum = 0;
+    let rimOutSum = 0;
+    let rimCount = 0;
+    let motionSum = 0;
+    let motionCount = 0;
+
+    for (let i = 0; i < this.numAngles; i += 2) {
+      const ct = this.cosT[i];
+      const st = this.sinT[i];
+
+      // Anillo interior (0.55R) y exterior (0.80R)
+      const x1 = Math.round(cx + ct * r * 0.55);
+      const y1 = Math.round(cy + st * r * 0.55);
+      const x2 = Math.round(cx + ct * r * 0.80);
+      const y2 = Math.round(cy + st * r * 0.80);
+      if (x2 < 0 || x2 >= width || y2 < 0 || y2 >= height) return -1e9;
+
+      for (const [sx, sy] of [[x1, y1], [x2, y2]]) {
         if (sx < 0 || sx >= width || sy < 0 || sy >= height) return -1e9;
         const idx = (sy * width + sx) * 4;
         const dr = data[idx] - this.plateR;
@@ -165,11 +201,31 @@ export class KinoveaPlateTracker {
         const db = data[idx + 2] - this.plateB;
         colorErr += Math.sqrt(dr * dr + dg * dg + db * db);
         colorCount++;
+
+        if (this.restLum && this.prevLum) {
+          const pIdx = sy * width + sx;
+          const diffRest = Math.abs(lumBuf[pIdx] - this.restLum[pIdx]);
+          const diffPrev = Math.abs(lumBuf[pIdx] - this.prevLum[pIdx]);
+          motionSum += Math.max(diffRest * 0.65, diffPrev);
+          motionCount++;
+        }
+      }
+
+      // Contraste perimétrico del borde exterior (0.84R vs 1.15R)
+      const xOut = Math.round(cx + ct * r * 1.15);
+      const yOut = Math.round(cy + st * r * 1.15);
+      if (xOut >= 0 && xOut < width && yOut >= 0 && yOut < height) {
+        rimInSum += lumBuf[y2 * width + x2];
+        rimOutSum += lumBuf[yOut * width + xOut];
+        rimCount++;
       }
     }
-    const colorScore = 1.0 - (colorErr / (colorCount * 180.0));
+    const colorScore = 1.0 - (colorErr / (colorCount * 170.0));
+    const rimDiff = rimCount > 0 ? Math.abs(rimOutSum - rimInSum) / (rimCount * 90.0) : 0;
+    const rimScore = Math.min(1.0, rimDiff);
+    const motionScore = motionCount > 0 ? Math.min(1.0, (motionSum / motionCount) / 38.0) : 0;
 
-    // B) Simetría radial (0.45R y 0.78R)
+    // B) Simetría radial (0.72R)
     let symDiff = 0;
     let symCount = 0;
     for (let i = 0; i < this.numAngles / 2; i += 2) {
@@ -180,16 +236,13 @@ export class KinoveaPlateTracker {
       const x2 = cx - dx;
       const y2 = cy - dy;
       if (x1 >= 0 && x1 < width && y1 >= 0 && y1 < height && x2 >= 0 && x2 < width && y2 >= 0 && y2 < height) {
-        symDiff += Math.abs(
-          KinoveaPlateTracker.lumAt(data, width, x1, y1) -
-          KinoveaPlateTracker.lumAt(data, width, x2, y2)
-        );
+        symDiff += Math.abs(lumBuf[y1 * width + x1] - lumBuf[y2 * width + x2]);
         symCount++;
       }
     }
-    const symScore = symCount > 0 ? 1.0 - (symDiff / (symCount * 120.0)) : 0;
+    const symScore = symCount > 0 ? 1.0 - (symDiff / (symCount * 110.0)) : 0;
 
-    // C) ZNCC del buje central (submuestreado paso 2 para velocidad en JS)
+    // C) ZNCC del buje central (submuestreado paso 2)
     let zncc = 0;
     if (this.template) {
       const h = this.templateHalf;
@@ -205,7 +258,7 @@ export class KinoveaPlateTracker {
         for (let dx = -h; dx <= h; dx += 2) {
           const px = cx + dx;
           if (px < 0 || px >= width) continue;
-          const p = KinoveaPlateTracker.lumAt(data, width, px, py);
+          const p = lumBuf[py * width + px];
           const t = this.template[rowOff + (dx + h)] - this.templateMean;
           patchSum += p;
           patchSq += p * p;
@@ -220,21 +273,32 @@ export class KinoveaPlateTracker {
       }
     }
 
-    return 0.48 * colorScore + 0.34 * zncc + 0.18 * symScore;
+    // D) Penalización por desvío lateral excesivo (un levantamiento es predominantemente vertical)
+    const dxPred = Math.abs(cx - predX) / Math.max(12, r);
+    const lateralPenalty = dxPred * 0.14;
+
+    // Cuando la barra está en movimiento, priorizar zonas con cambio real vs fondo estático (evita pegarse a racks oscuros)
+    const motionWeight = isMoving ? 0.24 : 0.08;
+    return 0.34 * colorScore + 0.26 * zncc + 0.16 * rimScore + 0.12 * symScore + motionWeight * motionScore - lateralPenalty;
   }
 
   trackFrame(imageData, dtSeconds) {
     if (!this.isInitialized) return null;
     const { data, width, height } = imageData;
     const dt = Math.max(0.004, Math.min(0.15, dtSeconds || 1 / 30));
+    const lumBuf = KinoveaPlateTracker.extractLumBuffer(data, width, height);
 
-    // Predicción lineal con amortiguamiento
-    const predX = Math.max(0, Math.min(width - 1, this.currentX + this.velX * dt * 0.65));
-    const predY = Math.max(0, Math.min(height - 1, this.currentY + this.velY * dt * 0.65));
+    const speedPx = Math.hypot(this.velX, this.velY);
+    const isMoving = speedPx > this.calibratedRadius * 0.6;
 
-    // Búsqueda gruesa (paso 3 px) dentro de radio adaptativo (priorizando desplazamiento vertical)
-    const searchRx = Math.max(18, Math.round(this.calibratedRadius * 0.65));
-    const searchRy = Math.max(36, Math.round(this.calibratedRadius * 1.45));
+    // Predicción lineal con inercia vertical (clave para tirones explosivos de Arranque/Cargada)
+    const predX = Math.max(4, Math.min(width - 5, this.currentX + this.velX * dt * 0.55));
+    const predY = Math.max(4, Math.min(height - 5, this.currentY + this.velY * dt * 0.85));
+
+    // Ventana de búsqueda: estrecha en X (evita saltar a muebles laterales) y amplia en Y (sigue tirones rápidos)
+    const searchRx = Math.max(16, Math.round(this.calibratedRadius * 0.55));
+    const searchRyUp = Math.max(44, Math.round(this.calibratedRadius * 2.2));
+    const searchRyDown = Math.max(36, Math.round(this.calibratedRadius * 1.5));
 
     let bestScore = -1e9;
     let bestX = Math.round(predX);
@@ -242,12 +306,12 @@ export class KinoveaPlateTracker {
 
     const minX = Math.max(4, Math.round(predX - searchRx));
     const maxX = Math.min(width - 5, Math.round(predX + searchRx));
-    const minY = Math.max(4, Math.round(predY - searchRy));
-    const maxY = Math.min(height - 5, Math.round(predY + searchRy));
+    const minY = Math.max(4, Math.round(predY - searchRyUp));
+    const maxY = Math.min(height - 5, Math.round(predY + searchRyDown));
 
     for (let y = minY; y <= maxY; y += 3) {
       for (let x = minX; x <= maxX; x += 3) {
-        const s = this.scoreCandidate(data, width, height, x, y);
+        const s = this.scoreCandidate(data, lumBuf, width, height, x, y, predX, predY, isMoving);
         if (s > bestScore) {
           bestScore = s;
           bestX = x;
@@ -262,7 +326,7 @@ export class KinoveaPlateTracker {
     let fineY = bestY;
     for (let y = Math.max(4, bestY - 3); y <= Math.min(height - 5, bestY + 3); y++) {
       for (let x = Math.max(4, bestX - 3); x <= Math.min(width - 5, bestX + 3); x++) {
-        const s = this.scoreCandidate(data, width, height, x, y);
+        const s = this.scoreCandidate(data, lumBuf, width, height, x, y, predX, predY, isMoving);
         if (s > fineBestScore) {
           fineBestScore = s;
           fineX = x;
@@ -270,6 +334,8 @@ export class KinoveaPlateTracker {
         }
       }
     }
+
+    this.prevLum = lumBuf;
 
     // Filtro 1-Euro para suavizado sin latencia
     const filtX = this.filterX.filter(fineX, dt);

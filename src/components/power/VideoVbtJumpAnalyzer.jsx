@@ -292,43 +292,64 @@ export const VideoVbtJumpAnalyzer = ({
           ctx.lineTo(curr.x * w, curr.y * h);
           ctx.stroke();
         }
+
+        // Círculo siguiendo el disco en el cuadro actual durante la reproducción
+        let activePt = barbellResult.samples[barbellResult.samples.length - 1];
+        for (let i = 0; i < barbellResult.samples.length; i++) {
+          if (barbellResult.samples[i].videoTime >= currentTime) {
+            activePt = barbellResult.samples[i];
+            break;
+          }
+        }
+        const ax = activePt.x * w;
+        const ay = activePt.y * h;
+        const ar = calibRadiusNorm * w;
+        ctx.strokeStyle = '#10b981';
+        ctx.lineWidth = Math.max(2.5, w * 0.004);
+        ctx.beginPath();
+        ctx.arc(ax, ay, ar, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = '#10b981';
+        ctx.beginPath();
+        ctx.arc(ax, ay, Math.max(4, w * 0.008), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      } else {
+        // Calibration circle (solo antes de analizar o al recalibrar)
+        const cx = calibCenter.x * w;
+        const cy = calibCenter.y * h;
+        const r = calibRadiusNorm * w;
+
+        ctx.save();
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = Math.max(2.5, w * 0.004);
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Inner hub crosshair
+        ctx.strokeStyle = '#f59e0b';
+        ctx.lineWidth = Math.max(2, w * 0.003);
+        const cross = Math.max(10, r * 0.25);
+        ctx.beginPath();
+        ctx.moveTo(cx - cross, cy);
+        ctx.lineTo(cx + cross, cy);
+        ctx.moveTo(cx, cy - cross);
+        ctx.lineTo(cx, cy + cross);
+        ctx.stroke();
+
+        // Label
+        ctx.fillStyle = 'rgba(2, 6, 23, 0.78)';
+        const tagW = Math.max(145, w * 0.22);
+        const tagH = Math.max(26, w * 0.036);
+        ctx.fillRect(cx - tagW / 2, Math.max(8, cy - r - tagH - 8), tagW, tagH);
+        ctx.fillStyle = '#38bdf8';
+        ctx.font = `bold ${Math.max(13, Math.round(w * 0.02))}px monospace`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(`Disco ${Math.round(plateDiameterM * 100)} cm`, cx, Math.max(8, cy - r - tagH - 8) + tagH / 2);
         ctx.restore();
       }
-
-      // Calibration circle (Kinovea style)
-      const cx = calibCenter.x * w;
-      const cy = calibCenter.y * h;
-      const r = calibRadiusNorm * w;
-
-      ctx.save();
-      ctx.strokeStyle = '#38bdf8';
-      ctx.lineWidth = Math.max(2.5, w * 0.004);
-      ctx.beginPath();
-      ctx.arc(cx, cy, r, 0, Math.PI * 2);
-      ctx.stroke();
-
-      // Inner hub crosshair
-      ctx.strokeStyle = '#f59e0b';
-      ctx.lineWidth = Math.max(2, w * 0.003);
-      const cross = Math.max(10, r * 0.25);
-      ctx.beginPath();
-      ctx.moveTo(cx - cross, cy);
-      ctx.lineTo(cx + cross, cy);
-      ctx.moveTo(cx, cy - cross);
-      ctx.lineTo(cx, cy + cross);
-      ctx.stroke();
-
-      // Label
-      ctx.fillStyle = 'rgba(2, 6, 23, 0.78)';
-      const tagW = Math.max(145, w * 0.22);
-      const tagH = Math.max(26, w * 0.036);
-      ctx.fillRect(cx - tagW / 2, Math.max(8, cy - r - tagH - 8), tagW, tagH);
-      ctx.fillStyle = '#38bdf8';
-      ctx.font = `bold ${Math.max(13, Math.round(w * 0.02))}px monospace`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(`Disco ${Math.round(plateDiameterM * 100)} cm`, cx, Math.max(8, cy - r - tagH - 8) + tagH / 2);
-      ctx.restore();
     }
   }, [mode, calibCenter, calibRadiusNorm, plateDiameterM, barbellResult]);
 
@@ -345,6 +366,7 @@ export const VideoVbtJumpAnalyzer = ({
     const clientY = e.touches ? e.touches[0].clientY : e.clientY;
     const nx = Math.max(0.05, Math.min(0.95, (clientX - rect.left) / rect.width));
     const ny = Math.max(0.05, Math.min(0.95, (clientY - rect.top) / rect.height));
+    if (barbellResult) setBarbellResult(null);
     setCalibCenter({ x: nx, y: ny });
   };
 
@@ -440,7 +462,7 @@ export const VideoVbtJumpAnalyzer = ({
 
       // Meters per pixel in workCanvas coordinates
       const metersPerPixel = plateDiameterM / (2 * initR);
-      const rawPoints = [{ x: initX, y: initY, t: 0 }];
+      const rawPoints = [{ x: initX, y: initY, t: 0, videoTime: startSec }];
 
       for (let step = 1; step <= totalSteps; step++) {
         if (cancelAnalysisRef.current) break;
@@ -455,7 +477,8 @@ export const VideoVbtJumpAnalyzer = ({
           rawPoints.push({
             x: pt.x,
             y: pt.y,
-            t: (step * dtVideo) / Math.max(0.25, Number(slowMoFactor) || 1)
+            t: (step * dtVideo) / Math.max(0.25, Number(slowMoFactor) || 1),
+            videoTime: tVideo
           });
         }
         if (step % 3 === 0 || step === totalSteps) {
@@ -471,10 +494,11 @@ export const VideoVbtJumpAnalyzer = ({
 
       const analyzed = analyzeBarbellTrajectory(rawPoints, metersPerPixel, exerciseName);
       // Store normalized samples [0..1] for drawing over any canvas size
-      const normSamples = analyzed.samples.map(s => ({
+      const normSamples = analyzed.samples.map((s, idx) => ({
         ...s,
         x: s.x / w,
-        y: s.y / h
+        y: s.y / h,
+        videoTime: rawPoints[idx]?.videoTime ?? startSec
       }));
       const fullResult = { ...analyzed, samples: normSamples };
       setBarbellResult(fullResult);
