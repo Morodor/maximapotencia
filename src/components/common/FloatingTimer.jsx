@@ -1,9 +1,8 @@
-import React, { useState, useEffect } from 'react';
-import { Timer, Play, Pause, RotateCcw, X, Volume2, VolumeX, Maximize2, Minimize2, Plus, Minus } from 'lucide-react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { Timer, Play, Pause, RotateCcw, Volume2, VolumeX, Minimize2, Plus, Minus } from 'lucide-react';
 import { playTimerFinishBeep, playBeep, hapticTap, hapticAlert } from '../../utils/feedback';
 
 export const FloatingTimer = () => {
-  const [isOpen, setIsOpen] = useState(false);
   const [isMinimized, setIsMinimized] = useState(true);
   const [secondsLeft, setSecondsLeft] = useState(90);
   const [initialSeconds, setInitialSeconds] = useState(90);
@@ -11,32 +10,64 @@ export const FloatingTimer = () => {
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [justFinished, setJustFinished] = useState(false);
 
-  useEffect(() => {
-    let interval = null;
-    if (isRunning && secondsLeft > 0) {
-      interval = setInterval(() => {
-        setSecondsLeft(prev => {
-          if (prev <= 1) {
-            setIsRunning(false);
-            setJustFinished(true);
-            if (soundEnabled) playTimerFinishBeep();
-            hapticAlert();
-            return 0;
-          }
-          if (prev <= 4 && soundEnabled) {
-            playBeep(440, 0.08); // countdown tick
-          }
-          return prev - 1;
-        });
-      }, 1000);
+  // Reloj absoluto basado en Date.now() para mantener precisión real en segundo plano o pantalla apagada
+  const endTimeRef = useRef(null);
+  const lastBeepSecRef = useRef(null);
+
+  const syncRemaining = useCallback(() => {
+    if (!endTimeRef.current) return;
+    const remMs = endTimeRef.current - Date.now();
+    const nextSecs = Math.max(0, Math.ceil(remMs / 1000));
+
+    setSecondsLeft(nextSecs);
+
+    if (nextSecs <= 0) {
+      endTimeRef.current = null;
+      lastBeepSecRef.current = null;
+      setIsRunning(false);
+      setJustFinished(true);
+      if (soundEnabled) playTimerFinishBeep();
+      hapticAlert();
+    } else if (nextSecs <= 3 && soundEnabled && lastBeepSecRef.current !== nextSecs) {
+      lastBeepSecRef.current = nextSecs;
+      playBeep(440, 0.08);
     }
-    return () => clearInterval(interval);
-  }, [isRunning, secondsLeft, soundEnabled]);
+  }, [soundEnabled]);
+
+  useEffect(() => {
+    if (!isRunning) {
+      endTimeRef.current = null;
+      return;
+    }
+
+    if (!endTimeRef.current) {
+      endTimeRef.current = Date.now() + secondsLeft * 1000;
+    }
+
+    syncRemaining();
+    const interval = setInterval(syncRemaining, 250);
+
+    const handleResume = () => {
+      if (document.visibilityState !== 'hidden') {
+        syncRemaining();
+      }
+    };
+    document.addEventListener('visibilitychange', handleResume);
+    window.addEventListener('focus', handleResume);
+
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener('visibilitychange', handleResume);
+      window.removeEventListener('focus', handleResume);
+    };
+  }, [isRunning, syncRemaining]);
 
   const startPreset = (secs) => {
     hapticTap();
     setInitialSeconds(secs);
     setSecondsLeft(secs);
+    endTimeRef.current = Date.now() + secs * 1000;
+    lastBeepSecRef.current = null;
     setIsRunning(true);
     setJustFinished(false);
     setIsMinimized(true);
@@ -44,15 +75,30 @@ export const FloatingTimer = () => {
 
   const toggleRun = () => {
     hapticTap();
-    if (secondsLeft === 0) {
-      setSecondsLeft(initialSeconds);
-      setJustFinished(false);
+    if (isRunning) {
+      // Pausar guardando los segundos reales restantes
+      if (endTimeRef.current) {
+        const rem = Math.max(0, Math.ceil((endTimeRef.current - Date.now()) / 1000));
+        setSecondsLeft(rem);
+      }
+      endTimeRef.current = null;
+      setIsRunning(false);
+    } else {
+      const startFrom = secondsLeft === 0 ? initialSeconds : secondsLeft;
+      if (secondsLeft === 0) {
+        setSecondsLeft(initialSeconds);
+        setJustFinished(false);
+      }
+      endTimeRef.current = Date.now() + startFrom * 1000;
+      lastBeepSecRef.current = null;
+      setIsRunning(true);
     }
-    setIsRunning(!isRunning);
   };
 
   const resetTimer = () => {
     hapticTap();
+    endTimeRef.current = null;
+    lastBeepSecRef.current = null;
     setIsRunning(false);
     setSecondsLeft(initialSeconds);
     setJustFinished(false);
@@ -60,8 +106,16 @@ export const FloatingTimer = () => {
 
   const adjustTime = (delta) => {
     hapticTap();
-    setSecondsLeft(prev => Math.max(5, prev + delta));
-    setInitialSeconds(prev => Math.max(5, prev + delta));
+    if (isRunning && endTimeRef.current) {
+      const currentRem = Math.max(0, Math.ceil((endTimeRef.current - Date.now()) / 1000));
+      const nextRem = Math.max(5, currentRem + delta);
+      endTimeRef.current = Date.now() + nextRem * 1000;
+      setSecondsLeft(nextRem);
+      setInitialSeconds(prev => Math.max(nextRem, prev + delta));
+    } else {
+      setSecondsLeft(prev => Math.max(5, prev + delta));
+      setInitialSeconds(prev => Math.max(5, prev + delta));
+    }
   };
 
   const formatTime = (secs) => {
@@ -70,17 +124,17 @@ export const FloatingTimer = () => {
     return `${mins.toString().padStart(2, '0')}:${rem.toString().padStart(2, '0')}`;
   };
 
-  const progressPercent = initialSeconds > 0 
-    ? ((initialSeconds - secondsLeft) / initialSeconds) * 100 
+  const progressPercent = initialSeconds > 0
+    ? ((initialSeconds - secondsLeft) / initialSeconds) * 100
     : 0;
 
-  // Floating Minimized Button
+  // Floating Minimized Button (posicionado arriba de barras fijas inferiores en móvil para no chocar con Guardar Cambios)
   if (isMinimized) {
     return (
-      <div className="no-print fixed bottom-20 lg:bottom-6 right-4 z-40">
+      <div className="no-print fixed bottom-[154px] lg:bottom-6 right-3 lg:right-5 z-40">
         <button
           onClick={() => { hapticTap(); setIsMinimized(false); }}
-          className={`flex items-center gap-2 px-3.5 py-2.5 rounded-full shadow-2xl border transition-all duration-200 transform hover:scale-105 active:scale-95 ${
+          className={`flex items-center gap-2 px-3 py-2 rounded-full shadow-2xl border backdrop-blur-md transition-all duration-200 transform hover:scale-105 active:scale-95 ${
             justFinished
               ? 'bg-emerald-600 text-white border-emerald-400 animate-bounce'
               : isRunning
@@ -89,7 +143,7 @@ export const FloatingTimer = () => {
           }`}
         >
           <Timer className={`w-4 h-4 ${isRunning ? 'animate-spin' : ''}`} style={{ animationDuration: '4s' }} />
-          <span className="font-mono font-bold text-sm tracking-tight text-white">
+          <span className="font-mono font-bold text-xs sm:text-sm tracking-tight text-white">
             {justFinished ? '¡TIEMPO!' : formatTime(secondsLeft)}
           </span>
           {isRunning && (
@@ -103,9 +157,9 @@ export const FloatingTimer = () => {
     );
   }
 
-  // Expanded Overlay Modal / Card
+  // Expanded Overlay Card
   return (
-    <div className="no-print fixed bottom-20 lg:bottom-6 right-4 z-50 w-80 sm:w-96 bg-slate-900/95 backdrop-blur-xl border border-slate-700/80 rounded-3xl shadow-2xl p-5 text-white animate-in fade-in zoom-in-95">
+    <div className="no-print fixed bottom-24 lg:bottom-6 right-3 left-3 sm:left-auto sm:right-4 z-50 sm:w-96 bg-slate-900/95 backdrop-blur-xl border border-slate-700/80 rounded-3xl shadow-2xl p-5 text-white animate-in fade-in zoom-in-95">
       {/* Header */}
       <div className="flex items-center justify-between pb-3 border-b border-slate-800">
         <div className="flex items-center gap-2">
@@ -114,7 +168,7 @@ export const FloatingTimer = () => {
           </div>
           <div>
             <h4 className="font-bold text-sm text-white">Descanso de Serie</h4>
-            <span className="text-[10px] text-slate-400 font-medium">Timer de entrenamiento</span>
+            <span className="text-[10px] text-slate-400 font-medium">Tiempo real (funciona en segundo plano)</span>
           </div>
         </div>
         <div className="flex items-center gap-1">
@@ -149,7 +203,7 @@ export const FloatingTimer = () => {
             </div>
             {/* Progress bar */}
             <div className="w-full bg-slate-800 h-2 rounded-full mt-4 overflow-hidden">
-              <div 
+              <div
                 className="bg-gradient-to-r from-red-600 to-amber-500 h-full rounded-full transition-all duration-300"
                 style={{ width: `${progressPercent}%` }}
               />

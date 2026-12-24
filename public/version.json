@@ -1,8 +1,8 @@
 {
-  "latestVersion": "2.7.6",
+  "latestVersion": "2.7.7",
   "releaseDate": "2026-12-24",
   "downloadUrl": "https://maximapotencia.web.app/descargar",
   "apkUrl": "https://maximapotencia.web.app/descargar",
   "mandatory": false,
-  "releaseNotes": "• Tracker de video VBT mejorado con filtro de movimiento (motion-gating), contraste de borde y ventana vertical ampliada para tirones explosivos.\n• Interfaz de Video VBT y Saltos simplificada y limpia: sin botones de cámara duplicados ni accesos redundantes a apps externas.\n• Círculo de seguimiento sincronizado cuadro a cuadro con el disco durante la reproducción."
+  "releaseNotes": "• Alineación corregida del botón MD en móvil (el peso en kg ahora se muestra limpio debajo de la carga sin solaparse).\n• Cronómetro flotante reposicionado arriba de la barra inferior de Guardar Cambios para evitar choques en móvil.\n• Cronómetro con reloj real (Date.now()): ahora mantiene el tiempo exacto incluso con la pantalla apagada o la app en segundo plano."
 }

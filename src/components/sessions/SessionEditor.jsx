@@ -1620,10 +1620,10 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
                 <div className="space-y-1.5">
                   <div className="grid grid-cols-12 gap-1.5 px-2 text-[10px] font-bold uppercase text-slate-400">
                     <span className="col-span-2">Serie</span>
-                    <span className="col-span-2">Reps</span>
+                    <span className="col-span-2 text-center">Reps</span>
                     <span className="col-span-2 text-center">Tipo</span>
-                    <span className="col-span-4">Carga / %</span>
-                    <span className="col-span-2 text-right pr-1">{isDailyMaxBlock ? 'MD / ×' : ''}</span>
+                    <span className="col-span-3 text-center">Carga / %</span>
+                    <span className="col-span-3 text-right pr-1">{isDailyMaxBlock ? 'MD / ×' : ''}</span>
                   </div>
 
                   {setDetails.map((sd, sIdx) => {
@@ -1727,28 +1727,31 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
                           {sd.mode === 'pct' ? '%1RM' : 'kg'}
                         </button>
 
-                        <div className="col-span-4 flex items-center gap-1">
+                        <div className="col-span-3 flex flex-col items-center gap-0.5 min-w-0">
                           <input
                             type="number"
                             step="0.5"
                             value={sd.value}
                             onChange={e => handleUpdateVariableSet(sIdx, 'value', e.target.value)}
                             placeholder={sd.mode === 'pct' ? '80' : '60'}
-                            className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs font-mono font-bold text-white text-center focus:outline-none focus:border-amber-500"
+                            className="w-full bg-slate-950 border border-slate-700 rounded-lg px-1.5 py-1 text-xs font-mono font-bold text-white text-center focus:outline-none focus:border-amber-500"
                           />
-                          {autoKg && (
-                            <span className="text-[10px] font-mono text-emerald-400 shrink-0" title={refLabel ? `Calculado sobre ${refLabel}` : `Calculado para ${firstEx}`}>
-                              {autoKg}kg
+                          {sd.mode === 'pct' && autoKg && (
+                            <span
+                              className="text-[10px] font-mono font-bold text-emerald-400 leading-none truncate max-w-full"
+                              title={refLabel ? `Calculado sobre ${refLabel}` : `Calculado para ${firstEx}`}
+                            >
+                              {autoKg} kg
                             </span>
                           )}
                         </div>
 
-                        <div className="col-span-2 flex items-center justify-end gap-1">
+                        <div className="col-span-3 flex items-center justify-end gap-1.5 shrink-0">
                           {isDailyMaxBlock && sd.phase !== 'backoff' && (
                             <button
                               type="button"
                               onClick={handleMarkRowAsDailyMax}
-                              className={`px-1.5 py-1 rounded-md text-[10px] font-black border transition-all active:scale-95 ${
+                              className={`px-2 py-1 rounded-md text-[10px] font-black border transition-all active:scale-95 ${
                                 sd.phase === 'md'
                                   ? 'bg-amber-500 border-amber-400 text-slate-950 shadow'
                                   : 'bg-amber-500/15 hover:bg-amber-500 border-amber-500/40 text-amber-300 hover:text-slate-950'
