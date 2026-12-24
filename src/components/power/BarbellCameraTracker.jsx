@@ -27,7 +27,6 @@ import { getVelocityZone } from '../../utils/vbtAnalysis';
 import { ExerciseSearchSelect } from '../common/ExerciseSearchSelect';
 import { VideoVbtJumpAnalyzer } from './VideoVbtJumpAnalyzer';
 import { playBeep, hapticSuccess, hapticAlert } from '../../utils/feedback';
-import { launchSpeedTracker } from '../../utils/suiteLauncher';
 
 export const BarbellCameraTracker = ({ onRecordSaved }) => {
   const { athletes, groups, getAthleteGroups, exercises, addPowerRecord } = useApp();
@@ -746,36 +745,6 @@ export const BarbellCameraTracker = ({ onRecordSaved }) => {
           </div>
         </div>
 
-        {/* Acceso Rápido Suite VBT Lab (solo velocidad de desplazamiento del disco) */}
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800/80">
-          {trackerMode === 'barbell' ? (
-            <>
-              <span className="text-[11px] text-slate-400">
-                ¿Quieres medir la velocidad de desplazamiento del disco con precisión óptica?
-              </span>
-              <button
-                type="button"
-                onClick={async () => {
-                  const aName = athletes.find(a => a.id === selectedAthlete)?.name || 'Atleta';
-                  await launchSpeedTracker({
-                    athleteName: aName,
-                    exercise: selectedExercise,
-                    load: parseFloat(load) || 0
-                  });
-                }}
-                className="text-xs font-bold text-amber-400 hover:text-amber-300 flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500/10 border border-amber-500/20 transition-all hover:bg-amber-500/20 active:scale-95"
-                title="Lanzar VBT Lab con este atleta y carga"
-              >
-                <Zap className="w-3.5 h-3.5 fill-amber-400" />
-                <span>Abrir app nativa VBT Lab</span>
-              </button>
-            </>
-          ) : (
-            <span className="text-[11px] text-slate-400">
-              Graba o sube el salto abajo y marca los cuadros de Despegue y Aterrizaje para calcular altura (cm) y potencia (W).
-            </span>
-          )}
-        </div>
       </div>
 
       {/* Analizador de Video Integrado (Grabar o Subir Video — Barra VBT & Salto Frame a Frame) */}

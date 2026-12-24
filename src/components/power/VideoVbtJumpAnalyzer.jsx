@@ -573,7 +573,7 @@ export const VideoVbtJumpAnalyzer = ({
               : <ArrowUpRight className="w-4 h-4 text-emerald-400 shrink-0" />}
             <span>
               {mode === 'barbell'
-                ? 'Análisis de Video VBT (Tracker de Disco — Estilo VBT Lab)'
+                ? 'Análisis de Video VBT (Tracker de Disco)'
                 : 'Análisis de Salto por Video (Frame a Frame · Tiempo de Vuelo)'}
             </span>
           </h4>

@@ -52,8 +52,8 @@ const GUIDE_MODULES = [
     icon: Zap,
     color: 'text-amber-400',
     bg: 'bg-amber-500/10',
-    title: 'Potencia & VBT Lab',
-    desc: 'Registra velocidad media/pico en m/s desde VBT Lab o manualmente, alturas CMJ y calcula fuerza relativa al peso corporal.'
+    title: 'Potencia, Video VBT & Saltos',
+    desc: 'Registra velocidad media/pico en m/s manualmente o analizando video cuadro a cuadro (barra y saltos CMJ/SJ/Drop Jump) con guardado directo al atleta.'
   },
   {
     icon: Calendar,

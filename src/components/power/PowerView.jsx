@@ -270,7 +270,7 @@ export const PowerView = () => {
             }`}
           >
             <Camera className="w-4 h-4 shrink-0" />
-            <span>VBT Cam</span>
+            <span>Video VBT</span>
           </button>
         </div>
 
@@ -284,11 +284,11 @@ export const PowerView = () => {
               </h3>
               <button
                 type="button"
-                onClick={() => setIsSpeedTrackerModalOpen(true)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-red-600/20 hover:bg-red-600/30 border border-red-500/40 text-red-300 text-[11px] font-bold transition-colors"
+                onClick={() => setRightTab('camera')}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sky-600/20 hover:bg-sky-600/30 border border-sky-500/40 text-sky-300 text-[11px] font-bold transition-colors"
               >
-                <Sparkles className="w-3.5 h-3.5" />
-                <span>VBT Lab</span>
+                <Camera className="w-3.5 h-3.5" />
+                <span>Medir por Video</span>
               </button>
             </div>
 
@@ -342,26 +342,9 @@ export const PowerView = () => {
         {/* Pestaña Derecha 2: Saltos & Vóley */}
         {rightTab === 'jumps' && <JumpAssessmentPanel />}
 
-        {/* Pestaña Derecha 3: VBT Cam + VBT Lab */}
+        {/* Pestaña Derecha 3: Analizador de Video VBT & Saltos */}
         {rightTab === 'camera' && (
           <div className="space-y-4">
-            <div className="bg-gradient-to-r from-red-950/40 via-slate-900 to-slate-900 border border-red-500/30 p-4 rounded-2xl flex flex-wrap items-center justify-between gap-3 shadow-xl">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <Sparkles className="w-5 h-5 text-red-400 shrink-0" />
-                <div className="min-w-0">
-                  <span className="text-white font-bold text-xs block">Suite Máxima Potencia • VBT Lab</span>
-                  <span className="text-[11px] text-slate-400">Vincula tu serie por cámara en 1 toque.</span>
-                </div>
-              </div>
-              <button
-                onClick={() => setIsSpeedTrackerModalOpen(true)}
-                className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-xs shrink-0"
-              >
-                <Zap className="w-3.5 h-3.5 fill-white" />
-                <span>Abrir VBT Lab</span>
-              </button>
-            </div>
-
             <BarbellCameraTracker onRecordSaved={() => {}} />
 
             <div className="bg-slate-900 border border-slate-800 p-4 rounded-2xl flex flex-wrap items-center justify-between gap-3">
@@ -379,15 +362,6 @@ export const PowerView = () => {
           </div>
         )}
       </div>
-
-      {/* Modal de Integración con Speed Tracker */}
-      <SpeedTrackerModal
-        isOpen={isSpeedTrackerModalOpen}
-        onClose={() => setIsSpeedTrackerModalOpen(false)}
-        athleteName={getAthleteName(selectedAthlete) || 'Atleta'}
-        exercise={selectedExercise || 'Sentadilla (Squat)'}
-        load={load || '100'}
-      />
     </div>
   );
 };
