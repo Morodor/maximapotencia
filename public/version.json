@@ -1,8 +1,8 @@
 {
-  "latestVersion": "2.7.3",
-  "releaseDate": "2026-12-22",
+  "latestVersion": "2.7.4",
+  "releaseDate": "2026-12-24",
   "downloadUrl": "https://maximapotencia.web.app/descargar",
   "apkUrl": "https://maximapotencia.web.app/descargar",
   "mandatory": false,
-  "releaseNotes": "• Corrección en Kilos & Detalle (error React #310 al abrir sesiones).\n• Nuevo selector de ejercicios en modal espacioso estilo catálogo con buscador arriba y pestañas por tipo/categoría.\n• Barra flotante fija con botón «Guardar Sesión» siempre visible al crear o editar sesiones en móvil.\n• Módulo de Potencia/VBT reorganizado en 2 columnas (registro manual como columna principal estilo 1RM)."
+  "releaseNotes": "• Nuevo módulo integrado de grabación y análisis de video VBT (tracker de disco estilo VBT Lab) y Saltos Verticales (frame a frame por tiempo de vuelo, Sayers y RSI) con guardado directo en el atleta.\n• Botón MD al costado de cada serie (tanto al editar como en Kilos & Detalle) y uso automático del último MD como referencia para la siguiente sesión.\n• Gráfico integrado Wellness vs. Carga vs. MD mejorado: selector Todos / Por ejercicio / Solo ejercicio, barras alternables sRPE (AU) o Tonelaje (kg), y calibración de ACWR (<14 días).\n• Ajuste de proporciones de columnas en Potencia y diseño más amplio en Saltos & Vóley."
 }
