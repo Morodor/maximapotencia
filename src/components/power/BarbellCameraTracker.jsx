@@ -20,10 +20,12 @@ import {
   Dumbbell,
   ArrowUpRight,
   AlertCircle,
-  Loader2
+  Loader2,
+  SkipForward
 } from 'lucide-react';
 import { getVelocityZone } from '../../utils/vbtAnalysis';
 import { ExerciseSearchSelect } from '../common/ExerciseSearchSelect';
+import { VideoVbtJumpAnalyzer } from './VideoVbtJumpAnalyzer';
 import { playBeep, hapticSuccess, hapticAlert } from '../../utils/feedback';
 import { launchSpeedTracker } from '../../utils/suiteLauncher';
 
@@ -568,7 +570,7 @@ export const BarbellCameraTracker = ({ onRecordSaved }) => {
               }`}
             >
               <Dumbbell className="w-4 h-4" />
-              <span>🏋️ Medir Barra (Velocidad VBT)</span>
+              <span>Medir Barra (Velocidad VBT)</span>
             </button>
 
             <button
@@ -580,7 +582,7 @@ export const BarbellCameraTracker = ({ onRecordSaved }) => {
               }`}
             >
               <Zap className="w-4 h-4" />
-              <span>🦘 Medir Salto (Altura CMJ)</span>
+              <span>Medir Salto (Altura / Vuelo)</span>
             </button>
           </div>
         </div>
@@ -692,7 +694,8 @@ export const BarbellCameraTracker = ({ onRecordSaved }) => {
                 className="text-[11px] font-bold text-amber-400 hover:text-amber-300 flex items-center gap-1 shrink-0 px-2.5 py-1 rounded-xl bg-amber-500/10 border border-amber-500/20 active:scale-95 transition-all"
                 title="Rotar al siguiente atleta de la cuadrilla en la barra"
               >
-                <span>Siguiente Atleta ⏭️</span>
+                <span>Siguiente Atleta</span>
+                <SkipForward className="w-3.5 h-3.5" />
               </button>
             )}
           </div>
@@ -764,16 +767,28 @@ export const BarbellCameraTracker = ({ onRecordSaved }) => {
                 title="Lanzar VBT Lab con este atleta y carga"
               >
                 <Zap className="w-3.5 h-3.5 fill-amber-400" />
-                <span>Medir velocidad del disco en VBT Lab 🚀</span>
+                <span>Abrir app nativa VBT Lab</span>
               </button>
             </>
           ) : (
             <span className="text-[11px] text-slate-400">
-              Nota: VBT Lab mide únicamente velocidad de desplazamiento del disco. Próximamente lanzaremos una app dedicada para altura de salto.
+              Graba o sube el salto abajo y marca los cuadros de Despegue y Aterrizaje para calcular altura (cm) y potencia (W).
             </span>
           )}
         </div>
       </div>
+
+      {/* Analizador de Video Integrado (Grabar o Subir Video — Barra VBT & Salto Frame a Frame) */}
+      {!isCameraActive && (
+        <VideoVbtJumpAnalyzer
+          mode={trackerMode}
+          athlete={athletes.find(a => a.id === selectedAthlete) || availableAthletes[0] || null}
+          exerciseName={selectedExercise}
+          loadKg={load}
+          addPowerRecord={addPowerRecord}
+          onRecordSaved={onRecordSaved}
+        />
+      )}
 
       {/* Visor de Cámara y Controles de Medición */}
       {isCameraActive ? (
