@@ -1,8 +1,8 @@
 {
-  "latestVersion": "2.7.4",
+  "latestVersion": "2.7.5",
   "releaseDate": "2026-12-24",
   "downloadUrl": "https://maximapotencia.web.app/descargar",
   "apkUrl": "https://maximapotencia.web.app/descargar",
   "mandatory": false,
-  "releaseNotes": "• Nuevo módulo integrado de grabación y análisis de video VBT (tracker de disco estilo VBT Lab) y Saltos Verticales (frame a frame por tiempo de vuelo, Sayers y RSI) con guardado directo en el atleta.\n• Botón MD al costado de cada serie (tanto al editar como en Kilos & Detalle) y uso automático del último MD como referencia para la siguiente sesión.\n• Gráfico integrado Wellness vs. Carga vs. MD mejorado: selector Todos / Por ejercicio / Solo ejercicio, barras alternables sRPE (AU) o Tonelaje (kg), y calibración de ACWR (<14 días).\n• Ajuste de proporciones de columnas en Potencia y diseño más amplio en Saltos & Vóley."
+  "releaseNotes": "• Tracker de video VBT mejorado con filtro de movimiento (motion-gating), contraste de borde y ventana vertical ampliada para tirones explosivos.\n• Interfaz de Video VBT y Saltos simplificada y limpia: sin botones de cámara duplicados ni accesos redundantes a apps externas.\n• Círculo de seguimiento sincronizado cuadro a cuadro con el disco durante la reproducción."
 }
