@@ -91,6 +91,7 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
         reps: b?.reps || '',
         setScheme: b?.setScheme || (Array.isArray(b?.setDetails) && b.setDetails.length > 0 ? 'variable' : 'uniform'),
         setDetails: Array.isArray(b?.setDetails) ? b.setDetails : [],
+        setDetailsByAthlete: b?.setDetailsByAthlete && typeof b.setDetailsByAthlete === 'object' ? b.setDetailsByAthlete : {},
         isDailyMax: Boolean(b?.isDailyMax),
         percentage: b?.percentage || '',
         fixedWeightKg: b?.fixedWeightKg || '',
@@ -127,6 +128,7 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
     { reps: '3', mode: 'pct', value: '80' },
     { reps: '2', mode: 'pct', value: '85' }
   ]);
+  const [setDetailsByAthlete, setSetDetailsByAthlete] = useState({});
   const [loadMode, setLoadMode] = useState('pct'); // 'pct' | 'kg'
   const [blockPercentage, setBlockPercentage] = useState('');
   const [blockFixedWeight, setBlockFixedWeight] = useState('');
@@ -403,6 +405,22 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
         ...(sd.phase ? { phase: sd.phase } : {})
       })));
     }
+    if (block.setDetailsByAthlete && typeof block.setDetailsByAthlete === 'object') {
+      const clonedMap = {};
+      Object.entries(block.setDetailsByAthlete).forEach(([athId, rows]) => {
+        if (Array.isArray(rows) && rows.length > 0) {
+          clonedMap[athId] = rows.map(sd => ({
+            reps: String(sd.reps ?? '3'),
+            mode: sd.mode === 'kg' ? 'kg' : 'pct',
+            value: String(sd.value ?? ''),
+            ...(sd.phase ? { phase: sd.phase } : {})
+          }));
+        }
+      });
+      setSetDetailsByAthlete(clonedMap);
+    } else {
+      setSetDetailsByAthlete({});
+    }
     if (block.fixedWeightKg) {
       setLoadMode('kg');
       setBlockFixedWeight(String(block.fixedWeightKg));
@@ -428,6 +446,7 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
     setBlockPercentage('');
     setBlockFixedWeight('');
     setSupersetTag('');
+    setSetDetailsByAthlete({});
     setActivePlatePreview(null);
   };
 
@@ -438,7 +457,12 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
       ...block,
       id: Date.now() + Math.floor(Math.random() * 1000),
       exercises: [...normalizeBlockExercises(block.exercises)],
-      setDetails: Array.isArray(block.setDetails) ? block.setDetails.map(sd => ({ ...sd })) : []
+      setDetails: Array.isArray(block.setDetails) ? block.setDetails.map(sd => ({ ...sd })) : [],
+      setDetailsByAthlete: block.setDetailsByAthlete && typeof block.setDetailsByAthlete === 'object'
+        ? Object.fromEntries(
+            Object.entries(block.setDetailsByAthlete).map(([k, v]) => [k, Array.isArray(v) ? v.map(r => ({ ...r })) : []])
+          )
+        : {}
     };
     setSessionBlocks(prev => {
       const next = [...prev];
@@ -468,6 +492,22 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
         ...(sd.phase ? { phase: sd.phase } : {})
       })));
     }
+    if (block.setDetailsByAthlete && typeof block.setDetailsByAthlete === 'object') {
+      const clonedMap = {};
+      Object.entries(block.setDetailsByAthlete).forEach(([athId, rows]) => {
+        if (Array.isArray(rows) && rows.length > 0) {
+          clonedMap[athId] = rows.map(sd => ({
+            reps: String(sd.reps ?? '3'),
+            mode: sd.mode === 'kg' ? 'kg' : 'pct',
+            value: String(sd.value ?? ''),
+            ...(sd.phase ? { phase: sd.phase } : {})
+          }));
+        }
+      });
+      setSetDetailsByAthlete(clonedMap);
+    } else {
+      setSetDetailsByAthlete({});
+    }
     if (block.fixedWeightKg) {
       setLoadMode('kg');
       setBlockFixedWeight(String(block.fixedWeightKg));
@@ -481,20 +521,39 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
     showNotification?.('Estructura copiada al editor como nuevo bloque. Ajusta el ejercicio o carga y pulsa Guardar.');
   };
 
+  // Series activas según atleta seleccionado: si hay un atleta elegido, edita solo sus series sin pisar a los demás
+  const activeSetDetails = (calcAthleteId && Array.isArray(setDetailsByAthlete[calcAthleteId]))
+    ? setDetailsByAthlete[calcAthleteId]
+    : setDetails;
+
+  const isCurrentAthleteCustomized = Boolean(calcAthleteId && Array.isArray(setDetailsByAthlete[calcAthleteId]));
+
+  const updateActiveSetDetails = (updater) => {
+    if (calcAthleteId) {
+      setSetDetailsByAthlete(prev => {
+        const base = Array.isArray(prev[calcAthleteId]) ? prev[calcAthleteId] : setDetails.map(r => ({ ...r }));
+        const nextRows = typeof updater === 'function' ? updater(base) : updater;
+        return { ...prev, [calcAthleteId]: nextRows };
+      });
+    } else {
+      setSetDetails(prev => (typeof updater === 'function' ? updater(prev) : updater));
+    }
+  };
+
   // Helpers para series progresivas/variables
   const handleAddVariableSet = () => {
-    setSetDetails(prev => {
+    updateActiveSetDetails(prev => {
       const last = prev[prev.length - 1] || { reps: '3', mode: loadMode, value: loadMode === 'pct' ? '80' : '60' };
       return [...prev, { ...last }];
     });
   };
 
   const handleUpdateVariableSet = (idx, field, val) => {
-    setSetDetails(prev => prev.map((row, i) => (i === idx ? { ...row, [field]: val } : row)));
+    updateActiveSetDetails(prev => prev.map((row, i) => (i === idx ? { ...row, [field]: val } : row)));
   };
 
   const handleRemoveVariableSet = (idx) => {
-    setSetDetails(prev => (prev.length > 1 ? prev.filter((_, i) => i !== idx) : prev));
+    updateActiveSetDetails(prev => (prev.length > 1 ? prev.filter((_, i) => i !== idx) : prev));
   };
 
   const DAILY_MAX_PROTOCOL_NOTE =
@@ -557,8 +616,8 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
     let resolvedPct = null;
     let resolvedSetDetails = [];
 
-    if (setScheme === 'variable') {
-      resolvedSetDetails = setDetails
+    const sanitizeRows = (rows) =>
+      (Array.isArray(rows) ? rows : [])
         .filter(sd => String(sd.reps || '').trim() !== '' || String(sd.value || '').trim() !== '')
         .map(sd => ({
           reps: String(sd.reps || '1').trim(),
@@ -566,6 +625,15 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
           value: String(sd.value || '').trim(),
           ...(sd.phase ? { phase: sd.phase } : {})
         }));
+
+    let resolvedSetDetailsByAthlete = {};
+
+    if (setScheme === 'variable') {
+      resolvedSetDetails = sanitizeRows(setDetails);
+      Object.entries(setDetailsByAthlete || {}).forEach(([athId, rows]) => {
+        const clean = sanitizeRows(rows);
+        if (clean.length > 0) resolvedSetDetailsByAthlete[athId] = clean;
+      });
       resolvedSets = String(resolvedSetDetails.length || 1);
       resolvedReps = resolvedSetDetails.map(sd => sd.reps).join('-');
       const maxPct = Math.max(0, ...resolvedSetDetails.filter(s => s.mode === 'pct').map(s => parseFloat(s.value) || 0));
@@ -585,6 +653,7 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
       reps: resolvedReps,
       setScheme,
       setDetails: resolvedSetDetails,
+      setDetailsByAthlete: resolvedSetDetailsByAthlete,
       isDailyMax: setScheme === 'variable' && Boolean(isDailyMaxBlock),
       percentage: resolvedPct,
       fixedWeightKg: resolvedFixedKg,
@@ -608,6 +677,7 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
     setBlockPercentage('');
     setBlockFixedWeight('');
     setSupersetTag('');
+    setSetDetailsByAthlete({});
     setActivePlatePreview(null);
   };
 
@@ -1582,24 +1652,48 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
                   </div>
 
                   {athletes.length > 0 && (
-                    <div className="flex items-center gap-1.5 ml-auto">
+                    <div className="flex flex-wrap items-center gap-1.5 ml-auto">
                       <span className="text-[10px] font-bold text-slate-400 whitespace-nowrap">
-                        Vista previa kg:
+                        Series de:
                       </span>
                       <select
                         value={calcAthleteId}
                         onChange={e => setCalcAthleteId(e.target.value)}
-                        className="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-[11px] text-white font-semibold max-w-[170px] truncate"
-                        title="Solo vista previa de kg mientras editas; la sesión se guarda en % 1RM para todos los atletas convocados"
+                        className="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-[11px] text-white font-semibold max-w-[195px] truncate"
+                        title="Al elegir un atleta, cualquier cambio en las series se guarda solo para ese atleta sin afectar a los demás"
                       >
-                        <option value="">Todos (solo % 1RM)</option>
+                        <option value="">Todos (plantilla grupal)</option>
                         {athletes.map(a => (
-                          <option key={a.id} value={a.id}>{a.name}</option>
+                          <option key={a.id} value={a.id}>
+                            {a.name}{Array.isArray(setDetailsByAthlete[a.id]) ? ' (personalizado)' : ''}
+                          </option>
                         ))}
                       </select>
+                      {isCurrentAthleteCustomized && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSetDetailsByAthlete(prev => {
+                              const next = { ...prev };
+                              delete next[calcAthleteId];
+                              return next;
+                            });
+                          }}
+                          className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[10px] font-bold text-slate-300"
+                          title="Volver a la plantilla grupal para este atleta"
+                        >
+                          Usar plantilla
+                        </button>
+                      )}
                     </div>
                   )}
                 </div>
+
+                {calcAthleteId && (
+                  <p className="text-[10px] text-sky-300/90 bg-sky-950/25 border border-sky-500/25 rounded-lg px-2.5 py-1.5">
+                    Editando series individuales de <strong className="text-white">{athletes.find(a => a.id === calcAthleteId)?.name}</strong>. Los cambios que hagas aquí no modifican las series de los demás atletas.
+                  </p>
+                )}
 
                 {/* Guía explicativa del protocolo Máximo Diario (MD) */}
                 {isDailyMaxBlock && (
@@ -1626,7 +1720,7 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
                     <span className="col-span-3 text-right pr-1">{isDailyMaxBlock ? 'MD / ×' : ''}</span>
                   </div>
 
-                  {setDetails.map((sd, sIdx) => {
+                  {activeSetDetails.map((sd, sIdx) => {
                     const firstEx = currentBlockExercises[0] || '';
                     const targetAthId = calcAthleteId || selectedAttendees[0] || athletes[0]?.id;
                     let autoKg = null;
@@ -1654,8 +1748,8 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
                     }
 
                     const handleMarkRowAsDailyMax = async () => {
-                      // 1) Marcar esta serie como el MD del bloque (re-etiquetando fases)
-                      setSetDetails(prev =>
+                      // 1) Marcar esta serie como el MD del bloque (solo para el atleta activo o plantilla)
+                      updateActiveSetDetails(prev =>
                         prev.map((row, idx) => {
                           if (idx === sIdx) return { ...row, phase: 'md' };
                           if (row.phase === 'md') return { ...row, phase: idx < sIdx ? 'warmup' : 'pr' };
@@ -1768,7 +1862,7 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
                           <button
                             type="button"
                             onClick={() => handleRemoveVariableSet(sIdx)}
-                            disabled={setDetails.length <= 1}
+                            disabled={activeSetDetails.length <= 1}
                             className="p-1 text-slate-500 hover:text-red-400 disabled:opacity-30"
                             title="Quitar serie"
                           >
@@ -1785,7 +1879,7 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
                     <button
                       type="button"
                       onClick={() => {
-                        setSetDetails(prev => {
+                        updateActiveSetDetails(prev => {
                           const mdIdx = prev.findIndex(r => r.phase === 'md');
                           const firstBackoffIdx = prev.findIndex(r => r.phase === 'backoff');
                           const insertAt = mdIdx >= 0 ? mdIdx : (firstBackoffIdx >= 0 ? firstBackoffIdx : prev.length);
@@ -1814,13 +1908,13 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
                     className="flex-1 min-w-[130px] py-2 px-3 rounded-xl border border-dashed border-sky-500/40 bg-sky-500/10 hover:bg-sky-500/20 text-sky-300 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors"
                   >
                     <Plus className="w-3.5 h-3.5 shrink-0" />
-                    <span>Agregar Serie ({setDetails.length + 1})</span>
+                    <span>Agregar Serie ({activeSetDetails.length + 1})</span>
                   </button>
                   {isDailyMaxBlock && (
                     <button
                       type="button"
                       onClick={() => {
-                        setSetDetails(prev => {
+                        updateActiveSetDetails(prev => {
                           const firstBackoffIdx = prev.findIndex(r => r.phase === 'backoff');
                           const lastPr = [...prev].reverse().find(r => r.phase === 'pr');
                           const mdRow = prev.find(r => r.phase === 'md');

@@ -794,10 +794,17 @@ export const SessionExecutionModal = ({ session, isOpen, onClose }) => {
                       /m[aá]ximo\s+diario|\bMD\b|b[uú]lgaro/i.test(block.notes || '') ||
                       (sessionLooksBulgarian && pct >= 85)
                     );
+                    const athleteCustomSetDetails =
+                      currentAthlete?.id &&
+                      Array.isArray(block.setDetailsByAthlete?.[currentAthlete.id]) &&
+                      block.setDetailsByAthlete[currentAthlete.id].length > 0
+                        ? block.setDetailsByAthlete[currentAthlete.id]
+                        : null;
                     const effectiveSetDetails =
-                      block.setScheme === 'variable' && Array.isArray(block.setDetails) && block.setDetails.length > 0
+                      athleteCustomSetDetails ||
+                      (block.setScheme === 'variable' && Array.isArray(block.setDetails) && block.setDetails.length > 0
                         ? block.setDetails
-                        : (isDailyMaxBlock ? DEFAULT_MD_RAMP : []);
+                        : (isDailyMaxBlock ? DEFAULT_MD_RAMP : []));
                     const isVariable = effectiveSetDetails.length > 0;
 
                     return (

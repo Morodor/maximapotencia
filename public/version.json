@@ -1,8 +1,8 @@
 {
-  "latestVersion": "2.7.10",
+  "latestVersion": "2.7.11",
   "releaseDate": "2026-12-25",
   "downloadUrl": "https://maximapotencia.web.app/descargar",
   "apkUrl": "https://maximapotencia.web.app/descargar",
   "mandatory": false,
-  "releaseNotes": "• Nuevo registro grupal de Máximo Diario (MD) / Peso logrado (kg × reps) por atleta en Cumplimiento Equipo para CUALQUIER ejercicio de la sesión (funciona aunque no tengan 1RM previo ni usen la progresión por defecto).\n• Botón «Guardar Todos» para guardar de un solo toque los pesos distintos de todos los atletas presentes en la sesión."
+  "releaseNotes": "• Series individuales por atleta dentro del mismo bloque de sesión: ahora al cambiar de atleta en «Series de:», cada atleta puede tener sus propios pesos, series extras y Máximo Diario (MD) sin pisar ni modificar los de los demás.\n• Botón «+ Aprox. antes del MD» e «Intento PR» compatibles con kg libres y %1RM."
 }
