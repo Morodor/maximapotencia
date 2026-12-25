@@ -1548,6 +1548,8 @@ export const DashboardView = () => {
         isOpen={isYearEndModalOpen}
         onClose={() => setIsYearEndModalOpen(false)}
         athletes={accessibleAthletes}
+        groups={accessibleGroups}
+        getAthleteGroups={getAthleteGroups}
         defaultAthleteId={linkedAthlete?.id || accessibleAthletes[0]?.id}
         gymName={activeGymName}
         rmRecords={rmRecords}

@@ -1,8 +1,8 @@
 {
-  "latestVersion": "2.7.8",
+  "latestVersion": "2.7.9",
   "releaseDate": "2026-12-24",
   "downloadUrl": "https://maximapotencia.web.app/descargar",
   "apkUrl": "https://maximapotencia.web.app/descargar",
   "mandatory": false,
-  "releaseNotes": "• Nuevo Resumen de Fin de Año con video animado 9:16 descargable (sesiones, tonelaje, mejores PRs, potencia/wellness y mensaje motivacional), activado automáticamente cada fin de año (15 Dic – 15 Ene).\n• Ranking & Leaderboard actualizado con selector Vigente (90 días) / Este Año / Histórico (Salón de la Fama): todos los RM quedan guardados para siempre y se muestra el récord histórico junto a la marca vigente."
+  "releaseNotes": "• Leaderboard del Equipo ahora lista automáticamente solo los ejercicios que tienen registros reales (con contador de atletas y filtro 90d / Año / Histórico).\n• Video Resumen del Año ahora se puede generar por Atleta individual, por Grupo/Cuadrilla o por Gimnasio completo para motivar a todo el equipo."
 }

@@ -6,11 +6,13 @@ import {
   RotateCcw,
   Download,
   Sparkles,
-  Trophy,
   Image as ImageIcon,
   Loader2,
   CheckCircle2,
-  Award
+  Award,
+  Users,
+  Building2,
+  User
 } from 'lucide-react';
 import { toLocalISODate } from '../../utils/dateUtils';
 
@@ -157,18 +159,18 @@ function renderYearEndFrame(ctx, tSec, stats) {
 
     ctx.fillStyle = '#38bdf8';
     ctx.font = '800 28px sans-serif';
-    ctx.fillText('TU RESUMEN DEL AÑO', w / 2, 690);
+    ctx.fillText(stats.scopeHeadline || 'TU RESUMEN DEL AÑO', w / 2, 690);
 
     ctx.fillStyle = '#ffffff';
-    ctx.font = '900 54px sans-serif';
-    const nameLines = wrapTextLines(ctx, stats.athleteName, w - 100);
+    ctx.font = '900 50px sans-serif';
+    const nameLines = wrapTextLines(ctx, stats.subjectTitle, w - 100);
     nameLines.slice(0, 2).forEach((ln, idx) => {
-      ctx.fillText(ln, w / 2, 770 + idx * 64);
+      ctx.fillText(ln, w / 2, 765 + idx * 60);
     });
 
     ctx.fillStyle = '#cbd5e1';
-    ctx.font = '500 26px sans-serif';
-    ctx.fillText('Cada serie, cada kilo y cada sesión contaron.', w / 2, 930);
+    ctx.font = '600 25px sans-serif';
+    ctx.fillText(stats.coverSubtitle || 'Cada serie, cada kilo y cada sesión contaron.', w / 2, 930);
   }
 
   // ==================== ESCENA 2: CONSTANCIA Y VOLUMEN ====================
@@ -181,7 +183,7 @@ function renderYearEndFrame(ctx, tSec, stats) {
     ctx.textAlign = 'center';
     ctx.fillStyle = '#38bdf8';
     ctx.font = '800 26px sans-serif';
-    ctx.fillText('CONSTANCIA & DISCIPLINA', w / 2, 220);
+    ctx.fillText(stats.isTeamScope ? 'FUERZA COLECTIVA DEL EQUIPO' : 'CONSTANCIA & DISCIPLINA', w / 2, 220);
 
     // Tarjeta Sesiones
     ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
@@ -196,7 +198,7 @@ function renderYearEndFrame(ctx, tSec, stats) {
     ctx.fillText(String(shownSessions), w / 2, 400);
     ctx.fillStyle = '#94a3b8';
     ctx.font = '700 26px sans-serif';
-    ctx.fillText('SESIONES COMPLETADAS', w / 2, 458);
+    ctx.fillText(stats.isTeamScope ? 'ASISTENCIAS / SESIONES EN EQUIPO' : 'SESIONES COMPLETADAS', w / 2, 458);
 
     // Tarjeta Tonelaje + Registros
     ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
@@ -211,7 +213,9 @@ function renderYearEndFrame(ctx, tSec, stats) {
     ctx.fillStyle = '#e2e8f0';
     ctx.font = '700 25px sans-serif';
     ctx.fillText(
-      stats.tonnageTons > 0 ? 'TONELADAS MOVIDAS EN EL AÑO' : 'MARCAS DE 1RM / MD REGISTRADAS',
+      stats.tonnageTons > 0
+        ? (stats.isTeamScope ? 'TONELADAS MOVIDAS JUNTOS' : 'TONELADAS MOVIDAS EN EL AÑO')
+        : 'MARCAS DE 1RM / MD REGISTRADAS',
       w / 2,
       722
     );
@@ -224,26 +228,36 @@ function renderYearEndFrame(ctx, tSec, stats) {
     }
     ctx.fillStyle = '#94a3b8';
     ctx.font = '600 24px sans-serif';
-    ctx.fillText(`Marcas registradas en ${stats.summaryYear}: ${shownRms}`, w / 2, 935);
+    ctx.fillText(
+      stats.isTeamScope
+        ? `${stats.activeAthletesCount} atletas activos · ${shownRms} marcas registradas`
+        : `Marcas registradas en ${stats.summaryYear}: ${shownRms}`,
+      w / 2,
+      935
+    );
   }
 
-  // ==================== ESCENA 3: TOP PRs DEL AÑO ====================
+  // ==================== ESCENA 3: TOP PRs O PODIO DEL EQUIPO ====================
   if (sceneIdx === 2) {
     const barP = easeOutCubic(Math.min(1, sceneT / 0.65));
     ctx.textAlign = 'center';
     ctx.fillStyle = '#f59e0b';
     ctx.font = '800 26px sans-serif';
-    ctx.fillText(`TUS MEJORES MARCAS DE ${stats.summaryYear}`, w / 2, 220);
+    ctx.fillText(
+      stats.isTeamScope ? `DESTACADOS DEL EQUIPO EN ${stats.summaryYear}` : `TUS MEJORES MARCAS DE ${stats.summaryYear}`,
+      w / 2,
+      220
+    );
 
     if (stats.topExercises.length === 0) {
       ctx.fillStyle = '#e2e8f0';
       ctx.font = '700 32px sans-serif';
-      ctx.fillText('Construyendo tus bases de fuerza', w / 2, 560);
+      ctx.fillText('Construyendo bases de fuerza', w / 2, 560);
       ctx.fillStyle = '#94a3b8';
       ctx.font = '500 24px sans-serif';
-      ctx.fillText(`En ${stats.nextYear} iremos por tus primeros PRs`, w / 2, 620);
+      ctx.fillText(`En ${stats.nextYear} iremos por nuevos PRs`, w / 2, 620);
     } else {
-      const maxKg = Math.max(...stats.topExercises.map(e => e.bestKg), 1);
+      const maxVal = Math.max(...stats.topExercises.map(e => e.bestKg), 1);
       stats.topExercises.forEach((ex, idx) => {
         const y = 290 + idx * 215;
         ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
@@ -259,12 +273,12 @@ function renderYearEndFrame(ctx, tSec, stats) {
         ctx.fillText(`#${idx + 1}`, 86, y + 48);
 
         ctx.fillStyle = '#ffffff';
-        ctx.font = '800 28px sans-serif';
+        ctx.font = '800 27px sans-serif';
         const shortName = ex.name.length > 26 ? `${ex.name.slice(0, 25)}…` : ex.name;
         ctx.fillText(shortName, 136, y + 48);
 
         // Barra animada
-        const barW = (w - 172) * (ex.bestKg / maxKg) * barP;
+        const barW = (w - 172) * (ex.bestKg / maxVal) * barP;
         ctx.fillStyle = 'rgba(30, 41, 59, 0.9)';
         roundRectPath(ctx, 86, y + 74, w - 172, 20, 10);
         ctx.fill();
@@ -273,13 +287,18 @@ function renderYearEndFrame(ctx, tSec, stats) {
         ctx.fill();
 
         ctx.fillStyle = '#ffffff';
-        ctx.font = '900 40px monospace';
-        ctx.fillText(`${ex.bestKg} kg`, 86, y + 148);
+        ctx.font = '900 38px monospace';
+        ctx.fillText(ex.primaryLabel || `${ex.bestKg} kg`, 86, y + 148);
 
-        if (ex.gainKg > 0) {
+        if (ex.rightBadge) {
           ctx.textAlign = 'right';
           ctx.fillStyle = '#34d399';
-          ctx.font = '800 28px monospace';
+          ctx.font = '800 24px monospace';
+          ctx.fillText(ex.rightBadge, w - 86, y + 146);
+        } else if (ex.gainKg > 0) {
+          ctx.textAlign = 'right';
+          ctx.fillStyle = '#34d399';
+          ctx.font = '800 26px monospace';
           ctx.fillText(`+${ex.gainKg} kg en ${stats.summaryYear}`, w - 86, y + 146);
         }
       });
@@ -370,6 +389,8 @@ export const YearEndSummaryModal = ({
   isOpen,
   onClose,
   athletes = [],
+  groups = [],
+  getAthleteGroups,
   defaultAthleteId,
   gymName = 'Máxima Potencia',
   rmRecords = [],
@@ -379,7 +400,10 @@ export const YearEndSummaryModal = ({
   canPickAnyAthlete = false
 }) => {
   const season = useMemo(() => getYearEndSeasonInfo(), []);
+  // scope: 'athlete' | 'group' | 'gym'
+  const [scope, setScope] = useState('athlete');
   const [selectedAthleteId, setSelectedAthleteId] = useState(defaultAthleteId || athletes[0]?.id || '');
+  const [selectedGroupId, setSelectedGroupId] = useState(groups[0]?.id || '');
   const [isPlaying, setIsPlaying] = useState(true);
   const [isExporting, setIsExporting] = useState(false);
   const [exportProgress, setExportProgress] = useState(0);
@@ -392,32 +416,61 @@ export const YearEndSummaryModal = ({
   useEffect(() => {
     if (isOpen) {
       setSelectedAthleteId(defaultAthleteId || athletes[0]?.id || '');
+      if (groups.length > 0 && !selectedGroupId) setSelectedGroupId(groups[0].id);
       setIsPlaying(true);
       setExportDoneMsg('');
       startMsRef.current = performance.now();
     }
-  }, [isOpen, defaultAthleteId, athletes]);
+  }, [isOpen, defaultAthleteId, athletes, groups]);
 
   const athlete = useMemo(
     () => athletes.find(a => a.id === selectedAthleteId) || athletes[0] || null,
     [athletes, selectedAthleteId]
   );
 
-  // Calcular estadísticas reales del año para el atleta
+  const selectedGroup = useMemo(
+    () => groups.find(g => g.id === selectedGroupId) || groups[0] || null,
+    [groups, selectedGroupId]
+  );
+
+  // Calcular estadísticas reales del año según scope ('athlete' | 'group' | 'gym')
   const yearStats = useMemo(() => {
     const year = season.summaryYear;
     const yearPrefix = `${year}-`;
-    const athId = athlete?.id;
-    const fullName = athlete?.name || 'Atleta';
-    const firstName = fullName.split(' ')[0] || 'Atleta';
+    const isTeamScope = scope === 'gym' || scope === 'group';
 
-    if (!athId) {
+    const targetAthletes = scope === 'gym'
+      ? athletes
+      : scope === 'group' && selectedGroup
+        ? athletes.filter(a => {
+            if (typeof getAthleteGroups === 'function') {
+              return getAthleteGroups(a).some(g => g.id === selectedGroup.id);
+            }
+            return (a.groupIds && a.groupIds.includes(selectedGroup.id)) ||
+              (selectedGroup.athleteIds && selectedGroup.athleteIds.includes(a.id));
+          })
+        : athlete ? [athlete] : [];
+
+    const targetIds = new Set(targetAthletes.map(a => a.id));
+    const subjectTitle = scope === 'gym'
+      ? gymName
+      : scope === 'group'
+        ? (selectedGroup?.name || 'Grupo')
+        : (athlete?.name || 'Atleta');
+    const firstName = isTeamScope ? subjectTitle : (subjectTitle.split(' ')[0] || 'Atleta');
+
+    if (targetIds.size === 0) {
       return {
         summaryYear: year,
         nextYear: season.nextYear,
-        athleteName: fullName,
+        isTeamScope,
+        scopeHeadline: isTeamScope ? 'RESUMEN ANUAL DEL EQUIPO' : 'TU RESUMEN DEL AÑO',
+        subjectTitle,
+        athleteName: subjectTitle,
         firstName,
+        coverSubtitle: isTeamScope ? 'Un año entrenando juntos con disciplina.' : 'Cada serie, cada kilo y cada sesión contaron.',
         gymName,
+        activeAthletesCount: 0,
         sessionsCount: 0,
         rmRecordsCount: 0,
         tonnageTons: 0,
@@ -425,63 +478,96 @@ export const YearEndSummaryModal = ({
         bestCmj: 0,
         bestVelocity: 0,
         avgReadiness: null,
-        positiveMessage: `Cada paso cuenta. Este ${season.nextYear} es tu momento para entrenar con constancia y superar tus propias marcas.`
+        positiveMessage: `Cada paso cuenta. Este ${season.nextYear} es nuestro momento para entrenar con constancia y superar todas las marcas.`
       };
     }
 
-    // 1. Sesiones completadas en el año + tonelaje estimado
+    // 1. Sesiones completadas en el año + tonelaje estimado + ranking de constancia por atleta
     let sessionsCount = 0;
     let totalTonnageKg = 0;
+    const sessionsByAth = new Map();
+    const activeAthSet = new Set();
+
     (sessions || []).forEach(s => {
-      const comp = s.completions && s.completions[athId];
-      const attended = Array.isArray(s.attendees) && s.attendees.includes(athId);
-      const iso = toLocalISODate(comp?.completedDate || s.date);
-      if (!iso || !iso.startsWith(yearPrefix)) return;
-      if (comp?.completed || comp?.status === 'completed' || (!comp && attended)) {
-        sessionsCount += 1;
-        const blocks = Array.isArray(s.blocks) ? s.blocks : [];
-        blocks.forEach(b => {
-          const sets = parseInt(b.sets, 10) || (Array.isArray(b.setDetails) ? b.setDetails.length : 3);
-          const reps = parseInt(b.reps, 10) || 4;
-          const kg = Number(b.fixedWeightKg) || 40;
-          totalTonnageKg += sets * reps * kg;
-        });
-      }
+      const blocks = Array.isArray(s.blocks) ? s.blocks : [];
+      let sessionBlockKg = 0;
+      blocks.forEach(b => {
+        const sets = parseInt(b.sets, 10) || (Array.isArray(b.setDetails) ? b.setDetails.length : 3);
+        const reps = parseInt(b.reps, 10) || 4;
+        const kg = Number(b.fixedWeightKg) || 40;
+        sessionBlockKg += sets * reps * kg;
+      });
+
+      targetAthletes.forEach(ath => {
+        const comp = s.completions && s.completions[ath.id];
+        const attended = Array.isArray(s.attendees) && s.attendees.includes(ath.id);
+        const iso = toLocalISODate(comp?.completedDate || s.date);
+        if (!iso || !iso.startsWith(yearPrefix)) return;
+        if (comp?.completed || comp?.status === 'completed' || (!comp && attended)) {
+          sessionsCount += 1;
+          totalTonnageKg += sessionBlockKg;
+          sessionsByAth.set(ath.id, (sessionsByAth.get(ath.id) || 0) + 1);
+          activeAthSet.add(ath.id);
+        }
+      });
     });
 
-    // 2. RMs del año y progreso por ejercicio
+    // 2. RMs del año
     const yearRms = (rmRecords || [])
-      .filter(r => r.userId === athId && toLocalISODate(r.date).startsWith(yearPrefix) && Number(r.weight) > 0)
+      .filter(r => targetIds.has(r.userId) && toLocalISODate(r.date).startsWith(yearPrefix) && Number(r.weight) > 0)
       .sort((a, b) => toLocalISODate(a.date).localeCompare(toLocalISODate(b.date)));
+    yearRms.forEach(r => activeAthSet.add(r.userId));
 
-    const exMap = new Map();
-    yearRms.forEach(r => {
-      const name = String(r.exercise || '').trim();
-      if (!name) return;
-      const w = Number(r.weight);
-      if (!exMap.has(name)) {
-        exMap.set(name, { name, firstKg: w, bestKg: w });
-      } else {
-        const cur = exMap.get(name);
-        cur.bestKg = Math.max(cur.bestKg, w);
-      }
-    });
-
-    const topExercises = Array.from(exMap.values())
-      .map(e => ({ ...e, gainKg: Math.round((e.bestKg - e.firstKg) * 10) / 10 }))
-      .sort((a, b) => b.bestKg - a.bestKg)
-      .slice(0, 3);
+    let topExercises = [];
+    if (!isTeamScope) {
+      const exMap = new Map();
+      yearRms.forEach(r => {
+        const name = String(r.exercise || '').trim();
+        if (!name) return;
+        const w = Number(r.weight);
+        if (!exMap.has(name)) {
+          exMap.set(name, { name, firstKg: w, bestKg: w });
+        } else {
+          const cur = exMap.get(name);
+          cur.bestKg = Math.max(cur.bestKg, w);
+        }
+      });
+      topExercises = Array.from(exMap.values())
+        .map(e => ({ ...e, gainKg: Math.round((e.bestKg - e.firstKg) * 10) / 10 }))
+        .sort((a, b) => b.bestKg - a.bestKg)
+        .slice(0, 3);
+    } else {
+      // En modo Gimnasio / Grupo: Top 3 atletas destacados por sesiones + marcas registradas
+      const rmsByAth = new Map();
+      yearRms.forEach(r => rmsByAth.set(r.userId, (rmsByAth.get(r.userId) || 0) + 1));
+      topExercises = targetAthletes
+        .map(a => {
+          const ses = sessionsByAth.get(a.id) || 0;
+          const rms = rmsByAth.get(a.id) || 0;
+          const score = ses * 2 + rms;
+          return {
+            name: a.name,
+            bestKg: score,
+            gainKg: 0,
+            primaryLabel: `${ses} sesiones`,
+            rightBadge: rms > 0 ? `${rms} PRs / RMs` : 'Constancia'
+          };
+        })
+        .filter(x => x.bestKg > 0)
+        .sort((a, b) => b.bestKg - a.bestKg)
+        .slice(0, 3);
+    }
 
     // 3. Potencia / Saltos del año
     const yearPower = (powerRecords || []).filter(
-      p => p.userId === athId && toLocalISODate(p.date).startsWith(yearPrefix)
+      p => targetIds.has(p.userId) && toLocalISODate(p.date).startsWith(yearPrefix)
     );
     const bestCmj = yearPower.reduce((m, p) => Math.max(m, Number(p.cmjCm || p.distance || 0)), 0);
     const bestVelocity = yearPower.reduce((m, p) => Math.max(m, Number(p.peakVelocity || p.velocity || 0)), 0);
 
     // 4. Wellness promedio del año
     const yearWellness = (wellnessLogs || []).filter(
-      w => w.athleteId === athId && toLocalISODate(w.date).startsWith(yearPrefix)
+      w => targetIds.has(w.athleteId) && toLocalISODate(w.date).startsWith(yearPrefix)
     );
     let readySum = 0;
     let readyCnt = 0;
@@ -497,22 +583,38 @@ export const YearEndSummaryModal = ({
     const avgReadiness = readyCnt > 0 ? Math.round(readySum / readyCnt) : null;
 
     // 5. Mensaje positivo personalizado
-    const totalGain = topExercises.reduce((s, e) => s + Math.max(0, e.gainKg), 0);
-    let positiveMessage = `En ${year} demostraste compromiso y constancia en cada entrenamiento. Sigue confiando en el proceso: tu versión más fuerte se construye día a día.`;
-    if (totalGain >= 10 && sessionsCount >= 20) {
-      positiveMessage = `¡Año brutal! Sumaste ${sessionsCount} sesiones y +${totalGain} kg en tus principales levantamientos. Tu disciplina está dando frutos reales.`;
-    } else if (sessionsCount >= 30) {
-      positiveMessage = `¡Imparable! Completaste ${sessionsCount} sesiones este ${year}. Esa constancia es el verdadero secreto para llegar al siguiente nivel.`;
-    } else if (yearRms.length >= 5) {
-      positiveMessage = `Registraste ${yearRms.length} marcas de fuerza este ${year}. Cada registro refleja tu esfuerzo y te prepara para superar nuevos récords.`;
+    let positiveMessage = '';
+    if (isTeamScope) {
+      positiveMessage = `¡Gran año en equipo! Entre ${Math.max(1, activeAthSet.size)} atletas sumaron ${sessionsCount} sesiones y ${yearRms.length} registros de fuerza. Juntos llegamos más lejos en ${season.nextYear}.`;
+    } else {
+      const totalGain = topExercises.reduce((s, e) => s + Math.max(0, e.gainKg), 0);
+      positiveMessage = `En ${year} demostraste compromiso y constancia en cada entrenamiento. Sigue confiando en el proceso: tu versión más fuerte se construye día a día.`;
+      if (totalGain >= 10 && sessionsCount >= 20) {
+        positiveMessage = `¡Año brutal! Sumaste ${sessionsCount} sesiones y +${totalGain} kg en tus principales levantamientos. Tu disciplina está dando frutos reales.`;
+      } else if (sessionsCount >= 30) {
+        positiveMessage = `¡Imparable! Completaste ${sessionsCount} sesiones este ${year}. Esa constancia es el verdadero secreto para llegar al siguiente nivel.`;
+      } else if (yearRms.length >= 5) {
+        positiveMessage = `Registraste ${yearRms.length} marcas de fuerza este ${year}. Cada registro refleja tu esfuerzo y te prepara para superar nuevos récords.`;
+      }
     }
 
     return {
       summaryYear: year,
       nextYear: season.nextYear,
-      athleteName: fullName,
+      isTeamScope,
+      scopeHeadline: scope === 'gym'
+        ? 'RESUMEN ANUAL DEL GIMNASIO'
+        : scope === 'group'
+          ? 'RESUMEN ANUAL DEL GRUPO'
+          : 'TU RESUMEN DEL AÑO',
+      subjectTitle,
+      athleteName: subjectTitle,
       firstName,
+      coverSubtitle: isTeamScope
+        ? `${targetAthletes.length} atletas · Entrenando juntos hacia la máxima potencia.`
+        : 'Cada serie, cada kilo y cada sesión contaron.',
       gymName,
+      activeAthletesCount: Math.max(activeAthSet.size, targetAthletes.length),
       sessionsCount,
       rmRecordsCount: yearRms.length,
       tonnageTons: Math.round((totalTonnageKg / 1000) * 10) / 10,
@@ -522,7 +624,7 @@ export const YearEndSummaryModal = ({
       avgReadiness,
       positiveMessage
     };
-  }, [athlete, season, gymName, sessions, rmRecords, powerRecords, wellnessLogs]);
+  }, [scope, athlete, selectedGroup, athletes, getAthleteGroups, season, gymName, sessions, rmRecords, powerRecords, wellnessLogs]);
 
   // Loop de vista previa en vivo
   useEffect(() => {
@@ -669,27 +771,88 @@ export const YearEndSummaryModal = ({
 
         {/* Contenido scrollable */}
         <div className="flex-1 overflow-y-auto custom-scrollbar p-4 sm:p-5 space-y-4">
-          {canPickAnyAthlete && athletes.length > 1 && (
-            <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-950/70 border border-slate-800 rounded-xl p-2.5">
-              <span className="text-[11px] font-bold text-slate-400 uppercase flex items-center gap-1.5">
-                <Award className="w-3.5 h-3.5 text-amber-400" />
-                <span>Generar resumen para:</span>
-              </span>
-              <select
-                value={selectedAthleteId}
-                onChange={e => {
-                  setSelectedAthleteId(e.target.value);
-                  startMsRef.current = performance.now();
-                }}
+          {/* Selector de Alcance: Atleta / Grupo / Todo el Gimnasio */}
+          <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-2.5 space-y-2.5">
+            <div className="grid grid-cols-3 gap-1 bg-slate-900 p-1 rounded-lg border border-slate-800">
+              <button
+                type="button"
                 disabled={isExporting}
-                className="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1 text-xs font-bold text-white"
+                onClick={() => { setScope('athlete'); startMsRef.current = performance.now(); }}
+                className={`inline-flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-md text-[11px] font-bold transition-all ${
+                  scope === 'athlete' ? 'bg-amber-500 text-slate-950 shadow' : 'text-slate-400 hover:text-white'
+                }`}
               >
-                {athletes.map(a => (
-                  <option key={a.id} value={a.id}>{a.name}</option>
-                ))}
-              </select>
+                <User className="w-3.5 h-3.5 shrink-0" />
+                <span>Atleta</span>
+              </button>
+              <button
+                type="button"
+                disabled={isExporting || groups.length === 0}
+                onClick={() => { setScope('group'); startMsRef.current = performance.now(); }}
+                className={`inline-flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-md text-[11px] font-bold transition-all disabled:opacity-40 ${
+                  scope === 'group' ? 'bg-sky-600 text-white shadow' : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                <Users className="w-3.5 h-3.5 shrink-0" />
+                <span>Grupo</span>
+              </button>
+              <button
+                type="button"
+                disabled={isExporting}
+                onClick={() => { setScope('gym'); startMsRef.current = performance.now(); }}
+                className={`inline-flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-md text-[11px] font-bold transition-all ${
+                  scope === 'gym' ? 'bg-emerald-600 text-white shadow' : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                <Building2 className="w-3.5 h-3.5 shrink-0" />
+                <span>Gimnasio</span>
+              </button>
             </div>
-          )}
+
+            {scope === 'athlete' && canPickAnyAthlete && athletes.length > 1 && (
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[11px] font-bold text-slate-400 uppercase flex items-center gap-1.5">
+                  <Award className="w-3.5 h-3.5 text-amber-400" />
+                  <span>Atleta:</span>
+                </span>
+                <select
+                  value={selectedAthleteId}
+                  onChange={e => {
+                    setSelectedAthleteId(e.target.value);
+                    startMsRef.current = performance.now();
+                  }}
+                  disabled={isExporting}
+                  className="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1 text-xs font-bold text-white"
+                >
+                  {athletes.map(a => (
+                    <option key={a.id} value={a.id}>{a.name}</option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            {scope === 'group' && groups.length > 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[11px] font-bold text-slate-400 uppercase flex items-center gap-1.5">
+                  <Users className="w-3.5 h-3.5 text-sky-400" />
+                  <span>Grupo / Cuadrilla:</span>
+                </span>
+                <select
+                  value={selectedGroupId}
+                  onChange={e => {
+                    setSelectedGroupId(e.target.value);
+                    startMsRef.current = performance.now();
+                  }}
+                  disabled={isExporting}
+                  className="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1 text-xs font-bold text-white"
+                >
+                  {groups.map(g => (
+                    <option key={g.id} value={g.id}>{g.name}</option>
+                  ))}
+                </select>
+              </div>
+            )}
+          </div>
 
           {exportDoneMsg && (
             <div className="p-3 rounded-xl bg-emerald-950/35 border border-emerald-500/45 text-xs text-emerald-200 flex items-center gap-2 font-bold">

@@ -1,7 +1,8 @@
 // src/components/achievements/AchievementsView.jsx
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { useApp } from '../../context/AppContext';
 import { isSameExercise } from '../../utils/vbtAnalysis';
+import { toLocalISODate } from '../../utils/dateUtils';
 import {
   RANK_TIERS,
   ACHIEVEMENT_CATEGORIES,
@@ -50,8 +51,9 @@ export const AchievementsView = () => {
 
   // Leaderboard states
   const [leaderboardMode, setLeaderboardMode] = useState('rank'); // 'rank' | 'absolute' | 'relative'
-  const [leaderboardExercise, setLeaderboardExercise] = useState('Sentadilla (Squat)');
+  const [leaderboardExercise, setLeaderboardExercise] = useState('');
   const [leaderboardGroupFilter, setLeaderboardGroupFilter] = useState('all');
+  const [leaderboardPeriod, setLeaderboardPeriod] = useState('90d'); // '90d' | 'year' | 'all'
 
   const currentAthlete = athletes.find(a => a.id === selectedAthleteId) || athletes[0] || null;
 
@@ -76,31 +78,135 @@ export const AchievementsView = () => {
     });
   }, [currentSummary, selectedCategory, showOnlyUnlocked]);
 
-  const getStrict1RM = (athleteId, targetExercise) => {
+  const leaderboardPool = useMemo(() => {
+    return leaderboardGroupFilter === 'all'
+      ? athletes
+      : athletes.filter(a => getAthleteGroups(a).some(g => g.id === leaderboardGroupFilter));
+  }, [athletes, leaderboardGroupFilter, getAthleteGroups]);
+
+  const periodCutoffISO = useMemo(() => {
+    if (leaderboardPeriod === 'all') return '';
+    const now = new Date();
+    if (leaderboardPeriod === '90d') {
+      const d = new Date(now);
+      d.setDate(d.getDate() - 90);
+      return toLocalISODate(d);
+    }
+    return `${now.getFullYear()}-01-01`;
+  }, [leaderboardPeriod]);
+
+  // Solo ejercicios que realmente tienen registros para los atletas del grupo/gimnasio en la ventana seleccionada
+  const recordedExercises = useMemo(() => {
+    const poolIds = new Set(leaderboardPool.map(a => a.id));
+    const exMap = new Map(); // canonicalKey -> { name, athleteIds: Set }
+
+    (rmRecords || []).forEach(r => {
+      if (!poolIds.has(r.userId) || !(Number(r.weight) > 0)) return;
+      if (periodCutoffISO) {
+        const iso = toLocalISODate(r.date);
+        if (!iso || iso < periodCutoffISO) return;
+      }
+      const rawName = String(r.exercise || '').trim();
+      if (!rawName) return;
+
+      // Agrupar sinónimos bajo el mismo ejercicio
+      let matchedKey = null;
+      for (const [k, entry] of exMap.entries()) {
+        if (isSameExercise(entry.name, rawName)) {
+          matchedKey = k;
+          break;
+        }
+      }
+      if (!matchedKey) {
+        matchedKey = rawName.toLowerCase();
+        exMap.set(matchedKey, { name: rawName, athleteIds: new Set(), isJump: false });
+      }
+      exMap.get(matchedKey).athleteIds.add(r.userId);
+    });
+
+    // Incluir Salto CMJ solo si hay registros reales de CMJ en powerRecords
+    const cmjAthletes = new Set();
+    (powerRecords || []).forEach(r => {
+      if (!poolIds.has(r.userId)) return;
+      if (periodCutoffISO) {
+        const iso = toLocalISODate(r.date);
+        if (!iso || iso < periodCutoffISO) return;
+      }
+      const cmjVal = Number(r.cmjCm || 0);
+      const ex = (r.exercise || '').toLowerCase();
+      const isCmj =
+        cmjVal > 0 ||
+        ((ex.includes('cmj') || ex.includes('contramovimiento')) &&
+          !ex.includes('horizontal') && !ex.includes('cajón') && !ex.includes('cajon') &&
+          !ex.includes('box') && !ex.includes('drop') && !ex.includes('abalakov') && !/\bsj\b/.test(ex) &&
+          Number(r.distance) > 0);
+      if (isCmj) cmjAthletes.add(r.userId);
+    });
+
+    const list = Array.from(exMap.values()).map(e => ({
+      value: e.name,
+      label: `${e.name} (${e.athleteIds.size})`,
+      count: e.athleteIds.size,
+      isJump: false
+    }));
+
+    if (cmjAthletes.size > 0) {
+      list.push({
+        value: 'Salto CMJ',
+        label: `Salto CMJ (${cmjAthletes.size})`,
+        count: cmjAthletes.size,
+        isJump: true
+      });
+    }
+
+    return list.sort((a, b) => b.count - a.count || a.value.localeCompare(b.value, 'es'));
+  }, [leaderboardPool, rmRecords, powerRecords, periodCutoffISO]);
+
+  // Mantener siempre seleccionado un ejercicio existente con registros
+  useEffect(() => {
+    if (recordedExercises.length === 0) {
+      if (leaderboardExercise !== '') setLeaderboardExercise('');
+      return;
+    }
+    const stillValid = recordedExercises.some(e => e.value === leaderboardExercise);
+    if (!stillValid) {
+      setLeaderboardExercise(recordedExercises[0].value);
+    }
+  }, [recordedExercises, leaderboardExercise]);
+
+  const getStrict1RM = (athleteId, targetExercise, cutoff = '') => {
     return rmRecords
-      .filter(r => r.userId === athleteId && isSameExercise(r.exercise, targetExercise))
+      .filter(r => {
+        if (r.userId !== athleteId || !isSameExercise(r.exercise, targetExercise)) return false;
+        if (cutoff) {
+          const iso = toLocalISODate(r.date);
+          if (!iso || iso < cutoff) return false;
+        }
+        return true;
+      })
       .reduce((max, r) => Math.max(max, Number(r.weight) || 0), 0);
   };
 
-  const getStrictCMJ = (athleteId) => {
+  const getStrictCMJ = (athleteId, cutoff = '') => {
     return powerRecords
       .filter(r => {
         if (r.userId !== athleteId) return false;
+        if (cutoff) {
+          const iso = toLocalISODate(r.date);
+          if (!iso || iso < cutoff) return false;
+        }
+        if (Number(r.cmjCm) > 0) return true;
         const ex = (r.exercise || '').toLowerCase();
         if (ex.includes('horizontal') || ex.includes('cajón') || ex.includes('cajon') || ex.includes('box') || ex.includes('drop') || ex.includes('abalakov') || /\bsj\b/.test(ex)) {
           return false;
         }
         return ex.includes('cmj') || ex.includes('contramovimiento');
       })
-      .reduce((max, r) => Math.max(max, Number(r.distance) || 0), 0);
+      .reduce((max, r) => Math.max(max, Number(r.cmjCm || r.distance) || 0), 0);
   };
 
   const leaderboardList = useMemo(() => {
-    const pool = leaderboardGroupFilter === 'all'
-      ? athletes
-      : athletes.filter(a => getAthleteGroups(a).some(g => g.id === leaderboardGroupFilter));
-
-    return pool
+    return leaderboardPool
       .map(a => {
         const ach = allAthletesAchievements.get(a.id);
         const rankObj = ach?.rank?.current || RANK_TIERS[0];
@@ -111,22 +217,34 @@ export const AchievementsView = () => {
             rank: rankObj,
             value: ach?.xp || 0,
             displayValue: `${ach?.xp || 0} XP`,
-            subText: `${rankObj.name} • ${ach?.unlockedCount || 0}/${ach?.totalCount || 0} logros`
+            subText: `${rankObj.name} • ${ach?.unlockedCount || 0}/${ach?.totalCount || 0} logros`,
+            historicalHigher: null
           };
         }
 
-        const isJump = leaderboardExercise.includes('CMJ');
-        const raw = isJump ? getStrictCMJ(a.id) : getStrict1RM(a.id, leaderboardExercise);
+        if (!leaderboardExercise) {
+          return { athlete: a, rank: rankObj, value: 0, displayValue: '0', subText: '', historicalHigher: null };
+        }
+
+        const isJump = leaderboardExercise === 'Salto CMJ';
+        const raw = isJump
+          ? getStrictCMJ(a.id, periodCutoffISO)
+          : getStrict1RM(a.id, leaderboardExercise, periodCutoffISO);
+        const histRaw = periodCutoffISO
+          ? (isJump ? getStrictCMJ(a.id, '') : getStrict1RM(a.id, leaderboardExercise, ''))
+          : raw;
         const bw = parseFloat(a.weight) || 0;
 
         if (leaderboardMode === 'relative' && !isJump) {
           const rel = bw > 0 && raw > 0 ? raw / bw : 0;
+          const histRel = bw > 0 && histRaw > 0 ? histRaw / bw : 0;
           return {
             athlete: a,
             rank: rankObj,
             value: rel,
             displayValue: rel > 0 ? `${rel.toFixed(2)}x BW` : '0',
-            subText: raw > 0 ? `${raw} kg (${bw} kg BW)` : ''
+            subText: raw > 0 ? `${raw} kg (${bw} kg BW)` : '',
+            historicalHigher: periodCutoffISO && histRel > rel + 0.01 ? `${histRel.toFixed(2)}x BW` : null
           };
         }
 
@@ -135,12 +253,13 @@ export const AchievementsView = () => {
           rank: rankObj,
           value: raw,
           displayValue: isJump ? `${raw} cm` : `${raw} kg`,
-          subText: !isJump && bw > 0 && raw > 0 ? `${(raw / bw).toFixed(2)}x BW` : ''
+          subText: !isJump && bw > 0 && raw > 0 ? `${(raw / bw).toFixed(2)}x BW` : '',
+          historicalHigher: periodCutoffISO && histRaw > raw + 0.01 ? (isJump ? `${histRaw} cm` : `${histRaw} kg`) : null
         };
       })
       .filter(x => (leaderboardMode === 'rank' ? true : x.value > 0))
       .sort((a, b) => b.value - a.value);
-  }, [athletes, leaderboardGroupFilter, leaderboardMode, leaderboardExercise, allAthletesAchievements, rmRecords, powerRecords, getAthleteGroups]);
+  }, [leaderboardPool, leaderboardMode, leaderboardExercise, periodCutoffISO, allAthletesAchievements, rmRecords, powerRecords]);
 
   const handleTestCelebration = () => {
     if (!currentAthlete || !currentSummary) return;
@@ -457,11 +576,36 @@ export const AchievementsView = () => {
         {/* Columna Derecha: Leaderboard del Equipo */}
         <div className="lg:col-span-5 bg-slate-900 border border-slate-800 rounded-2xl p-5 sm:p-6 space-y-4">
           <div className="space-y-3 pb-4 border-b border-slate-800">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-lg font-bold text-white flex items-center gap-2">
                 <Award className="w-5 h-5 text-red-500" />
                 <span>Leaderboard del Equipo</span>
               </h3>
+
+              {leaderboardMode !== 'rank' && (
+                <div className="inline-flex items-center bg-slate-950 border border-slate-800 rounded-xl p-0.5 gap-0.5">
+                  {[
+                    { id: '90d', label: '90d' },
+                    { id: 'year', label: 'Año' },
+                    { id: 'all', label: 'Hist.' }
+                  ].map(p => (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() => setLeaderboardPeriod(p.id)}
+                      className={`px-2 py-1 rounded-lg text-[10px] font-black transition-all ${
+                        leaderboardPeriod === p.id
+                          ? p.id === 'all'
+                            ? 'bg-amber-500 text-slate-950'
+                            : 'bg-sky-600 text-white'
+                          : 'text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      {p.label}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
 
             {/* Selector de modo: Rangos / 1RM kg / Relativo x BW */}
@@ -504,15 +648,16 @@ export const AchievementsView = () => {
                 <select
                   value={leaderboardExercise}
                   onChange={e => setLeaderboardExercise(e.target.value)}
-                  className="bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white font-semibold focus:outline-none focus:ring-2 focus:ring-red-500"
+                  disabled={recordedExercises.length === 0}
+                  className="bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white font-semibold focus:outline-none focus:ring-2 focus:ring-red-500 disabled:opacity-60"
                 >
-                  <option value="Sentadilla (Squat)">Sentadilla Posterior</option>
-                  <option value="Sentadilla Anterior (Front Squat)">Sentadilla Anterior</option>
-                  <option value="Press Banca (Bench Press)">Press Banca</option>
-                  <option value="Peso Muerto (Deadlift)">Peso Muerto</option>
-                  <option value="Arranque (Snatch)">Arranque (Snatch)</option>
-                  <option value="Cargada (Clean)">Cargada (Clean)</option>
-                  <option value="Salto CMJ">Salto CMJ</option>
+                  {recordedExercises.length === 0 ? (
+                    <option value="">Sin ejercicios registrados en este período</option>
+                  ) : (
+                    recordedExercises.map(ex => (
+                      <option key={ex.value} value={ex.value}>{ex.label}</option>
+                    ))
+                  )}
                 </select>
               )}
             </div>
@@ -574,9 +719,16 @@ export const AchievementsView = () => {
                     </div>
                   </div>
 
-                  <span className="font-mono font-black text-sm text-white shrink-0">
-                    {item.displayValue}
-                  </span>
+                  <div className="text-right shrink-0">
+                    <span className="font-mono font-black text-sm text-white block">
+                      {item.displayValue}
+                    </span>
+                    {item.historicalHigher && (
+                      <span className="text-[10px] font-mono text-slate-400 block" title="Récord histórico máximo (para siempre)">
+                        Hist: {item.historicalHigher}
+                      </span>
+                    )}
+                  </div>
                 </button>
               ))
             )}
