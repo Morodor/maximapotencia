@@ -87,6 +87,8 @@ export const SessionExecutionModal = ({ session, isOpen, onClose }) => {
   const [dailyMaxInputs, setDailyMaxInputs] = useState({});
   const [mdBaseMode, setMdBaseMode] = useState({}); // { [exKey]: 'last_md' | 'hist_1rm' }
   const [teamMdInputs, setTeamMdInputs] = useState({});
+  const [teamRepsInputs, setTeamRepsInputs] = useState({});
+  const [teamActiveExKey, setTeamActiveExKey] = useState('');
   const [actualWeightInputs, setActualWeightInputs] = useState({});
   const [restSecondsLeft, setRestSecondsLeft] = useState(0);
   const [restTimerRunning, setRestTimerRunning] = useState(false);
@@ -265,14 +267,16 @@ export const SessionExecutionModal = ({ session, isOpen, onClose }) => {
     return { weight: Number(top.weight), date: top.date };
   };
 
-  // Lista de ejercicios de Máximo Diario (MD) detectados en esta sesión (siempre antes del return condicional)
-  const sessionDailyMaxExercises = useMemo(() => {
+  // Lista de TODOS los ejercicios de la sesión para registrar MD / Peso (kg) por atleta presente
+  // (funciona aunque no tengan 1RM previo o se haya trabajado en kg libres sin progresión por defecto)
+  const sessionAllExercises = useMemo(() => {
     if (!session) return [];
     const blks = Array.isArray(session.blocks) ? session.blocks : [];
     const sessionLooksBulgarian = /b[uú]lgaro|m[aá]ximo\s+diario|\bMD\b/i.test(
       `${session?.title || ''} ${session?.notes || ''}`
     );
-    const list = [];
+    const mdList = [];
+    const otherList = [];
     blks.forEach((block, idx) => {
       const blockKey = block.id || `blk_${idx}`;
       const pct = Number(block.percentage) || 0;
@@ -282,16 +286,28 @@ export const SessionExecutionModal = ({ session, isOpen, onClose }) => {
         /m[aá]ximo\s+diario|\bMD\b|b[uú]lgaro/i.test(block.notes || '') ||
         (sessionLooksBulgarian && pct >= 85)
       );
-      if (!isMD) return;
       const exList = (Array.isArray(block.exercises) ? block.exercises : (block.exercises ? [block.exercises] : []))
         .map(normalizeExerciseName)
         .filter(Boolean);
       exList.forEach((exName, eIdx) => {
-        list.push({ exKey: `${blockKey}_${eIdx}`, exName });
+        const item = { exKey: `${blockKey}_${eIdx}`, exName, isMD };
+        if (isMD) mdList.push(item);
+        else otherList.push(item);
       });
     });
-    return list;
+    return [...mdList, ...otherList];
   }, [session]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    if (sessionAllExercises.length > 0) {
+      setTeamActiveExKey(prev =>
+        sessionAllExercises.some(e => e.exKey === prev) ? prev : sessionAllExercises[0].exKey
+      );
+    } else {
+      setTeamActiveExKey('');
+    }
+  }, [isOpen, session?.id, sessionAllExercises]);
 
   if (!isOpen || !session) return null;
 
@@ -484,31 +500,44 @@ export const SessionExecutionModal = ({ session, isOpen, onClose }) => {
     }
   };
 
-  const handleSaveAthleteTeamMD = async (ath, exKey, exName, weightKg) => {
+  const handleSaveAthleteTeamMD = async (ath, exKey, exName, weightKg, repsCount = 1) => {
     if (!ath?.id || !addRMRecord || !weightKg || weightKg <= 0) return;
     const busyKey = `team_md_${ath.id}_${exKey}`;
     setBusyId(busyKey);
     try {
+      const reps = Math.max(1, parseInt(repsCount, 10) || 1);
+      const effective1RM = reps > 1
+        ? Math.round((weightKg * (1 + reps / 30)) * 2) / 2
+        : weightKg;
       const best1RM = getBest1RM(ath.id, exName);
-      const isPR = best1RM === 0 || weightKg > best1RM;
-      const pctOf1RM = best1RM > 0 ? Math.round((weightKg / best1RM) * 1000) / 10 : 100;
+      const isPR = best1RM === 0 || effective1RM > best1RM;
+      const pctOf1RM = best1RM > 0 ? Math.round((effective1RM / best1RM) * 1000) / 10 : 100;
+      const recordDate = sessionDateISO || toLocalISODate(new Date());
+
       await addRMRecord({
         userId: ath.id,
         exercise: exName,
-        weight: weightKg,
-        date: toLocalISODate(new Date()),
-        notes: isPR
-          ? `Nuevo 1RM en Máximo Diario (${session.title || 'Sesión'})`
-          : `Máximo Diario (MD: ${pctOf1RM}% del 1RM histórico — ${session.title || 'Sesión'})`
+        weight: effective1RM,
+        date: recordDate,
+        isDailyMaxRecord: true,
+        notes: reps > 1
+          ? `Máximo Diario (${weightKg} kg × ${reps} reps ≈ ${effective1RM} kg · ${session.title || 'Sesión'})`
+          : isPR
+            ? `Nuevo 1RM en Máximo Diario (${session.title || 'Sesión'})`
+            : `Máximo Diario (MD: ${pctOf1RM}% del 1RM histórico — ${session.title || 'Sesión'})`
       });
       const existing = completionsMap[ath.id];
       const allBlockKeys = blocks.map((b, idx) => b.id || `blk_${idx}`);
       const nextMdMap = { ...(existing?.dailyMaxByExercise || {}), [exKey]: String(weightKg) };
+      const nextActualMap = {
+        ...(existing?.actualWeightsByExercise || {}),
+        [exName.toLowerCase()]: String(weightKg)
+      };
       await toggleSessionCompletion(session.id, ath.id, {
         status: 'completed',
         completed: true,
         justified: false,
-        completedDate: existing?.completedDate || toLocalISODate(new Date()),
+        completedDate: existing?.completedDate || recordDate,
         completedBlocks:
           Array.isArray(existing?.completedBlocks) && existing.completedBlocks.length > 0
             ? existing.completedBlocks
@@ -516,9 +545,32 @@ export const SessionExecutionModal = ({ session, isOpen, onClose }) => {
         sRpe: existing?.sRpe || null,
         notes: existing?.notes || '',
         dailyMaxByExercise: nextMdMap,
-        actualWeightsByExercise: existing?.actualWeightsByExercise || {},
+        actualWeightsByExercise: nextActualMap,
         silent: true
       });
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleSaveAllTeamMDs = async (targetEx) => {
+    if (!targetEx) return;
+    const toSave = sessionAttendees
+      .map(ath => {
+        const mapKey = `${ath.id}__${targetEx.exKey}`;
+        const rawVal = teamMdInputs[mapKey];
+        const numVal = parseFloat(rawVal) || 0;
+        const repsVal = parseInt(teamRepsInputs[mapKey], 10) || 1;
+        return { ath, numVal, repsVal };
+      })
+      .filter(item => item.numVal > 0);
+    if (toSave.length === 0) return;
+
+    setBusyId('save_all_team_md');
+    try {
+      for (const item of toSave) {
+        await handleSaveAthleteTeamMD(item.ath, targetEx.exKey, targetEx.exName, item.numVal, item.repsVal);
+      }
     } finally {
       setBusyId(null);
     }
@@ -1325,6 +1377,62 @@ export const SessionExecutionModal = ({ session, isOpen, onClose }) => {
                 </div>
               </div>
 
+              {/* Selector de Ejercicio + Guardado Masivo de MD / Peso (kg) por Atleta */}
+              {sessionAllExercises.length > 0 && sessionAttendees.length > 0 && (() => {
+                const activeEx =
+                  sessionAllExercises.find(e => e.exKey === teamActiveExKey) || sessionAllExercises[0];
+                const pendingCount = sessionAttendees.filter(ath => {
+                  const raw = teamMdInputs[`${ath.id}__${activeEx.exKey}`];
+                  return parseFloat(raw) > 0;
+                }).length;
+
+                return (
+                  <div className="p-3.5 rounded-xl bg-amber-950/20 border border-amber-500/35 space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <Trophy className="w-4 h-4 text-amber-400 shrink-0" />
+                        <span className="text-xs font-black text-amber-300">
+                          Registrar MD / Peso logrado (kg) por atleta
+                        </span>
+                      </div>
+                      {pendingCount > 0 && (
+                        <button
+                          type="button"
+                          disabled={busyId === 'save_all_team_md'}
+                          onClick={() => handleSaveAllTeamMDs(activeEx)}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-[11px] font-black shadow transition-all active:scale-95 disabled:opacity-50"
+                        >
+                          <Trophy className="w-3.5 h-3.5 shrink-0" />
+                          <span>
+                            {busyId === 'save_all_team_md'
+                              ? 'Guardando todos...'
+                              : `Guardar Todos (${pendingCount})`}
+                          </span>
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-[11px] font-bold text-slate-400">Ejercicio:</span>
+                      <select
+                        value={activeEx.exKey}
+                        onChange={e => setTeamActiveExKey(e.target.value)}
+                        className="flex-1 min-w-[180px] bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs font-bold text-white"
+                      >
+                        {sessionAllExercises.map(ex => (
+                          <option key={ex.exKey} value={ex.exKey}>
+                            {ex.exName}{ex.isMD ? ' (MD)' : ''}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <p className="text-[10px] text-slate-400">
+                      Funciona aunque el atleta no tenga 1RM previo o hayan trabajado en kg libres con distintos pesos.
+                    </p>
+                  </div>
+                );
+              })()}
+
               {sessionAttendees.length === 0 ? (
                 <div className="p-8 text-center bg-slate-950/40 border border-slate-800 rounded-xl text-xs text-slate-400">
                   No hay atletas asignados en esta sede todavía.
@@ -1414,66 +1522,88 @@ export const SessionExecutionModal = ({ session, isOpen, onClose }) => {
                           </div>
                         </div>
 
-                        {/* Carga rápida de Máximo Diario (MD) de este atleta directo desde la vista grupal */}
-                        {sessionDailyMaxExercises.length > 0 && (
-                          <div className="pl-6 pt-2 border-t border-slate-800/80 space-y-1.5">
-                            {sessionDailyMaxExercises.map(({ exKey, exName }) => {
-                              const mapKey = `${ath.id}__${exKey}`;
-                              const savedVal = comp?.dailyMaxByExercise?.[exKey] ?? '';
-                              const rawVal = teamMdInputs[mapKey] !== undefined ? teamMdInputs[mapKey] : savedVal;
-                              const numVal = parseFloat(rawVal) || 0;
-                              const bestAthRM = getBest1RM(ath.id, exName);
-                              const isPR = numVal > 0 && (bestAthRM === 0 || numVal > bestAthRM);
-                              const pctOf1RM = bestAthRM > 0 && numVal > 0 ? Math.round((numVal / bestAthRM) * 1000) / 10 : 0;
-                              const rowBusy = busyId === `team_md_${ath.id}_${exKey}`;
+                        {/* Carga rápida de Máximo Diario (MD) / Peso real (kg) del ejercicio elegido */}
+                        {sessionAllExercises.length > 0 && (() => {
+                          const targetEx =
+                            sessionAllExercises.find(e => e.exKey === teamActiveExKey) || sessionAllExercises[0];
+                          const { exKey, exName } = targetEx;
+                          const mapKey = `${ath.id}__${exKey}`;
+                          const savedVal = comp?.dailyMaxByExercise?.[exKey] ?? comp?.actualWeightsByExercise?.[exName.toLowerCase()] ?? '';
+                          const rawVal = teamMdInputs[mapKey] !== undefined ? teamMdInputs[mapKey] : savedVal;
+                          const rawReps = teamRepsInputs[mapKey] !== undefined ? teamRepsInputs[mapKey] : '1';
+                          const numVal = parseFloat(rawVal) || 0;
+                          const numReps = Math.max(1, parseInt(rawReps, 10) || 1);
+                          const est1RM = numVal > 0 && numReps > 1 ? Math.round((numVal * (1 + numReps / 30)) * 2) / 2 : numVal;
+                          const bestAthRM = getBest1RM(ath.id, exName);
+                          const isFirstRM = bestAthRM === 0;
+                          const isPR = est1RM > 0 && (isFirstRM || est1RM > bestAthRM);
+                          const pctOf1RM = bestAthRM > 0 && est1RM > 0 ? Math.round((est1RM / bestAthRM) * 1000) / 10 : 0;
+                          const rowBusy = busyId === `team_md_${ath.id}_${exKey}`;
 
-                              return (
-                                <div key={mapKey} className="flex flex-wrap items-center gap-2 text-[11px]">
-                                  <span className="font-bold text-amber-300 truncate max-w-[180px]" title={exName}>
-                                    MD {exName}:
+                          return (
+                            <div className="pl-2 sm:pl-6 pt-2 border-t border-slate-800/80 flex flex-wrap items-center gap-2 text-[11px]">
+                              <span className="font-bold text-amber-300 truncate max-w-[150px]" title={exName}>
+                                {exName}:
+                              </span>
+                              <div className="flex items-center gap-1">
+                                <input
+                                  type="number"
+                                  step="0.5"
+                                  min="1"
+                                  value={rawVal}
+                                  onChange={e =>
+                                    setTeamMdInputs(prev => ({ ...prev, [mapKey]: e.target.value }))
+                                  }
+                                  placeholder={bestAthRM > 0 ? `1RM ${bestAthRM}` : 'kg hoy'}
+                                  className="w-20 bg-slate-900 border border-amber-500/40 rounded-lg px-2 py-1 text-xs font-mono font-bold text-white text-center"
+                                />
+                                <span className="text-[10px] text-slate-400 font-bold">kg ×</span>
+                                <input
+                                  type="number"
+                                  min="1"
+                                  max="15"
+                                  value={rawReps}
+                                  onChange={e =>
+                                    setTeamRepsInputs(prev => ({ ...prev, [mapKey]: e.target.value }))
+                                  }
+                                  className="w-12 bg-slate-900 border border-slate-700 rounded-lg px-1.5 py-1 text-xs font-mono font-bold text-white text-center"
+                                  title="Repeticiones logradas con ese peso (1 = Máximo Diario / 1RM directo)"
+                                />
+                                <span className="text-[10px] text-slate-400">rep</span>
+                              </div>
+
+                              {numVal > 0 && (
+                                <span className="text-[10px] font-mono text-emerald-300 font-bold">
+                                  {numReps > 1 ? `≈${est1RM}kg` : `90%: ${roundToPlate(numVal * 0.9, 2.5)}kg`}
+                                </span>
+                              )}
+
+                              {numVal > 0 && (
+                                <button
+                                  type="button"
+                                  disabled={rowBusy}
+                                  onClick={() => handleSaveAthleteTeamMD(ath, exKey, exName, numVal, numReps)}
+                                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10px] font-black transition-all active:scale-95 disabled:opacity-50 ${
+                                    isPR
+                                      ? 'bg-amber-500 hover:bg-amber-400 text-slate-950'
+                                      : 'bg-sky-600 hover:bg-sky-500 text-white'
+                                  }`}
+                                >
+                                  <Trophy className="w-3 h-3 shrink-0" />
+                                  <span>
+                                    {rowBusy
+                                      ? 'Guardando...'
+                                      : isFirstRM
+                                        ? 'Guardar 1er RM/MD'
+                                        : isPR
+                                          ? 'Guardar PR'
+                                          : `Guardar MD (${pctOf1RM}%)`}
                                   </span>
-                                  <input
-                                    type="number"
-                                    step="0.5"
-                                    min="1"
-                                    value={rawVal}
-                                    onChange={e =>
-                                      setTeamMdInputs(prev => ({ ...prev, [mapKey]: e.target.value }))
-                                    }
-                                    placeholder={bestAthRM > 0 ? `1RM ${bestAthRM}` : 'kg'}
-                                    className="w-20 bg-slate-900 border border-amber-500/40 rounded-lg px-2 py-1 text-xs font-mono font-bold text-white text-center"
-                                  />
-                                  {numVal > 0 && (
-                                    <span className="text-[10px] font-mono text-emerald-300 font-bold">
-                                      90%: {roundToPlate(numVal * 0.9, 2.5)}kg
-                                    </span>
-                                  )}
-                                  {numVal > 0 && (
-                                    <button
-                                      type="button"
-                                      disabled={rowBusy}
-                                      onClick={() => handleSaveAthleteTeamMD(ath, exKey, exName, numVal)}
-                                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10px] font-black transition-all active:scale-95 disabled:opacity-50 ${
-                                        isPR
-                                          ? 'bg-amber-500 hover:bg-amber-400 text-slate-950'
-                                          : 'bg-sky-600 hover:bg-sky-500 text-white'
-                                      }`}
-                                    >
-                                      <Trophy className="w-3 h-3 shrink-0" />
-                                      <span>
-                                        {rowBusy
-                                          ? 'Guardando...'
-                                          : isPR
-                                            ? 'Guardar PR'
-                                            : `Guardar MD (${pctOf1RM}%)`}
-                                      </span>
-                                    </button>
-                                  )}
-                                </div>
-                              );
-                            })}
-                          </div>
-                        )}
+                                </button>
+                              )}
+                            </div>
+                          );
+                        })()}
                       </div>
                     );
                   })}
