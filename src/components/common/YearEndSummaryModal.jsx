@@ -12,7 +12,9 @@ import {
   Award,
   Users,
   Building2,
-  User
+  User,
+  Volume2,
+  VolumeX
 } from 'lucide-react';
 import { toLocalISODate } from '../../utils/dateUtils';
 
@@ -37,6 +39,114 @@ export function getYearEndSeasonInfo(now = new Date()) {
 const CANVAS_W = 720;
 const CANVAS_H = 1280;
 const TOTAL_DURATION_SEC = 15; // 5 escenas x 3s
+
+/**
+ * Sintetiza una pista musical motivacional estilo "Sports Highlight / Synth Uplifting" (~120 BPM)
+ * 100% offline con Web Audio API (sin derechos de autor y 0 KB extra en el APK).
+ * Se puede enrutar tanto a los altavoces (vista previa) como a MediaStreamAudioDestinationNode (video exportado).
+ */
+function scheduleYearEndMusic(ctx, targetNode, startTime, durationSec = TOTAL_DURATION_SEC) {
+  const master = ctx.createGain();
+  master.gain.setValueAtTime(0.001, startTime);
+  master.gain.linearRampToValueAtTime(0.32, startTime + 0.6);
+  master.gain.setValueAtTime(0.32, Math.max(startTime + 0.7, startTime + durationSec - 1.4));
+  master.gain.linearRampToValueAtTime(0.001, startTime + durationSec);
+  master.connect(targetNode);
+
+  // Progresión épica optimista (C mayor / Am / F / G — 4 compases x 2s, cicla suavemente)
+  const chords = [
+    { bass: 130.81, notes: [261.63, 329.63, 392.0, 523.25] }, // C
+    { bass: 110.0,  notes: [220.0, 261.63, 329.63, 440.0] },  // Am
+    { bass: 87.31,  notes: [174.61, 220.0, 261.63, 349.23] }, // F
+    { bass: 98.0,   notes: [196.0, 246.94, 293.66, 392.0] }   // G
+  ];
+
+  const beatSec = 0.5; // 120 BPM
+  const totalBeats = Math.ceil(durationSec / beatSec);
+
+  for (let b = 0; b < totalBeats; b++) {
+    const t = startTime + b * beatSec;
+    if (t >= startTime + durationSec) break;
+    const chord = chords[Math.floor(b / 4) % chords.length];
+
+    // 1) Bombo suave estilo synth-pop en cada pulso
+    const kickOsc = ctx.createOscillator();
+    const kickGain = ctx.createGain();
+    kickOsc.type = 'sine';
+    kickOsc.frequency.setValueAtTime(125, t);
+    kickOsc.frequency.exponentialRampToValueAtTime(42, t + 0.14);
+    kickGain.gain.setValueAtTime(0.45, t);
+    kickGain.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+    kickOsc.connect(kickGain);
+    kickGain.connect(master);
+    kickOsc.start(t);
+    kickOsc.stop(t + 0.18);
+
+    // 2) Bajo pulsante en corcheas
+    for (let sub = 0; sub < 2; sub++) {
+      const st = t + sub * (beatSec / 2);
+      if (st >= startTime + durationSec) break;
+      const bassOsc = ctx.createOscillator();
+      const bassFilter = ctx.createBiquadFilter();
+      const bassGain = ctx.createGain();
+      bassOsc.type = 'triangle';
+      bassOsc.frequency.setValueAtTime(chord.bass, st);
+      bassFilter.type = 'lowpass';
+      bassFilter.frequency.setValueAtTime(420, st);
+      bassGain.gain.setValueAtTime(0.001, st);
+      bassGain.gain.linearRampToValueAtTime(sub === 0 ? 0.24 : 0.16, st + 0.02);
+      bassGain.gain.exponentialRampToValueAtTime(0.001, st + 0.22);
+      bassOsc.connect(bassFilter);
+      bassFilter.connect(bassGain);
+      bassGain.connect(master);
+      bassOsc.start(st);
+      bassOsc.stop(st + 0.24);
+    }
+
+    // 3) Pad cálido al inicio de cada acorde (cada 4 pulsos)
+    if (b % 4 === 0) {
+      const padDur = Math.min(beatSec * 4, startTime + durationSec - t);
+      chord.notes.slice(0, 3).forEach((freq) => {
+        const osc = ctx.createOscillator();
+        const filter = ctx.createBiquadFilter();
+        const gain = ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(freq, t);
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(950, t);
+        gain.gain.setValueAtTime(0.001, t);
+        gain.gain.linearRampToValueAtTime(0.055, t + 0.25);
+        gain.gain.setValueAtTime(0.055, Math.max(t + 0.3, t + padDur - 0.3));
+        gain.gain.linearRampToValueAtTime(0.001, t + padDur);
+        osc.connect(filter);
+        filter.connect(gain);
+        gain.connect(master);
+        osc.start(t);
+        osc.stop(t + padDur + 0.05);
+      });
+    }
+
+    // 4) Arpegio brillante ascendente (cada semicorchea / corchea)
+    for (let step = 0; step < 2; step++) {
+      const at = t + step * (beatSec / 2);
+      if (at >= startTime + durationSec) break;
+      const noteFreq = chord.notes[(b * 2 + step) % chord.notes.length] * (b >= 24 ? 2 : 1);
+      const arpOsc = ctx.createOscillator();
+      const arpGain = ctx.createGain();
+      arpOsc.type = 'sine';
+      arpOsc.frequency.setValueAtTime(noteFreq, at);
+      arpGain.gain.setValueAtTime(0.001, at);
+      arpGain.gain.linearRampToValueAtTime(0.11, at + 0.015);
+      arpGain.gain.exponentialRampToValueAtTime(0.001, at + 0.22);
+      arpOsc.connect(arpGain);
+      arpGain.connect(master);
+      arpOsc.start(at);
+      arpOsc.stop(at + 0.24);
+    }
+  }
+
+  return master;
+}
 
 function easeOutCubic(t) {
   const c = Math.max(0, Math.min(1, t));
@@ -405,6 +515,7 @@ export const YearEndSummaryModal = ({
   const [selectedAthleteId, setSelectedAthleteId] = useState(defaultAthleteId || athletes[0]?.id || '');
   const [selectedGroupId, setSelectedGroupId] = useState(groups[0]?.id || '');
   const [isPlaying, setIsPlaying] = useState(true);
+  const [musicEnabled, setMusicEnabled] = useState(true);
   const [isExporting, setIsExporting] = useState(false);
   const [exportProgress, setExportProgress] = useState(0);
   const [exportDoneMsg, setExportDoneMsg] = useState('');
@@ -412,16 +523,42 @@ export const YearEndSummaryModal = ({
   const canvasRef = useRef(null);
   const rafRef = useRef(null);
   const startMsRef = useRef(0);
+  const previewAudioCtxRef = useRef(null);
+
+  const stopPreviewAudio = useCallback(() => {
+    if (previewAudioCtxRef.current) {
+      try { previewAudioCtxRef.current.close(); } catch (_) {}
+      previewAudioCtxRef.current = null;
+    }
+  }, []);
+
+  const startPreviewAudio = useCallback(() => {
+    stopPreviewAudio();
+    if (!musicEnabled) return;
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      previewAudioCtxRef.current = ctx;
+      scheduleYearEndMusic(ctx, ctx.destination, ctx.currentTime + 0.05, TOTAL_DURATION_SEC);
+    } catch (_) {}
+  }, [musicEnabled, stopPreviewAudio]);
 
   useEffect(() => {
-    if (isOpen) {
-      setSelectedAthleteId(defaultAthleteId || athletes[0]?.id || '');
-      if (groups.length > 0 && !selectedGroupId) setSelectedGroupId(groups[0].id);
-      setIsPlaying(true);
-      setExportDoneMsg('');
-      startMsRef.current = performance.now();
+    if (!isOpen) {
+      stopPreviewAudio();
+      return;
     }
-  }, [isOpen, defaultAthleteId, athletes, groups]);
+    setSelectedAthleteId(defaultAthleteId || athletes[0]?.id || '');
+    if (groups.length > 0 && !selectedGroupId) setSelectedGroupId(groups[0].id);
+    setIsPlaying(true);
+    setExportDoneMsg('');
+    startMsRef.current = performance.now();
+  }, [isOpen, defaultAthleteId, athletes, groups, stopPreviewAudio]);
+
+  useEffect(() => {
+    return () => stopPreviewAudio();
+  }, [stopPreviewAudio]);
 
   const athlete = useMemo(
     () => athletes.find(a => a.id === selectedAthleteId) || athletes[0] || null,
@@ -646,7 +783,7 @@ export const YearEndSummaryModal = ({
     };
   }, [isOpen, isPlaying, isExporting, yearStats]);
 
-  // Exportar video animado completo (.webm / .mp4)
+  // Exportar video animado completo (.webm / .mp4) CON pista musical integrada
   const handleExportVideo = useCallback(async () => {
     const canvas = canvasRef.current;
     if (!canvas || isExporting) return;
@@ -656,23 +793,47 @@ export const YearEndSummaryModal = ({
       return;
     }
 
+    stopPreviewAudio();
     setIsExporting(true);
     setExportProgress(0);
     setExportDoneMsg('');
     if (rafRef.current) cancelAnimationFrame(rafRef.current);
 
+    let exportAudioCtx = null;
     try {
-      const stream = canvas.captureStream(30);
+      const videoStream = canvas.captureStream(30);
+      let combinedStream = videoStream;
+
+      // Mezclar música de fondo sintética directamente en el stream del video exportado
+      if (musicEnabled) {
+        try {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) {
+            exportAudioCtx = new AudioCtx();
+            const audioDest = exportAudioCtx.createMediaStreamDestination();
+            scheduleYearEndMusic(exportAudioCtx, audioDest, exportAudioCtx.currentTime + 0.05, TOTAL_DURATION_SEC);
+            // También permitir escuchar suavemente mientras se exporta
+            scheduleYearEndMusic(exportAudioCtx, exportAudioCtx.destination, exportAudioCtx.currentTime + 0.05, TOTAL_DURATION_SEC);
+            combinedStream = new MediaStream([
+              ...videoStream.getVideoTracks(),
+              ...audioDest.stream.getAudioTracks()
+            ]);
+          }
+        } catch (_) {
+          combinedStream = videoStream;
+        }
+      }
+
       const mimeCandidates = [
-        'video/mp4;codecs=avc1',
-        'video/webm;codecs=vp9',
-        'video/webm;codecs=vp8',
+        'video/mp4;codecs=avc1,mp4a.40.2',
+        'video/webm;codecs=vp9,opus',
+        'video/webm;codecs=vp8,opus',
         'video/webm'
       ];
       const mimeType = mimeCandidates.find(m => MediaRecorder.isTypeSupported(m)) || 'video/webm';
       const ext = mimeType.includes('mp4') ? 'mp4' : 'webm';
       const chunks = [];
-      const recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 3500000 });
+      const recorder = new MediaRecorder(combinedStream, { mimeType, videoBitsPerSecond: 3500000 });
 
       const recordingDone = new Promise((resolve) => {
         recorder.ondataavailable = (ev) => {
@@ -703,6 +864,9 @@ export const YearEndSummaryModal = ({
 
       recorder.stop();
       await recordingDone;
+      if (exportAudioCtx) {
+        try { exportAudioCtx.close(); } catch (_) {}
+      }
 
       const blob = new Blob(chunks, { type: mimeType });
       const url = URL.createObjectURL(blob);
@@ -715,14 +879,17 @@ export const YearEndSummaryModal = ({
       document.body.removeChild(a);
       setTimeout(() => URL.revokeObjectURL(url), 4000);
 
-      setExportDoneMsg(`Video descargado (Resumen_${yearStats.summaryYear}_${safeName}.${ext}). ¡Listo para compartir!`);
+      setExportDoneMsg(`Video ${musicEnabled ? 'con música ' : ''}descargado (Resumen_${yearStats.summaryYear}_${safeName}.${ext}). ¡Listo para compartir!`);
     } catch (err) {
+      if (exportAudioCtx) {
+        try { exportAudioCtx.close(); } catch (_) {}
+      }
       setExportDoneMsg('No se pudo grabar video en este navegador; usa «Guardar Imagen» como alternativa.');
     } finally {
       setIsExporting(false);
       setIsPlaying(true);
     }
-  }, [isExporting, yearStats]);
+  }, [isExporting, musicEnabled, stopPreviewAudio, yearStats]);
 
   const handleDownloadPng = () => {
     const canvas = canvasRef.current;
@@ -879,27 +1046,69 @@ export const YearEndSummaryModal = ({
               )}
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center justify-center gap-2">
               <button
                 type="button"
                 disabled={isExporting}
                 onClick={() => {
                   startMsRef.current = performance.now();
                   setIsPlaying(true);
+                  if (musicEnabled) startPreviewAudio();
                 }}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold border border-slate-700"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
-                <span>Reiniciar vista previa</span>
+                <span>Reiniciar</span>
               </button>
               <button
                 type="button"
                 disabled={isExporting}
-                onClick={() => setIsPlaying(p => !p)}
+                onClick={() => {
+                  setIsPlaying(p => {
+                    if (p) stopPreviewAudio();
+                    else if (musicEnabled) startPreviewAudio();
+                    return !p;
+                  });
+                }}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold border border-slate-700"
               >
                 <Play className="w-3.5 h-3.5" />
                 <span>{isPlaying ? 'Pausar' : 'Reproducir'}</span>
+              </button>
+              <button
+                type="button"
+                disabled={isExporting}
+                onClick={() => {
+                  setMusicEnabled(prev => {
+                    const next = !prev;
+                    if (!next) {
+                      stopPreviewAudio();
+                    } else {
+                      startMsRef.current = performance.now();
+                      setIsPlaying(true);
+                      // Iniciar pista tras actualizar estado
+                      setTimeout(() => {
+                        try {
+                          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                          if (!AudioCtx) return;
+                          stopPreviewAudio();
+                          const ctx = new AudioCtx();
+                          previewAudioCtxRef.current = ctx;
+                          scheduleYearEndMusic(ctx, ctx.destination, ctx.currentTime + 0.05, TOTAL_DURATION_SEC);
+                        } catch (_) {}
+                      }, 20);
+                    }
+                    return next;
+                  });
+                }}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors ${
+                  musicEnabled
+                    ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                    : 'bg-slate-800 border-slate-700 text-slate-400'
+                }`}
+              >
+                {musicEnabled ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
+                <span>{musicEnabled ? 'Música: ON' : 'Música: OFF'}</span>
               </button>
             </div>
           </div>
