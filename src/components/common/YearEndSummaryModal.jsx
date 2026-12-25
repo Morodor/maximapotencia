@@ -651,12 +651,15 @@ export const YearEndSummaryModal = ({
       stopPreviewAudio();
       return;
     }
+    if (!canPickAnyAthlete) {
+      setScope('athlete');
+    }
     setSelectedAthleteId(defaultAthleteId || athletes[0]?.id || '');
     if (groups.length > 0 && !selectedGroupId) setSelectedGroupId(groups[0].id);
     setIsPlaying(true);
     setExportDoneMsg('');
     startMsRef.current = performance.now();
-  }, [isOpen, defaultAthleteId, athletes, groups, stopPreviewAudio]);
+  }, [isOpen, canPickAnyAthlete, defaultAthleteId, athletes, groups, stopPreviewAudio]);
 
   useEffect(() => {
     return () => stopPreviewAudio();
@@ -1040,88 +1043,90 @@ export const YearEndSummaryModal = ({
 
         {/* Contenido scrollable */}
         <div className="flex-1 overflow-y-auto custom-scrollbar p-4 sm:p-5 space-y-4">
-          {/* Selector de Alcance: Atleta / Grupo / Todo el Gimnasio */}
-          <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-2.5 space-y-2.5">
-            <div className="grid grid-cols-3 gap-1 bg-slate-900 p-1 rounded-lg border border-slate-800">
-              <button
-                type="button"
-                disabled={isExporting}
-                onClick={() => { setScope('athlete'); startMsRef.current = performance.now(); }}
-                className={`inline-flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-md text-[11px] font-bold transition-all ${
-                  scope === 'athlete' ? 'bg-amber-500 text-slate-950 shadow' : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                <User className="w-3.5 h-3.5 shrink-0" />
-                <span>Atleta</span>
-              </button>
-              <button
-                type="button"
-                disabled={isExporting || groups.length === 0}
-                onClick={() => { setScope('group'); startMsRef.current = performance.now(); }}
-                className={`inline-flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-md text-[11px] font-bold transition-all disabled:opacity-40 ${
-                  scope === 'group' ? 'bg-sky-600 text-white shadow' : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                <Users className="w-3.5 h-3.5 shrink-0" />
-                <span>Grupo</span>
-              </button>
-              <button
-                type="button"
-                disabled={isExporting}
-                onClick={() => { setScope('gym'); startMsRef.current = performance.now(); }}
-                className={`inline-flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-md text-[11px] font-bold transition-all ${
-                  scope === 'gym' ? 'bg-emerald-600 text-white shadow' : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                <Building2 className="w-3.5 h-3.5 shrink-0" />
-                <span>Gimnasio</span>
-              </button>
+          {/* Selector de Alcance: solo visible para Super Admin y Entrenadores; los atletas solo ven su propio resumen */}
+          {canPickAnyAthlete && (
+            <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-2.5 space-y-2.5">
+              <div className="grid grid-cols-3 gap-1 bg-slate-900 p-1 rounded-lg border border-slate-800">
+                <button
+                  type="button"
+                  disabled={isExporting}
+                  onClick={() => { setScope('athlete'); startMsRef.current = performance.now(); }}
+                  className={`inline-flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-md text-[11px] font-bold transition-all ${
+                    scope === 'athlete' ? 'bg-amber-500 text-slate-950 shadow' : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  <User className="w-3.5 h-3.5 shrink-0" />
+                  <span>Atleta</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={isExporting || groups.length === 0}
+                  onClick={() => { setScope('group'); startMsRef.current = performance.now(); }}
+                  className={`inline-flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-md text-[11px] font-bold transition-all disabled:opacity-40 ${
+                    scope === 'group' ? 'bg-sky-600 text-white shadow' : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  <Users className="w-3.5 h-3.5 shrink-0" />
+                  <span>Grupo</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={isExporting}
+                  onClick={() => { setScope('gym'); startMsRef.current = performance.now(); }}
+                  className={`inline-flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-md text-[11px] font-bold transition-all ${
+                    scope === 'gym' ? 'bg-emerald-600 text-white shadow' : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  <Building2 className="w-3.5 h-3.5 shrink-0" />
+                  <span>Gimnasio</span>
+                </button>
+              </div>
+
+              {scope === 'athlete' && athletes.length > 1 && (
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold text-slate-400 uppercase flex items-center gap-1.5">
+                    <Award className="w-3.5 h-3.5 text-amber-400" />
+                    <span>Atleta:</span>
+                  </span>
+                  <select
+                    value={selectedAthleteId}
+                    onChange={e => {
+                      setSelectedAthleteId(e.target.value);
+                      startMsRef.current = performance.now();
+                    }}
+                    disabled={isExporting}
+                    className="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1 text-xs font-bold text-white"
+                  >
+                    {athletes.map(a => (
+                      <option key={a.id} value={a.id}>{a.name}</option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              {scope === 'group' && groups.length > 0 && (
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold text-slate-400 uppercase flex items-center gap-1.5">
+                    <Users className="w-3.5 h-3.5 text-sky-400" />
+                    <span>Grupo / Cuadrilla:</span>
+                  </span>
+                  <select
+                    value={selectedGroupId}
+                    onChange={e => {
+                      setSelectedGroupId(e.target.value);
+                      startMsRef.current = performance.now();
+                    }}
+                    disabled={isExporting}
+                    className="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1 text-xs font-bold text-white"
+                  >
+                    {groups.map(g => (
+                      <option key={g.id} value={g.id}>{g.name}</option>
+                    ))}
+                  </select>
+                </div>
+              )}
             </div>
-
-            {scope === 'athlete' && canPickAnyAthlete && athletes.length > 1 && (
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-[11px] font-bold text-slate-400 uppercase flex items-center gap-1.5">
-                  <Award className="w-3.5 h-3.5 text-amber-400" />
-                  <span>Atleta:</span>
-                </span>
-                <select
-                  value={selectedAthleteId}
-                  onChange={e => {
-                    setSelectedAthleteId(e.target.value);
-                    startMsRef.current = performance.now();
-                  }}
-                  disabled={isExporting}
-                  className="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1 text-xs font-bold text-white"
-                >
-                  {athletes.map(a => (
-                    <option key={a.id} value={a.id}>{a.name}</option>
-                  ))}
-                </select>
-              </div>
-            )}
-
-            {scope === 'group' && groups.length > 0 && (
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-[11px] font-bold text-slate-400 uppercase flex items-center gap-1.5">
-                  <Users className="w-3.5 h-3.5 text-sky-400" />
-                  <span>Grupo / Cuadrilla:</span>
-                </span>
-                <select
-                  value={selectedGroupId}
-                  onChange={e => {
-                    setSelectedGroupId(e.target.value);
-                    startMsRef.current = performance.now();
-                  }}
-                  disabled={isExporting}
-                  className="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1 text-xs font-bold text-white"
-                >
-                  {groups.map(g => (
-                    <option key={g.id} value={g.id}>{g.name}</option>
-                  ))}
-                </select>
-              </div>
-            )}
-          </div>
+          )}
 
           {exportDoneMsg && (
             <div className="p-3 rounded-xl bg-emerald-950/35 border border-emerald-500/45 text-xs text-emerald-200 flex items-center gap-2 font-bold">
