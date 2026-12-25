@@ -38,110 +38,212 @@ export function getYearEndSeasonInfo(now = new Date()) {
 
 const CANVAS_W = 720;
 const CANVAS_H = 1280;
-const TOTAL_DURATION_SEC = 15; // 5 escenas x 3s
+const SCENE_DURATION_SEC = 5; // 5 segundos por escena para leer con calma
+const TOTAL_DURATION_SEC = SCENE_DURATION_SEC * 5; // 25 segundos totales
 
 /**
- * Sintetiza una pista musical motivacional estilo "Sports Highlight / Synth Uplifting" (~120 BPM)
+ * Curva de distorsión (overdrive) para guitarra eléctrica rockera.
+ */
+function makeDistortionCurve(amount = 65) {
+  const samples = 256;
+  const curve = new Float32Array(samples);
+  const deg = Math.PI / 180;
+  for (let i = 0; i < samples; i++) {
+    const x = (i * 2) / samples - 1;
+    curve[i] = ((3 + amount) * x * 20 * deg) / (Math.PI + amount * Math.abs(x));
+  }
+  return curve;
+}
+
+/**
+ * Sintetiza una pista ROCKERA de gimnasio (~132 BPM) con:
+ * - Guitarra eléctrica distorsionada (power chords E5 -> G5 -> A5 -> C5/D5)
+ * - Bajo eléctrico rockero en corcheas
+ * - Batería completa (bombo, caja en 2 y 4, hi-hat en corcheas)
  * 100% offline con Web Audio API (sin derechos de autor y 0 KB extra en el APK).
- * Se puede enrutar tanto a los altavoces (vista previa) como a MediaStreamAudioDestinationNode (video exportado).
  */
 function scheduleYearEndMusic(ctx, targetNode, startTime, durationSec = TOTAL_DURATION_SEC) {
   const master = ctx.createGain();
   master.gain.setValueAtTime(0.001, startTime);
-  master.gain.linearRampToValueAtTime(0.32, startTime + 0.6);
-  master.gain.setValueAtTime(0.32, Math.max(startTime + 0.7, startTime + durationSec - 1.4));
+  master.gain.linearRampToValueAtTime(0.36, startTime + 0.45);
+  master.gain.setValueAtTime(0.36, Math.max(startTime + 0.6, startTime + durationSec - 1.5));
   master.gain.linearRampToValueAtTime(0.001, startTime + durationSec);
   master.connect(targetNode);
 
-  // Progresión épica optimista (C mayor / Am / F / G — 4 compases x 2s, cicla suavemente)
-  const chords = [
-    { bass: 130.81, notes: [261.63, 329.63, 392.0, 523.25] }, // C
-    { bass: 110.0,  notes: [220.0, 261.63, 329.63, 440.0] },  // Am
-    { bass: 87.31,  notes: [174.61, 220.0, 261.63, 349.23] }, // F
-    { bass: 98.0,   notes: [196.0, 246.94, 293.66, 392.0] }   // G
+  // Bus de guitarra con overdrive + cabinet lowpass
+  const guitarBus = ctx.createGain();
+  guitarBus.gain.value = 0.24;
+  const shaper = ctx.createWaveShaper();
+  shaper.curve = makeDistortionCurve(70);
+  shaper.oversample = '2x';
+  const cabFilter = ctx.createBiquadFilter();
+  cabFilter.type = 'lowpass';
+  cabFilter.frequency.value = 2400;
+  guitarBus.connect(shaper);
+  shaper.connect(cabFilter);
+  cabFilter.connect(master);
+
+  // Buffer de ruido blanco reutilizable para caja (snare) y hi-hat
+  const noiseLen = Math.floor(ctx.sampleRate * 0.25);
+  const noiseBuf = ctx.createBuffer(1, noiseLen, ctx.sampleRate);
+  const noiseData = noiseBuf.getChannelData(0);
+  for (let i = 0; i < noiseLen; i++) noiseData[i] = Math.random() * 2 - 1;
+
+  // Progresión Rock de estadio (E5 - G5 - A5 - C5 / D5)
+  const riffChords = [
+    { root: 82.41, fifth: 123.47, oct: 164.81 }, // E5
+    { root: 98.0,  fifth: 146.83, oct: 196.0 },  // G5
+    { root: 110.0, fifth: 164.81, oct: 220.0 },  // A5
+    { root: 130.81, fifth: 196.0, oct: 261.63 }  // C5
   ];
 
-  const beatSec = 0.5; // 120 BPM
+  const beatSec = 60 / 132; // ~0.4545s (132 BPM rock enérgico)
+  const eighthSec = beatSec / 2;
   const totalBeats = Math.ceil(durationSec / beatSec);
 
   for (let b = 0; b < totalBeats; b++) {
     const t = startTime + b * beatSec;
     if (t >= startTime + durationSec) break;
-    const chord = chords[Math.floor(b / 4) % chords.length];
 
-    // 1) Bombo suave estilo synth-pop en cada pulso
-    const kickOsc = ctx.createOscillator();
-    const kickGain = ctx.createGain();
-    kickOsc.type = 'sine';
-    kickOsc.frequency.setValueAtTime(125, t);
-    kickOsc.frequency.exponentialRampToValueAtTime(42, t + 0.14);
-    kickGain.gain.setValueAtTime(0.45, t);
-    kickGain.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
-    kickOsc.connect(kickGain);
-    kickGain.connect(master);
-    kickOsc.start(t);
-    kickOsc.stop(t + 0.18);
+    const barIdx = Math.floor(b / 4);
+    const beatInBar = b % 4;
+    const isTurnaround = barIdx % 4 === 3 && beatInBar >= 2;
+    const chord = isTurnaround
+      ? { root: 146.83, fifth: 220.0, oct: 293.66 } // D5 turnaround
+      : riffChords[barIdx % riffChords.length];
 
-    // 2) Bajo pulsante en corcheas
+    // 1) BOMBO (Kick) en 1, 3 y sincopado en 3.5
+    if (beatInBar === 0 || beatInBar === 2) {
+      const kickOsc = ctx.createOscillator();
+      const kickGain = ctx.createGain();
+      kickOsc.type = 'sine';
+      kickOsc.frequency.setValueAtTime(145, t);
+      kickOsc.frequency.exponentialRampToValueAtTime(42, t + 0.12);
+      kickGain.gain.setValueAtTime(0.55, t);
+      kickGain.gain.exponentialRampToValueAtTime(0.001, t + 0.15);
+      kickOsc.connect(kickGain);
+      kickGain.connect(master);
+      kickOsc.start(t);
+      kickOsc.stop(t + 0.16);
+    }
+    if (beatInBar === 2 && t + eighthSec < startTime + durationSec) {
+      const kt = t + eighthSec;
+      const kickOsc = ctx.createOscillator();
+      const kickGain = ctx.createGain();
+      kickOsc.type = 'sine';
+      kickOsc.frequency.setValueAtTime(135, kt);
+      kickOsc.frequency.exponentialRampToValueAtTime(44, kt + 0.11);
+      kickGain.gain.setValueAtTime(0.42, kt);
+      kickGain.gain.exponentialRampToValueAtTime(0.001, kt + 0.13);
+      kickOsc.connect(kickGain);
+      kickGain.connect(master);
+      kickOsc.start(kt);
+      kickOsc.stop(kt + 0.14);
+    }
+
+    // 2) CAJA (Snare) contundente en tiempos 2 y 4
+    if (beatInBar === 1 || beatInBar === 3) {
+      const noise = ctx.createBufferSource();
+      noise.buffer = noiseBuf;
+      const hp = ctx.createBiquadFilter();
+      hp.type = 'bandpass';
+      hp.frequency.value = 1800;
+      const snGain = ctx.createGain();
+      snGain.gain.setValueAtTime(0.38, t);
+      snGain.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+      noise.connect(hp);
+      hp.connect(snGain);
+      snGain.connect(master);
+      noise.start(t);
+      noise.stop(t + 0.17);
+
+      const bodyOsc = ctx.createOscillator();
+      const bodyGain = ctx.createGain();
+      bodyOsc.type = 'triangle';
+      bodyOsc.frequency.setValueAtTime(195, t);
+      bodyOsc.frequency.exponentialRampToValueAtTime(110, t + 0.08);
+      bodyGain.gain.setValueAtTime(0.28, t);
+      bodyGain.gain.exponentialRampToValueAtTime(0.001, t + 0.09);
+      bodyOsc.connect(bodyGain);
+      bodyGain.connect(master);
+      bodyOsc.start(t);
+      bodyOsc.stop(t + 0.1);
+    }
+
+    // 3) HI-HAT + BAJO ROCKERO en corcheas
     for (let sub = 0; sub < 2; sub++) {
-      const st = t + sub * (beatSec / 2);
+      const st = t + sub * eighthSec;
       if (st >= startTime + durationSec) break;
+
+      // Hi-hat
+      const hh = ctx.createBufferSource();
+      hh.buffer = noiseBuf;
+      const hhFilter = ctx.createBiquadFilter();
+      hhFilter.type = 'highpass';
+      hhFilter.frequency.value = 7200;
+      const hhGain = ctx.createGain();
+      hhGain.gain.setValueAtTime(sub === 0 ? 0.12 : 0.07, st);
+      hhGain.gain.exponentialRampToValueAtTime(0.001, st + 0.05);
+      hh.connect(hhFilter);
+      hhFilter.connect(hhGain);
+      hhGain.connect(master);
+      hh.start(st);
+      hh.stop(st + 0.055);
+
+      // Bajo eléctrico rock
       const bassOsc = ctx.createOscillator();
       const bassFilter = ctx.createBiquadFilter();
       const bassGain = ctx.createGain();
-      bassOsc.type = 'triangle';
-      bassOsc.frequency.setValueAtTime(chord.bass, st);
+      bassOsc.type = 'sawtooth';
+      bassOsc.frequency.setValueAtTime(chord.root, st);
       bassFilter.type = 'lowpass';
-      bassFilter.frequency.setValueAtTime(420, st);
+      bassFilter.frequency.value = 380;
       bassGain.gain.setValueAtTime(0.001, st);
-      bassGain.gain.linearRampToValueAtTime(sub === 0 ? 0.24 : 0.16, st + 0.02);
-      bassGain.gain.exponentialRampToValueAtTime(0.001, st + 0.22);
+      bassGain.gain.linearRampToValueAtTime(sub === 0 ? 0.30 : 0.22, st + 0.015);
+      bassGain.gain.exponentialRampToValueAtTime(0.001, st + eighthSec * 0.92);
       bassOsc.connect(bassFilter);
       bassFilter.connect(bassGain);
       bassGain.connect(master);
       bassOsc.start(st);
-      bassOsc.stop(st + 0.24);
+      bassOsc.stop(st + eighthSec);
     }
 
-    // 3) Pad cálido al inicio de cada acorde (cada 4 pulsos)
-    if (b % 4 === 0) {
-      const padDur = Math.min(beatSec * 4, startTime + durationSec - t);
-      chord.notes.slice(0, 3).forEach((freq) => {
+    // 4) GUITARRA ELÉCTRICA POWER CHORDS (patrón rítmico chug-chug rock)
+    const strumOffsets = beatInBar === 0 || beatInBar === 2 ? [0, eighthSec] : [0];
+    strumOffsets.forEach((off) => {
+      const gt = t + off;
+      if (gt >= startTime + durationSec) return;
+      const dur = off === 0 && (beatInBar === 1 || beatInBar === 3) ? beatSec * 0.85 : eighthSec * 0.88;
+      [chord.root * 2, chord.fifth * 2, chord.oct * 2].forEach((freq) => {
         const osc = ctx.createOscillator();
-        const filter = ctx.createBiquadFilter();
-        const gain = ctx.createGain();
+        const g = ctx.createGain();
         osc.type = 'sawtooth';
-        osc.frequency.setValueAtTime(freq, t);
-        filter.type = 'lowpass';
-        filter.frequency.setValueAtTime(950, t);
-        gain.gain.setValueAtTime(0.001, t);
-        gain.gain.linearRampToValueAtTime(0.055, t + 0.25);
-        gain.gain.setValueAtTime(0.055, Math.max(t + 0.3, t + padDur - 0.3));
-        gain.gain.linearRampToValueAtTime(0.001, t + padDur);
-        osc.connect(filter);
-        filter.connect(gain);
-        gain.connect(master);
-        osc.start(t);
-        osc.stop(t + padDur + 0.05);
+        osc.frequency.setValueAtTime(freq, gt);
+        g.gain.setValueAtTime(0.001, gt);
+        g.gain.linearRampToValueAtTime(0.18, gt + 0.012);
+        g.gain.exponentialRampToValueAtTime(0.001, gt + dur);
+        osc.connect(g);
+        g.connect(guitarBus);
+        osc.start(gt);
+        osc.stop(gt + dur + 0.02);
       });
-    }
+    });
 
-    // 4) Arpegio brillante ascendente (cada semicorchea / corchea)
-    for (let step = 0; step < 2; step++) {
-      const at = t + step * (beatSec / 2);
-      if (at >= startTime + durationSec) break;
-      const noteFreq = chord.notes[(b * 2 + step) % chord.notes.length] * (b >= 24 ? 2 : 1);
-      const arpOsc = ctx.createOscillator();
-      const arpGain = ctx.createGain();
-      arpOsc.type = 'sine';
-      arpOsc.frequency.setValueAtTime(noteFreq, at);
-      arpGain.gain.setValueAtTime(0.001, at);
-      arpGain.gain.linearRampToValueAtTime(0.11, at + 0.015);
-      arpGain.gain.exponentialRampToValueAtTime(0.001, at + 0.22);
-      arpOsc.connect(arpGain);
-      arpGain.connect(master);
-      arpOsc.start(at);
-      arpOsc.stop(at + 0.24);
+    // 5) Guitarra líder pentatónica (Mi menor) desde la escena 3 en adelante para darle épica
+    if (b >= 20 && beatInBar % 2 === 0) {
+      const leadScale = [329.63, 392.0, 440.0, 493.88, 587.33, 659.25];
+      const leadFreq = leadScale[(b + barIdx) % leadScale.length];
+      const lOsc = ctx.createOscillator();
+      const lGain = ctx.createGain();
+      lOsc.type = 'square';
+      lOsc.frequency.setValueAtTime(leadFreq, t);
+      lGain.gain.setValueAtTime(0.001, t);
+      lGain.gain.linearRampToValueAtTime(0.09, t + 0.02);
+      lGain.gain.exponentialRampToValueAtTime(0.001, t + beatSec * 0.9);
+      lOsc.connect(lGain);
+      lGain.connect(guitarBus);
+      lOsc.start(t);
+      lOsc.stop(t + beatSec);
     }
   }
 
@@ -212,8 +314,8 @@ function renderYearEndFrame(ctx, tSec, stats) {
   // Encabezado persistente + barra de progreso tipo Story (5 segmentos)
   const segGap = 8;
   const segW = (w - 80 - segGap * 4) / 5;
-  const sceneIdx = Math.min(4, Math.floor(tSec / 3));
-  const sceneT = (tSec - sceneIdx * 3) / 3; // 0..1 dentro de la escena
+  const sceneIdx = Math.min(4, Math.floor(tSec / SCENE_DURATION_SEC));
+  const sceneT = (tSec - sceneIdx * SCENE_DURATION_SEC) / SCENE_DURATION_SEC; // 0..1 dentro de la escena
 
   for (let i = 0; i < 5; i++) {
     const sx = 40 + i * (segW + segGap);
@@ -895,7 +997,7 @@ export const YearEndSummaryModal = ({
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
-    renderYearEndFrame(ctx, 13.5, yearStats);
+    renderYearEndFrame(ctx, TOTAL_DURATION_SEC - 1.5, yearStats);
     const url = canvas.toDataURL('image/png');
     const a = document.createElement('a');
     const safeName = yearStats.athleteName.replace(/[^a-zA-Z0-9_-]+/g, '_');
@@ -1041,7 +1143,7 @@ export const YearEndSummaryModal = ({
                 <div className="absolute inset-0 bg-slate-950/75 backdrop-blur-xs flex flex-col items-center justify-center gap-2 p-4 text-center">
                   <Loader2 className="w-8 h-8 text-amber-400 animate-spin" />
                   <p className="text-xs font-black text-white">Generando video... {exportProgress}%</p>
-                  <p className="text-[10px] text-slate-300">Mantén esta pantalla abierta (~15s)</p>
+                  <p className="text-[10px] text-slate-300">Mantén esta pantalla abierta (~25s)</p>
                 </div>
               )}
             </div>
