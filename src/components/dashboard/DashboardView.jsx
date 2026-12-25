@@ -25,7 +25,8 @@ import {
   Scale,
   CheckCircle2,
   Building2,
-  Crown
+  Crown,
+  Sparkles
 } from 'lucide-react';
 import { VolumeBarChart } from '../charts/VolumeBarChart';
 import { RadarChart } from '../reports/RadarChart';
@@ -36,6 +37,7 @@ import { WellnessAthletePicker } from '../athletes/WellnessAthletePicker';
 import { AthleteReportModal } from '../reports/AthleteReportModal';
 import { GroupReportModal } from '../reports/GroupReportModal';
 import { PRShareCardModal } from '../common/PRShareCardModal';
+import { YearEndSummaryModal, getYearEndSeasonInfo } from '../common/YearEndSummaryModal';
 import { computeTeamPerformance } from '../../utils/athleteMetrics';
 import { parseLocalDate, toLocalISODate } from '../../utils/dateUtils';
 
@@ -77,7 +79,15 @@ export const DashboardView = () => {
   const [selectedGroupFilter, setSelectedGroupFilter] = useState('all');
   const [analyticsTab, setAnalyticsTab] = useState('radar'); // 'radar' | 'volume' | 'zones'
   const [leaderboardMetric, setLeaderboardMetric] = useState('score');
+  const [rankingPeriod, setRankingPeriod] = useState('90d'); // '90d' | 'year' | 'all'
   const [monitorTab, setMonitorTab] = useState('plateau'); // 'plateau' | 'weighin' | 'inactive'
+  const [isYearEndModalOpen, setIsYearEndModalOpen] = useState(false);
+
+  const yearEndSeason = useMemo(() => getYearEndSeasonInfo(), []);
+  const activeGymName = useMemo(() => {
+    const g = (allowedGyms || []).find(x => x.id === activeGymId);
+    return g?.name || 'Máxima Potencia';
+  }, [allowedGyms, activeGymId]);
 
   useEffect(() => {
     setSelectedGroupFilter('all');
@@ -220,7 +230,7 @@ export const DashboardView = () => {
 
   const activeGroup = accessibleGroups.find(g => g.id === selectedGroupFilter);
 
-  // Motor analítico 8D de equipo + Asistencia por cuadrilla + Racha + Plateau
+  // Motor analítico 8D de equipo (Histórico completo — los RM quedan establecidos para siempre)
   const teamStats = useMemo(
     () => computeTeamPerformance(
       filteredAthletes,
@@ -232,92 +242,138 @@ export const DashboardView = () => {
     [filteredAthletes, filteredRMRecords, filteredPowerRecords, filteredSessions, selectedGroupFilter, accessibleGroups, activeGroup]
   );
 
+  // Motor analítico del Ranking según ventana seleccionada: Vigente (90d) | Este Año | Histórico (Para siempre)
+  const rankingStats = useMemo(() => {
+    if (rankingPeriod === 'all') return teamStats;
+    const now = new Date();
+    let cutoffISO = '';
+    if (rankingPeriod === '90d') {
+      const d = new Date(now);
+      d.setDate(d.getDate() - 90);
+      cutoffISO = toLocalISODate(d);
+    } else if (rankingPeriod === 'year') {
+      cutoffISO = `${now.getFullYear()}-01-01`;
+    }
+    const periodRMs = filteredRMRecords.filter(r => {
+      const iso = toLocalISODate(r.date);
+      return iso && iso >= cutoffISO;
+    });
+    const periodPower = filteredPowerRecords.filter(p => {
+      const iso = toLocalISODate(p.date);
+      return iso && iso >= cutoffISO;
+    });
+    return computeTeamPerformance(
+      filteredAthletes,
+      periodRMs,
+      periodPower,
+      filteredSessions,
+      selectedGroupFilter === 'all' ? accessibleGroups : (activeGroup ? [activeGroup] : [])
+    );
+  }, [rankingPeriod, teamStats, filteredAthletes, filteredRMRecords, filteredPowerRecords, filteredSessions, selectedGroupFilter, accessibleGroups, activeGroup]);
+
   // Panorama completo de asistencia de las cuadrillas permitidas
   const allSquadsAttendance = useMemo(
     () => computeTeamPerformance(accessibleAthletes, rmRecords, powerRecords, sessions, accessibleGroups).squadAttendance,
     [accessibleAthletes, rmRecords, powerRecords, sessions, accessibleGroups]
   );
 
-  // Leaderboard dinámico según métrica seleccionada
+  // Leaderboard dinámico según métrica y ventana temporal (separando marca vigente de récord histórico)
   const leaderboardEntries = useMemo(() => {
-    const mapped = teamStats.athleteMetricsList.map(({ athlete, metrics }) => {
-      let val = 0;
-      let display = '-';
-      let unit = '';
-      let exerciseName = '';
-      let sub = '';
+    const allTimeByAthId = new Map(
+      teamStats.athleteMetricsList.map(item => [item.athlete.id, item.metrics])
+    );
 
+    const extractMetric = (metrics) => {
       switch (leaderboardMetric) {
         case 'score':
-          val = metrics.overallScore;
-          display = `${metrics.overallScore}`;
-          unit = 'pts';
-          exerciseName = 'Índice Global 8D';
-          sub = metrics.ageInfo.bonusPct > 0
-            ? `${metrics.ageInfo.age}a (+${metrics.ageInfo.bonusPct}% edad)`
-            : metrics.ageInfo.age ? `${metrics.ageInfo.age} años` : 'Sin edad';
-          break;
+          return {
+            val: metrics.overallScore,
+            display: `${metrics.overallScore}`,
+            unit: 'pts',
+            exerciseName: 'Índice Global 8D',
+            sub: metrics.ageInfo.bonusPct > 0
+              ? `${metrics.ageInfo.age}a (+${metrics.ageInfo.bonusPct}% edad)`
+              : metrics.ageInfo.age ? `${metrics.ageInfo.age} años` : 'Sin edad'
+          };
         case 'relStrength':
-          val = metrics.avgRelStrength;
-          display = metrics.avgRelStrengthStr;
-          unit = 'x BW';
-          exerciseName = 'Fuerza Relativa Media';
-          sub = metrics.weight > 0 ? `Peso: ${metrics.weight} kg` : '';
-          break;
+          return {
+            val: metrics.avgRelStrength,
+            display: metrics.avgRelStrengthStr,
+            unit: 'x BW',
+            exerciseName: 'Fuerza Relativa Media',
+            sub: metrics.weight > 0 ? `Peso: ${metrics.weight} kg` : ''
+          };
         case 'backSquat':
-          val = metrics.bestBackSquat;
-          display = `${metrics.bestBackSquat}`;
-          unit = 'kg';
-          exerciseName = 'Sentadilla Posterior';
-          sub = metrics.relBackSquat !== '-' ? `${metrics.relBackSquat}x BW` : '';
-          break;
+          return {
+            val: metrics.bestBackSquat,
+            display: `${metrics.bestBackSquat}`,
+            unit: 'kg',
+            exerciseName: 'Sentadilla Posterior',
+            sub: metrics.relBackSquat !== '-' ? `${metrics.relBackSquat}x BW` : ''
+          };
         case 'frontSquat':
-          val = metrics.bestFrontSquat;
-          display = `${metrics.bestFrontSquat}`;
-          unit = 'kg';
-          exerciseName = 'Sentadilla Anterior';
-          sub = metrics.relFrontSquat !== '-' ? `${metrics.relFrontSquat}x BW` : '';
-          break;
+          return {
+            val: metrics.bestFrontSquat,
+            display: `${metrics.bestFrontSquat}`,
+            unit: 'kg',
+            exerciseName: 'Sentadilla Anterior',
+            sub: metrics.relFrontSquat !== '-' ? `${metrics.relFrontSquat}x BW` : ''
+          };
         case 'upperPush':
-          val = metrics.bestUpperPush;
-          display = `${metrics.bestUpperPush}`;
-          unit = 'kg';
-          exerciseName = metrics.upperPushSource || 'Empuje Tren Superior';
-          sub = metrics.relUpperPush !== '-' ? `${metrics.relUpperPush}x BW` : '';
-          break;
+          return {
+            val: metrics.bestUpperPush,
+            display: `${metrics.bestUpperPush}`,
+            unit: 'kg',
+            exerciseName: metrics.upperPushSource || 'Empuje Tren Superior',
+            sub: metrics.relUpperPush !== '-' ? `${metrics.relUpperPush}x BW` : ''
+          };
         case 'clean':
-          val = metrics.bestClean;
-          display = `${metrics.bestClean}`;
-          unit = 'kg';
-          exerciseName = metrics.cleanSource || 'Clean (DLP)';
-          sub = metrics.relClean !== '-' ? `${metrics.relClean}x BW` : `${metrics.cleanCount} DLP`;
-          break;
+          return {
+            val: metrics.bestClean,
+            display: `${metrics.bestClean}`,
+            unit: 'kg',
+            exerciseName: metrics.cleanSource || 'Clean (DLP)',
+            sub: metrics.relClean !== '-' ? `${metrics.relClean}x BW` : `${metrics.cleanCount} DLP`
+          };
         case 'snatch':
-          val = metrics.bestSnatch;
-          display = `${metrics.bestSnatch}`;
-          unit = 'kg';
-          exerciseName = metrics.snatchSource || 'Snatch (DLP)';
-          sub = metrics.relSnatch !== '-' ? `${metrics.relSnatch}x BW` : `${metrics.snatchCount} DLP`;
-          break;
+          return {
+            val: metrics.bestSnatch,
+            display: `${metrics.bestSnatch}`,
+            unit: 'kg',
+            exerciseName: metrics.snatchSource || 'Snatch (DLP)',
+            sub: metrics.relSnatch !== '-' ? `${metrics.relSnatch}x BW` : `${metrics.snatchCount} DLP`
+          };
         case 'cmj':
-          val = metrics.avgCMJ;
-          display = `${metrics.avgCMJ}`;
-          unit = 'cm';
-          exerciseName = 'Salto CMJ Promedio';
-          sub = metrics.bestCMJ > 0 ? `Pico: ${metrics.bestCMJ} cm` : '';
-          break;
+          return {
+            val: metrics.avgCMJ,
+            display: `${metrics.avgCMJ}`,
+            unit: 'cm',
+            exerciseName: 'Salto CMJ Promedio',
+            sub: metrics.bestCMJ > 0 ? `Pico: ${metrics.bestCMJ} cm` : ''
+          };
         case 'vbt':
-          val = metrics.peakVelocity;
-          display = `${metrics.peakVelocity}`;
-          unit = 'm/s';
-          exerciseName = 'Velocidad VBT';
-          sub = metrics.avgVelocity > 0 ? `Media: ${metrics.avgVelocity} m/s` : '';
-          break;
+          return {
+            val: metrics.peakVelocity,
+            display: `${metrics.peakVelocity}`,
+            unit: 'm/s',
+            exerciseName: 'Velocidad VBT',
+            sub: metrics.avgVelocity > 0 ? `Media: ${metrics.avgVelocity} m/s` : ''
+          };
         default:
-          break;
+          return { val: 0, display: '-', unit: '', exerciseName: '', sub: '' };
       }
+    };
 
-      return { athlete, metrics, val, display, unit, exerciseName, sub };
+    const mapped = rankingStats.athleteMetricsList.map(({ athlete, metrics }) => {
+      const current = extractMetric(metrics);
+      const histMetrics = allTimeByAthId.get(athlete.id);
+      const hist = histMetrics ? extractMetric(histMetrics) : null;
+      const historicalHigher =
+        rankingPeriod !== 'all' && hist && hist.val > current.val + 0.01
+          ? `${hist.display} ${hist.unit}`
+          : null;
+
+      return { athlete, metrics, ...current, historicalHigher };
     });
 
     return mapped
@@ -465,6 +521,33 @@ export const DashboardView = () => {
             )}
           </div>
         </div>
+
+        {/* Banner Estacional Automático de Fin de Año (15 Dic – 15 Ene de cada año) */}
+        {yearEndSeason.isActive && accessibleAthletes.length > 0 && (
+          <div className="p-3.5 sm:p-4 rounded-2xl bg-gradient-to-r from-amber-500/15 via-slate-900 to-sky-500/15 border border-amber-500/45 flex flex-wrap items-center justify-between gap-3 shadow-lg">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-10 h-10 rounded-xl bg-amber-500/20 border border-amber-500/40 text-amber-400 flex items-center justify-center shrink-0">
+                <Sparkles className="w-5 h-5" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-xs sm:text-sm font-black text-white">
+                  ¡Tu Resumen de Fin de Año {yearEndSeason.summaryYear} ya está disponible!
+                </p>
+                <p className="text-[11px] text-slate-300">
+                  Revive tus sesiones, mejores PRs y logros del año en un video animado listo para compartir.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setIsYearEndModalOpen(true)}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs shadow-lg transition-all active:scale-95 shrink-0"
+            >
+              <Sparkles className="w-4 h-4 shrink-0" />
+              <span>Descarga tu Resumen del AÑO</span>
+            </button>
+          </div>
+        )}
 
         {/* Selector de Cuadrilla */}
         {groups.length > 0 && (
@@ -717,15 +800,43 @@ export const DashboardView = () => {
         {/* Leaderboard Interactivo en Vivo (TrainHeroic / TeamBuildr Style) */}
         <div className="lg:col-span-6 bg-slate-900 border border-slate-800 rounded-3xl p-5 sm:p-6 shadow-xl flex flex-col justify-between">
           <div>
-            <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-800">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-800">
               <div>
                 <h3 className="text-base sm:text-lg font-bold text-white flex items-center gap-2">
                   <Trophy className="w-5 h-5 text-amber-400" />
                   <span>Ranking & Leaderboard en Vivo</span>
                 </h3>
                 <p className="text-xs text-slate-400">
-                  Toca cualquier atleta para abrir su ficha 8D o compartir su récord
+                  {rankingPeriod === '90d'
+                    ? 'Marcas vigentes (últimos 90 días) · Tus récords históricos se conservan para siempre'
+                    : rankingPeriod === 'year'
+                      ? `Mejores marcas del año ${new Date().getFullYear()} · Récords históricos preservados`
+                      : 'Salón de la Fama — Récords históricos máximos de todos los tiempos'}
                 </p>
+              </div>
+
+              {/* Selector de Ventana: Vigente (90d) vs Este Año vs Histórico */}
+              <div className="inline-flex items-center bg-slate-950 border border-slate-800 rounded-xl p-1 gap-1">
+                {[
+                  { id: '90d', label: 'Vigente (90d)' },
+                  { id: 'year', label: 'Este Año' },
+                  { id: 'all', label: 'Histórico' }
+                ].map(opt => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setRankingPeriod(opt.id)}
+                    className={`px-2.5 py-1 rounded-lg text-[10px] font-black transition-all ${
+                      rankingPeriod === opt.id
+                        ? opt.id === 'all'
+                          ? 'bg-amber-500 text-slate-950 shadow'
+                          : 'bg-sky-600 text-white shadow'
+                        : 'text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
               </div>
             </div>
 
@@ -777,10 +888,17 @@ export const DashboardView = () => {
 
                     <div className="flex items-center gap-2 shrink-0">
                       <div className="text-right">
-                        <span className="text-base font-black font-mono text-amber-400">
-                          {entry.display}
-                        </span>
-                        <span className="text-[11px] font-bold text-slate-400 ml-1">{entry.unit}</span>
+                        <div>
+                          <span className="text-base font-black font-mono text-amber-400">
+                            {entry.display}
+                          </span>
+                          <span className="text-[11px] font-bold text-slate-400 ml-1">{entry.unit}</span>
+                        </div>
+                        {entry.historicalHigher && (
+                          <span className="block text-[10px] font-mono text-slate-400" title="Récord histórico máximo (para siempre)">
+                            Hist: {entry.historicalHigher}
+                          </span>
+                        )}
                       </div>
 
                       <button
@@ -1424,6 +1542,19 @@ export const DashboardView = () => {
         athlete={wellnessAthlete}
         isOpen={!!wellnessAthlete}
         onClose={() => setWellnessAthlete(null)}
+      />
+
+      <YearEndSummaryModal
+        isOpen={isYearEndModalOpen}
+        onClose={() => setIsYearEndModalOpen(false)}
+        athletes={accessibleAthletes}
+        defaultAthleteId={linkedAthlete?.id || accessibleAthletes[0]?.id}
+        gymName={activeGymName}
+        rmRecords={rmRecords}
+        powerRecords={powerRecords}
+        sessions={sessions}
+        wellnessLogs={wellnessLogs}
+        canPickAnyAthlete={isSuperAdmin || canInviteInActiveGym}
       />
     </div>
   );

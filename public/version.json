@@ -1,8 +1,8 @@
 {
-  "latestVersion": "2.7.7",
+  "latestVersion": "2.7.8",
   "releaseDate": "2026-12-24",
   "downloadUrl": "https://maximapotencia.web.app/descargar",
   "apkUrl": "https://maximapotencia.web.app/descargar",
   "mandatory": false,
-  "releaseNotes": "• Alineación corregida del botón MD en móvil (el peso en kg ahora se muestra limpio debajo de la carga sin solaparse).\n• Cronómetro flotante reposicionado arriba de la barra inferior de Guardar Cambios para evitar choques en móvil.\n• Cronómetro con reloj real (Date.now()): ahora mantiene el tiempo exacto incluso con la pantalla apagada o la app en segundo plano."
+  "releaseNotes": "• Nuevo Resumen de Fin de Año con video animado 9:16 descargable (sesiones, tonelaje, mejores PRs, potencia/wellness y mensaje motivacional), activado automáticamente cada fin de año (15 Dic – 15 Ene).\n• Ranking & Leaderboard actualizado con selector Vigente (90 días) / Este Año / Histórico (Salón de la Fama): todos los RM quedan guardados para siempre y se muestra el récord histórico junto a la marca vigente."
 }
