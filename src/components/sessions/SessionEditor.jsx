@@ -1781,12 +1781,39 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
                 </div>
 
                 <div className="flex flex-wrap gap-2">
+                  {isDailyMaxBlock && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSetDetails(prev => {
+                          const mdIdx = prev.findIndex(r => r.phase === 'md');
+                          const firstBackoffIdx = prev.findIndex(r => r.phase === 'backoff');
+                          const insertAt = mdIdx >= 0 ? mdIdx : (firstBackoffIdx >= 0 ? firstBackoffIdx : prev.length);
+                          const prevRow = insertAt > 0 ? prev[insertAt - 1] : null;
+                          const mode = prevRow?.mode || 'kg';
+                          const prevVal = parseFloat(prevRow?.value) || 0;
+                          const nextVal = mode === 'kg'
+                            ? (prevVal > 0 ? String(prevVal + 5) : '')
+                            : String(Math.min(97.5, prevVal > 0 ? prevVal + 2.5 : 92.5));
+                          const newRow = { reps: '1', mode, value: nextVal, phase: 'warmup' };
+                          const copy = [...prev];
+                          copy.splice(insertAt, 0, newRow);
+                          return copy;
+                        });
+                      }}
+                      className="flex-1 min-w-[140px] py-2 px-3 rounded-xl border border-dashed border-amber-500/50 bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 text-xs font-black flex items-center justify-center gap-1.5 transition-colors"
+                      title="Inserta una serie intermedia de aproximación justo antes del Máximo Diario (MD)"
+                    >
+                      <Plus className="w-3.5 h-3.5 shrink-0" />
+                      <span>Aprox. antes del MD</span>
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={handleAddVariableSet}
-                    className="flex-1 py-2 rounded-xl border border-dashed border-sky-500/40 bg-sky-500/10 hover:bg-sky-500/20 text-sky-300 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors"
+                    className="flex-1 min-w-[130px] py-2 px-3 rounded-xl border border-dashed border-sky-500/40 bg-sky-500/10 hover:bg-sky-500/20 text-sky-300 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors"
                   >
-                    <Plus className="w-3.5 h-3.5" />
+                    <Plus className="w-3.5 h-3.5 shrink-0" />
                     <span>Agregar Serie ({setDetails.length + 1})</span>
                   </button>
                   {isDailyMaxBlock && (
@@ -1796,8 +1823,14 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
                         setSetDetails(prev => {
                           const firstBackoffIdx = prev.findIndex(r => r.phase === 'backoff');
                           const lastPr = [...prev].reverse().find(r => r.phase === 'pr');
-                          const nextPct = lastPr ? String((parseFloat(lastPr.value) || 102.5) + 2.5) : '102.5';
-                          const newRow = { reps: '1', mode: 'pct', value: nextPct, phase: 'pr' };
+                          const mdRow = prev.find(r => r.phase === 'md');
+                          const refRow = lastPr || mdRow;
+                          const mode = refRow?.mode || 'pct';
+                          const refVal = parseFloat(refRow?.value) || (mode === 'kg' ? 0 : 100);
+                          const nextVal = mode === 'kg'
+                            ? (refVal > 0 ? String(refVal + 2.5) : '')
+                            : String(refVal + 2.5);
+                          const newRow = { reps: '1', mode, value: nextVal, phase: 'pr' };
                           if (firstBackoffIdx >= 0) {
                             const copy = [...prev];
                             copy.splice(firstBackoffIdx, 0, newRow);
@@ -1807,9 +1840,9 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
                         });
                       }}
                       className="px-3 py-2 rounded-xl border border-dashed border-purple-500/50 bg-purple-500/15 hover:bg-purple-500/25 text-purple-300 text-xs font-black flex items-center justify-center gap-1.5 transition-colors"
-                      title="Inserta una serie de intento de Nuevo PR (>100%) antes de las series de respaldo 2×2"
+                      title="Inserta una serie de intento de Nuevo PR (>100% o +2.5 kg) antes de las series de respaldo 2×2"
                     >
-                      <Plus className="w-3.5 h-3.5" />
+                      <Plus className="w-3.5 h-3.5 shrink-0" />
                       <span>Intento PR (&gt;100%)</span>
                     </button>
                   )}
