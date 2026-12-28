@@ -110,12 +110,51 @@ export const AnalysisView = () => {
   const selectedAthlete = athletes.find(a => a.id === selectedAthleteId);
   const athleteWeight = selectedAthlete?.weight || 75;
 
-  // MVT científico recomendado o personalizado por el usuario
+  // Modelo VBT científico (DLP -> Velocidad Pico VP; Ley de Hill -> Velocidad Media VMP)
+  const selectedVbtModel = useMemo(() => getExerciseVbtModel(selectedExercise), [selectedExercise]);
+
+  // MVT científico recomendado o personalizado por el usuario (usa VP para DLP y VMP para Hill)
   const effectiveMVT = useMemo(() => {
     const custom = parseFloat(customMVT);
     if (!isNaN(custom) && custom > 0) return custom;
-    return getMVTForExercise(selectedExercise);
-  }, [selectedExercise, customMVT]);
+    return selectedVbtModel.usesPeak ? selectedVbtModel.mvt : getMVTForExercise(selectedExercise);
+  }, [selectedExercise, customMVT, selectedVbtModel]);
+
+  // Ejercicios con mediciones reales de Potencia/Velocidad (VBT) para el atleta seleccionado
+  const athleteVbtExercises = useMemo(() => {
+    const map = new Map();
+    (powerRecords || []).forEach(p => {
+      if (selectedAthleteId && p.userId !== selectedAthleteId) return;
+      const exName = String(p.exercise || '').trim();
+      if (!exName) return;
+      const hasVel = Number(p.peakVelocity || p.meanVelocity || p.velocity) > 0;
+      const hasLoad = Number(p.load || p.weight) > 0;
+      if (!hasVel || !hasLoad) return;
+      let matchedKey = null;
+      for (const [k, item] of map.entries()) {
+        if (isSameExercise(item.name, exName)) {
+          matchedKey = k;
+          break;
+        }
+      }
+      if (!matchedKey) {
+        matchedKey = exName.toLowerCase();
+        map.set(matchedKey, { name: exName, count: 0 });
+      }
+      map.get(matchedKey).count += 1;
+    });
+    return Array.from(map.values()).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'es'));
+  }, [powerRecords, selectedAthleteId]);
+
+  // Si estamos en VBT y el ejercicio actual no tiene puntos pero el atleta sí tiene otros ejercicios VBT, auto-seleccionar el primero
+  useEffect(() => {
+    if (selectedProfile !== 'carga-velocidad' || athleteVbtExercises.length === 0) return;
+    const currentHasData = athleteVbtExercises.some(e => isSameExercise(e.name, selectedExercise));
+    if (!currentHasData) {
+      setSelectedExercise(athleteVbtExercises[0].name);
+      setCustomMVT('');
+    }
+  }, [selectedProfile, selectedAthleteId, athleteVbtExercises]);
 
   // Historial del ejercicio seleccionado para el atleta (con coincidencia estricta y fecha local)
   const athleteHistory = useMemo(() => {
@@ -229,6 +268,14 @@ export const AnalysisView = () => {
     return powerRecords
       .filter(p => {
         const matchUser = !selectedAthleteId || p.userId === selectedAthleteId;
+        if (!matchUser) return false;
+        const hasStructuredJump =
+          p.recordType === 'jump' ||
+          Number(p.cmjCm) > 0 ||
+          Number(p.sjCm) > 0 ||
+          Number(p.abalakovCm) > 0 ||
+          Number(p.dropJumpHeightCm) > 0;
+        if (hasStructuredJump) return true;
         const ex = (p.exercise || '').toLowerCase();
         const isJump = ex.includes('salto') ||
                        ex.includes('cmj') ||
@@ -237,31 +284,37 @@ export const AnalysisView = () => {
                        ex.includes('abalakov') ||
                        ex.includes('drop jump') ||
                        ex.includes('box jump');
-        return matchUser && isJump && (p.distance || p.load || p.velocity);
+        return isJump && (p.distance || p.load || p.velocity);
       })
       .sort((a, b) => parseLocalDate(b.date) - parseLocalDate(a.date));
   }, [powerRecords, selectedAthleteId]);
 
   const bestCMJ = useMemo(() => {
-    const list = jumpRecords.filter(j => {
+    return jumpRecords.reduce((max, j) => {
+      if (Number(j.cmjCm) > 0) return Math.max(max, Number(j.cmjCm));
       const ex = (j.exercise || '').toLowerCase();
       if (ex.includes('horizontal') || ex.includes('cajón') || ex.includes('cajon') || ex.includes('box') || ex.includes('drop') || ex.includes('abalakov') || /\bsj\b/.test(ex) || ex.includes('squat jump')) {
-        return false;
+        return max;
       }
-      return ex.includes('cmj') || ex.includes('contramovimiento');
-    });
-    return list.reduce((max, j) => Math.max(max, Number(j.distance) || 0), 0);
+      if (ex.includes('cmj') || ex.includes('contramovimiento')) {
+        return Math.max(max, Number(j.distance) || 0);
+      }
+      return max;
+    }, 0);
   }, [jumpRecords]);
 
   const bestSJ = useMemo(() => {
-    const list = jumpRecords.filter(j => {
+    return jumpRecords.reduce((max, j) => {
+      if (Number(j.sjCm) > 0) return Math.max(max, Number(j.sjCm));
       const ex = (j.exercise || '').toLowerCase();
       if (ex.includes('cmj') || ex.includes('horizontal') || ex.includes('box') || ex.includes('cajon') || ex.includes('cajón')) {
-        return false;
+        return max;
       }
-      return /\bsj\b/.test(ex) || ex.includes('squat jump');
-    });
-    return list.reduce((max, j) => Math.max(max, Number(j.distance) || 0), 0);
+      if (/\bsj\b/.test(ex) || ex.includes('squat jump')) {
+        return Math.max(max, Number(j.distance) || 0);
+      }
+      return max;
+    }, 0);
   }, [jumpRecords]);
 
   const sayersPower = useMemo(() => calculateSayersPeakPower(bestCMJ, athleteWeight), [bestCMJ, athleteWeight]);
@@ -375,16 +428,18 @@ export const AnalysisView = () => {
             <div>
               <div className="flex items-center justify-between mb-1.5">
                 <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider">
-                  Umbral 1RM (MVT)
+                  Umbral 1RM ({selectedVbtModel.usesPeak ? 'VP' : 'MVT'})
                 </label>
-                <span className="text-[10px] text-slate-400">Teórico: {getMVTForExercise(selectedExercise)} m/s</span>
+                <span className="text-[10px] text-slate-400">
+                  Teórico: {selectedVbtModel.usesPeak ? selectedVbtModel.mvt : getMVTForExercise(selectedExercise)} m/s
+                </span>
               </div>
               <input
                 type="number"
                 step="0.01"
                 min="0.10"
-                max="1.00"
-                placeholder={`Recomendado: ${getMVTForExercise(selectedExercise)} m/s`}
+                max="2.50"
+                placeholder={`Recomendado: ${selectedVbtModel.usesPeak ? selectedVbtModel.mvt : getMVTForExercise(selectedExercise)} m/s`}
                 value={customMVT}
                 onChange={e => setCustomMVT(e.target.value)}
                 className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3.5 py-2 text-white text-xs font-mono font-bold focus:outline-none focus:ring-2 focus:ring-red-500"
@@ -392,6 +447,35 @@ export const AnalysisView = () => {
             </div>
           )}
         </div>
+
+        {/* Accesos rápidos a ejercicios con mediciones reales de Potencia/VBT del atleta */}
+        {selectedProfile === 'carga-velocidad' && athleteVbtExercises.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5 bg-slate-950/60 border border-slate-800 rounded-2xl p-2.5">
+            <span className="text-[10px] font-black uppercase text-amber-400 px-1.5">
+              Con datos VBT ({selectedAthlete?.name?.split(' ')[0] || 'Atleta'}):
+            </span>
+            {athleteVbtExercises.map(ex => {
+              const active = isSameExercise(ex.name, selectedExercise);
+              return (
+                <button
+                  key={ex.name}
+                  type="button"
+                  onClick={() => {
+                    setSelectedExercise(ex.name);
+                    setCustomMVT('');
+                  }}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all ${
+                    active
+                      ? 'bg-amber-500 text-slate-950 border-amber-400 shadow'
+                      : 'bg-slate-900 text-slate-300 border-slate-700 hover:text-white hover:border-slate-600'
+                  }`}
+                >
+                  {ex.name} <span className="font-mono opacity-80">({ex.count})</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
 
         {/* ---------------- PESTAÑA 1: VBT CIENTÍFICO ---------------- */}
         {selectedProfile === 'carga-velocidad' && (
