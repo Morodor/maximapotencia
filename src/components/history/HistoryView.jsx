@@ -2,6 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { useApp } from '../../context/AppContext';
 import { Filter, Download, Trash2, ArrowLeft, ArrowRight, Sparkles, Activity, HelpCircle, ChevronDown, ChevronUp } from 'lucide-react';
 import { parseLocalDate, toLocalISODate } from '../../utils/dateUtils';
+import { getExerciseVbtModel } from '../../utils/videoVbtEngine';
 
 export const HistoryView = () => {
   const {
@@ -95,15 +96,19 @@ export const HistoryView = () => {
         date: parseLocalDate(r.date)
       })),
       ...(powerRecords || []).map(p => {
+        const model = getExerciseVbtModel(p.exercise);
+        const isDlp = model.usesPeak;
+        const primaryVel = isDlp ? (p.peakVelocity || p.velocity) : (p.meanVelocity || p.velocity);
         const parts = [];
         if (p.distance) parts.push(`${p.distance} cm`);
         if (p.load) parts.push(`${p.load} kg`);
-        if (p.velocity) parts.push(`${p.velocity} m/s`);
+        if (primaryVel) parts.push(`${isDlp ? 'VP' : 'VMP'} ${primaryVel} m/s`);
+        if (p.romCm) parts.push(`ROM ${p.romCm} cm`);
         return {
           id: p.id,
           type: 'Potencia',
           exercise: p.exercise,
-          subtitle: p.category || '',
+          subtitle: p.notes || p.category || '',
           value: parts.join(' • ') || '-',
           userId: p.userId,
           date: parseLocalDate(p.date)

@@ -120,7 +120,7 @@ export const AnalysisView = () => {
     return selectedVbtModel.usesPeak ? selectedVbtModel.mvt : getMVTForExercise(selectedExercise);
   }, [selectedExercise, customMVT, selectedVbtModel]);
 
-  // Ejercicios con mediciones reales de Potencia/Velocidad (VBT) para el atleta seleccionado
+  // Ejercicios con mediciones reales de Potencia/Velocidad (VBT) para el atleta seleccionado (incluye registros aunque tengan carga 0)
   const athleteVbtExercises = useMemo(() => {
     const map = new Map();
     (powerRecords || []).forEach(p => {
@@ -128,8 +128,7 @@ export const AnalysisView = () => {
       const exName = String(p.exercise || '').trim();
       if (!exName) return;
       const hasVel = Number(p.peakVelocity || p.meanVelocity || p.velocity) > 0;
-      const hasLoad = Number(p.load || p.weight) > 0;
-      if (!hasVel || !hasLoad) return;
+      if (!hasVel) return;
       let matchedKey = null;
       for (const [k, item] of map.entries()) {
         if (isSameExercise(item.name, exName)) {
@@ -144,6 +143,31 @@ export const AnalysisView = () => {
       map.get(matchedKey).count += 1;
     });
     return Array.from(map.values()).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'es'));
+  }, [powerRecords, selectedAthleteId]);
+
+  // Lista completa de mediciones de velocidad de barra del atleta (para tabla visible incluso con 1 sola medición)
+  const athleteAllVelocityRecords = useMemo(() => {
+    return (powerRecords || [])
+      .filter(p => {
+        const matchUser = !selectedAthleteId || p.userId === selectedAthleteId;
+        const hasVel = Number(p.peakVelocity || p.meanVelocity || p.velocity) > 0;
+        return matchUser && hasVel;
+      })
+      .map(p => {
+        const m = getExerciseVbtModel(p.exercise);
+        const vp = Number(p.peakVelocity) || (m.usesPeak ? Number(p.velocity) || 0 : 0);
+        const vmp = Number(p.meanVelocity) || (!m.usesPeak ? Number(p.velocity) || 0 : 0);
+        const primaryVel = m.usesPeak ? (vp || vmp) : (vmp || vp);
+        return {
+          ...p,
+          isDlp: m.usesPeak,
+          vp,
+          vmp,
+          primaryVel,
+          loadNum: parseFloat(p.load || p.weight) || 0
+        };
+      })
+      .sort((a, b) => parseLocalDate(b.date) - parseLocalDate(a.date));
   }, [powerRecords, selectedAthleteId]);
 
   // Si estamos en VBT y el ejercicio actual no tiene puntos pero el atleta sí tiene otros ejercicios VBT, auto-seleccionar el primero
@@ -545,6 +569,75 @@ export const AnalysisView = () => {
                 <p className="mt-2 text-[11px] text-slate-400">Puntos en la curva actual</p>
               </div>
             </div>
+
+            {/* Tabla completa de Mediciones de Velocidad de Barra (visible incluso con 1 registro) */}
+            {athleteAllVelocityRecords.length > 0 && (
+              <div className="bg-slate-950/70 border border-slate-800 rounded-2xl p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h4 className="text-xs sm:text-sm font-black text-white flex items-center gap-2">
+                    <Zap className="w-4 h-4 text-amber-400 shrink-0" />
+                    <span>Registros de Velocidad de Barra ({athleteAllVelocityRecords.length})</span>
+                  </h4>
+                  <span className="text-[10px] text-slate-400">
+                    DLP prioriza <strong className="text-amber-300">VP</strong> · Ley de Hill prioriza <strong className="text-sky-300">VMP</strong> · Toca un ejercicio para graficarlo
+                  </span>
+                </div>
+                <div className="overflow-x-auto max-h-60 custom-scrollbar">
+                  <table className="w-full text-xs text-left">
+                    <thead>
+                      <tr className="text-[10px] uppercase text-slate-400 border-b border-slate-800">
+                        <th className="py-1.5 pr-2">Fecha</th>
+                        <th className="py-1.5 px-2">Ejercicio</th>
+                        <th className="py-1.5 px-2">Carga</th>
+                        <th className="py-1.5 px-2 text-amber-300">VP (Pico)</th>
+                        <th className="py-1.5 px-2 text-sky-300">VMP (Media)</th>
+                        <th className="py-1.5 px-2">ROM</th>
+                        <th className="py-1.5 pl-2">%1RM</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-800/70">
+                      {athleteAllVelocityRecords.slice(0, 20).map(rec => {
+                        const isCurEx = isSameExercise(rec.exercise, selectedExercise);
+                        return (
+                          <tr
+                            key={rec.id}
+                            onClick={() => {
+                              setSelectedExercise(rec.exercise);
+                              setCustomMVT('');
+                            }}
+                            className={`cursor-pointer transition-colors ${
+                              isCurEx ? 'bg-amber-500/10 text-white' : 'text-slate-300 hover:bg-slate-800/50'
+                            }`}
+                          >
+                            <td className="py-1.5 pr-2 font-mono text-[11px] text-slate-400 whitespace-nowrap">
+                              {parseLocalDate(rec.date).toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit' })}
+                            </td>
+                            <td className="py-1.5 px-2 font-bold truncate max-w-[190px]" title={rec.exercise}>
+                              {rec.exercise}
+                            </td>
+                            <td className="py-1.5 px-2 font-mono whitespace-nowrap">
+                              {rec.loadNum > 0 ? `${rec.loadNum} kg` : '--'}
+                            </td>
+                            <td className={`py-1.5 px-2 font-mono whitespace-nowrap ${rec.isDlp ? 'font-black text-amber-400' : 'text-slate-400'}`}>
+                              {rec.vp > 0 ? `${rec.vp} m/s` : '--'}
+                            </td>
+                            <td className={`py-1.5 px-2 font-mono whitespace-nowrap ${!rec.isDlp ? 'font-black text-sky-400' : 'text-slate-400'}`}>
+                              {rec.vmp > 0 ? `${rec.vmp} m/s` : '--'}
+                            </td>
+                            <td className="py-1.5 px-2 font-mono text-slate-300 whitespace-nowrap">
+                              {rec.romCm ? `${rec.romCm} cm` : '--'}
+                            </td>
+                            <td className="py-1.5 pl-2 font-mono text-purple-300 whitespace-nowrap">
+                              {rec.estimated1RMPct ? `${rec.estimated1RMPct}%` : '--'}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
 
             {/* 🧠 Tarjeta de Diagnóstico Científico & Recomendaciones (Coach Intelligence) */}
             <div className="bg-gradient-to-br from-slate-900 to-slate-950 border border-slate-800 rounded-3xl p-6 shadow-xl relative overflow-hidden">
