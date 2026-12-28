@@ -646,11 +646,13 @@ export const VideoVbtJumpAnalyzer = ({
     setIsSaving(true);
     try {
       const s = resultObj.summary;
+      const isDlp = Boolean(resultObj.model?.usesPeak);
       const ok = await addPowerRecord({
         userId: athlete.id,
         exercise: exerciseName || 'Sentadilla (Squat)',
         load: parseFloat(loadKg) || 0,
         velocity: s.primaryVelocity,
+        velocityMetric: isDlp ? 'VP' : 'VMP',
         meanVelocity: s.bestMean,
         peakVelocity: s.bestPeak,
         romCm: s.avgRomCm,
@@ -659,11 +661,13 @@ export const VideoVbtJumpAnalyzer = ({
         estimated1RMPct: s.estPct1RM,
         date: toLocalISODate(new Date()),
         source: 'video_vbt',
-        notes: `Video VBT (${s.repCount} rep${s.repCount > 1 ? 's' : ''} · VMP ${s.bestMean} m/s · VP ${s.bestPeak} m/s · ROM ${s.avgRomCm} cm)`
+        notes: isDlp
+          ? `Video VBT DLP (${s.repCount} rep${s.repCount > 1 ? 's' : ''} · VP ${s.bestPeak} m/s · VMP ${s.bestMean} m/s · ROM ${s.avgRomCm} cm)`
+          : `Video VBT (${s.repCount} rep${s.repCount > 1 ? 's' : ''} · VMP ${s.bestMean} m/s · VP ${s.bestPeak} m/s · ROM ${s.avgRomCm} cm)`
       });
       if (ok) {
         hapticSuccess();
-        setSavedBanner(`Guardado en ficha de ${athlete.name}: ${s.primaryVelocity} m/s (${s.repCount} reps)`);
+        setSavedBanner(`Guardado en ficha de ${athlete.name}: ${isDlp ? 'VP' : 'VMP'} ${s.primaryVelocity} m/s (${s.repCount} reps)`);
         if (onRecordSaved) onRecordSaved();
       }
     } finally {
@@ -1249,8 +1253,12 @@ export const VideoVbtJumpAnalyzer = ({
                     <thead>
                       <tr className="text-slate-400 border-b border-slate-800">
                         <th className="py-1.5 pr-2">Rep</th>
-                        <th className="py-1.5 px-2">VMP</th>
-                        <th className="py-1.5 px-2">VP</th>
+                        <th className="py-1.5 px-2 text-amber-300">
+                          {barbellResult.model.usesPeak ? 'VP (Principal)' : 'VMP (Principal)'}
+                        </th>
+                        <th className="py-1.5 px-2">
+                          {barbellResult.model.usesPeak ? 'VMP' : 'VP'}
+                        </th>
                         <th className="py-1.5 px-2">ROM</th>
                         <th className="py-1.5 px-2">Pérdida</th>
                         <th className="py-1.5 pl-2">%1RM</th>
@@ -1260,8 +1268,12 @@ export const VideoVbtJumpAnalyzer = ({
                       {barbellResult.reps.map(r => (
                         <tr key={r.repNumber} className="text-slate-200">
                           <td className="py-1.5 pr-2 font-bold text-amber-300">#{r.repNumber}</td>
-                          <td className="py-1.5 px-2">{r.meanVelocity} m/s</td>
-                          <td className="py-1.5 px-2">{r.peakVelocity} m/s</td>
+                          <td className="py-1.5 px-2 font-black text-amber-300">
+                            {barbellResult.model.usesPeak ? r.peakVelocity : r.meanVelocity} m/s
+                          </td>
+                          <td className="py-1.5 px-2 text-slate-400">
+                            {barbellResult.model.usesPeak ? r.meanVelocity : r.peakVelocity} m/s
+                          </td>
                           <td className="py-1.5 px-2">{r.romCm} cm</td>
                           <td className="py-1.5 px-2 text-slate-400">-{r.velocityLossPct}%</td>
                           <td className="py-1.5 pl-2 text-purple-300">{r.estPct1RM}%</td>

@@ -44,6 +44,7 @@ import {
 } from '../../utils/vbtAnalysis';
 import { computeAthletePerformance } from '../../utils/athleteMetrics';
 import { computeUnilateralAsymmetries, computeForceJumpTransferProfile } from '../../utils/sportsScienceEngine';
+import { getExerciseVbtModel } from '../../utils/videoVbtEngine';
 import { ProFeatureGate } from '../common/ProFeatureGate';
 import { ExerciseSearchSelect } from '../common/ExerciseSearchSelect';
 
@@ -178,19 +179,21 @@ export const AnalysisView = () => {
     return Math.max(...athleteHistory.map(h => h.weight || 0));
   }, [athleteHistory]);
 
-  // Puntos VBT medidos para el atleta y ejercicio
+  // Puntos VBT medidos para el atleta y ejercicio (priorizando Velocidad Pico VP en DLP y VMP en Ley de Hill)
   const vbtPoints = useMemo(() => {
+    const exModel = getExerciseVbtModel(selectedExercise);
     return powerRecords
       .filter(p => {
         const matchUser = !selectedAthleteId || p.userId === selectedAthleteId;
         const matchExercise = !selectedExercise || isSameExercise(p.exercise, selectedExercise);
-        const hasLoadVel = (p.load || p.weight) && p.velocity;
+        const velVal = exModel.usesPeak ? (p.peakVelocity || p.velocity) : (p.meanVelocity || p.velocity);
+        const hasLoadVel = (p.load || p.weight) && velVal;
         return matchUser && matchExercise && hasLoadVel;
       })
       .map(p => ({
         id: p.id,
         load: parseFloat(p.load || p.weight),
-        velocity: parseFloat(p.velocity),
+        velocity: parseFloat(exModel.usesPeak ? (p.peakVelocity || p.velocity) : (p.meanVelocity || p.velocity)),
         date: p.date
       }))
       .sort((a, b) => a.load - b.load);

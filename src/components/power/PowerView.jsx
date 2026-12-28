@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useApp } from '../../context/AppContext';
 import { Zap, Save, Trash2, Award, Camera, Edit3, History, ArrowRight, Sparkles, ArrowUpRight } from 'lucide-react';
 import { getVelocityZone } from '../../utils/vbtAnalysis';
+import { getExerciseVbtModel } from '../../utils/videoVbtEngine';
 import { BarbellCameraTracker } from './BarbellCameraTracker';
 import { SpeedTrackerModal } from './SpeedTrackerModal';
 import { JumpAssessmentPanel } from './JumpAssessmentPanel';
@@ -61,17 +62,26 @@ export const PowerView = () => {
     return selectedCategory || 'Balístico Explosivo';
   };
 
+  const selectedVbtModel = getExerciseVbtModel(selectedExercise);
+  const isSelectedDlp = selectedVbtModel.usesPeak;
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!selectedAthlete || !selectedExercise) return;
 
+    const parsedVel = velocity ? parseFloat(velocity) : null;
     const payload = {
       userId: selectedAthlete,
       exercise: selectedExercise,
       category: selectedCategory,
       distance: distance ? parseFloat(distance) : null,
       load: load ? parseFloat(load) : null,
-      velocity: velocity ? parseFloat(velocity) : null,
+      velocity: parsedVel,
+      ...(parsedVel != null
+        ? isSelectedDlp
+          ? { peakVelocity: parsedVel, velocityMetric: 'VP' }
+          : { meanVelocity: parsedVel, velocityMetric: 'VMP' }
+        : {}),
       date: date
     };
 
@@ -173,19 +183,33 @@ export const PowerView = () => {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-300 mb-1.5 uppercase">
-                Velocidad (m/s)
+              <label className={`block text-xs font-semibold mb-1.5 uppercase ${isSelectedDlp ? 'text-amber-400' : 'text-slate-300'}`}>
+                {isSelectedDlp ? 'Vel. Pico — VP (m/s)' : 'Vel. Media — VMP (m/s)'}
               </label>
               <input
                 type="number"
                 step="0.01"
-                placeholder="Ej. 1.25"
+                placeholder={isSelectedDlp ? 'Ej. 1.85' : 'Ej. 0.85'}
                 value={velocity}
                 onChange={e => setVelocity(e.target.value)}
                 className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-white font-mono text-sm focus:outline-none focus:ring-2 focus:ring-red-500"
               />
             </div>
           </div>
+
+          {selectedExercise && (
+            <p className="text-[11px] text-slate-400 -mt-2">
+              {isSelectedDlp ? (
+                <span>
+                  <strong className="text-amber-400">DLP / Olímpico:</strong> se prioriza la <strong className="text-white">Velocidad Pico (VP)</strong> como métrica principal por ser el instante de máxima potencia.
+                </span>
+              ) : (
+                <span>
+                  <strong className="text-sky-400">Fuerza (Ley de Hill):</strong> se prioriza la <strong className="text-white">Velocidad Media Propulsiva (VMP)</strong>.
+                </span>
+              )}
+            </p>
+          )}
 
           {parseFloat(velocity) > 0 && (() => {
             const z = getVelocityZone(velocity);
@@ -299,10 +323,16 @@ export const PowerView = () => {
                 </div>
               ) : (
                 sortedRecords.map((p) => {
+                  const recModel = getExerciseVbtModel(p.exercise);
+                  const isDlpRec = recModel.usesPeak;
+                  const primaryVel = isDlpRec
+                    ? (p.peakVelocity || p.velocity)
+                    : (p.meanVelocity || p.velocity);
+                  const secondaryVel = isDlpRec ? p.meanVelocity : p.peakVelocity;
                   const metrics = [];
                   if (p.distance) metrics.push(`${p.distance} cm`);
                   if (p.load) metrics.push(`${p.load} kg`);
-                  if (p.velocity) metrics.push(`${p.velocity} m/s`);
+                  if (primaryVel) metrics.push(`${isDlpRec ? 'VP' : 'VMP'} ${primaryVel} m/s`);
 
                   return (
                     <div
@@ -315,6 +345,9 @@ export const PowerView = () => {
                         <p className="text-[11px] text-slate-500 mt-0.5">
                           {p.date?.toDate ? p.date.toDate().toLocaleDateString('es-ES') : p.date}
                           {p.category ? ` · ${p.category}` : ''}
+                          {secondaryVel && Number(secondaryVel) !== Number(primaryVel)
+                            ? ` · ${isDlpRec ? `VMP ${secondaryVel}` : `VP ${secondaryVel}`} m/s`
+                            : ''}
                         </p>
                       </div>
                       <div className="flex items-center gap-3 shrink-0">
