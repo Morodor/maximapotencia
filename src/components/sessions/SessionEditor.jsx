@@ -131,6 +131,8 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
   const [setDetailsByAthlete, setSetDetailsByAthlete] = useState({});
   // '' = Todos (plantilla grupal) por defecto; si se elige un atleta, edita solo sus series individuales
   const [seriesTargetAthleteId, setSeriesTargetAthleteId] = useState('');
+  const [savingAthleteSeries, setSavingAthleteSeries] = useState(false);
+  const [savedSeriesFlash, setSavedSeriesFlash] = useState('');
   const [loadMode, setLoadMode] = useState('pct'); // 'pct' | 'kg'
   const [blockPercentage, setBlockPercentage] = useState('');
   const [blockFixedWeight, setBlockFixedWeight] = useState('');
@@ -697,6 +699,67 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
       cancelEditingBlock();
     }
     setSessionBlocks(sessionBlocks.filter(b => b.id !== id));
+  };
+
+  // Guarda inmediatamente las series del atleta actual (o plantilla grupal) sin salir ni cerrar el editor
+  const handleSaveAthleteSeriesInPlace = async () => {
+    const sanitizeRows = (rows) =>
+      (Array.isArray(rows) ? rows : [])
+        .filter(sd => String(sd.reps || '').trim() !== '' || String(sd.value || '').trim() !== '')
+        .map(sd => ({
+          reps: String(sd.reps || '1').trim(),
+          mode: sd.mode === 'kg' ? 'kg' : 'pct',
+          value: String(sd.value || '').trim(),
+          ...(sd.phase ? { phase: sd.phase } : {})
+        }));
+
+    const cleanBase = sanitizeRows(setDetails);
+    const nextMap = { ...setDetailsByAthlete };
+    if (seriesTargetAthleteId) {
+      nextMap[seriesTargetAthleteId] = sanitizeRows(activeSetDetails);
+      setSetDetailsByAthlete(nextMap);
+    }
+
+    const cleanByAth = {};
+    Object.entries(nextMap).forEach(([athId, rows]) => {
+      const c = sanitizeRows(rows);
+      if (c.length > 0) cleanByAth[athId] = c;
+    });
+
+    const targetLabel = seriesTargetAthleteId
+      ? (athletes.find(a => a.id === seriesTargetAthleteId)?.name || 'Atleta')
+      : 'Todos (plantilla grupal)';
+
+    setSavingAthleteSeries(true);
+    try {
+      let nextBlocks = sessionBlocks;
+      if (editingBlockId !== null) {
+        nextBlocks = sessionBlocks.map(b =>
+          b.id === editingBlockId
+            ? {
+                ...b,
+                setScheme: 'variable',
+                setDetails: cleanBase,
+                setDetailsByAthlete: cleanByAth,
+                isDailyMax: Boolean(isDailyMaxBlock)
+              }
+            : b
+        );
+        setSessionBlocks(nextBlocks);
+      }
+
+      if (isEditing && sessionToEdit?.id && editingBlockId !== null && typeof updateSession === 'function') {
+        await updateSession(sessionToEdit.id, { blocks: nextBlocks });
+        showNotification?.(`Series de ${targetLabel} guardadas en la sesión.`);
+      } else {
+        showNotification?.(`Series de ${targetLabel} fijadas. Recuerda pulsar Guardar Sesión al finalizar.`);
+      }
+
+      setSavedSeriesFlash(seriesTargetAthleteId || 'all');
+      setTimeout(() => setSavedSeriesFlash(''), 2500);
+    } finally {
+      setSavingAthleteSeries(false);
+    }
   };
 
   const handleSaveFullSession = async () => {
@@ -1701,13 +1764,51 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
                 </div>
 
                 {seriesTargetAthleteId ? (
-                  <p className="text-[10px] text-sky-300/90 bg-sky-950/25 border border-sky-500/25 rounded-lg px-2.5 py-1.5">
-                    Editando series individuales de <strong className="text-white">{athletes.find(a => a.id === seriesTargetAthleteId)?.name}</strong>. Los cambios que hagas aquí no modifican las series de los demás atletas.
-                  </p>
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-sky-300/90 bg-sky-950/25 border border-sky-500/25 rounded-lg px-2.5 py-1.5">
+                    <span>
+                      Editando series individuales de <strong className="text-white">{athletes.find(a => a.id === seriesTargetAthleteId)?.name}</strong> (no afecta a los demás).
+                    </span>
+                    <button
+                      type="button"
+                      disabled={savingAthleteSeries}
+                      onClick={handleSaveAthleteSeriesInPlace}
+                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-black transition-all active:scale-95 shrink-0 ${
+                        savedSeriesFlash === seriesTargetAthleteId
+                          ? 'bg-emerald-600 text-white'
+                          : 'bg-emerald-600/90 hover:bg-emerald-500 text-white shadow'
+                      }`}
+                    >
+                      <Save className="w-3 h-3 shrink-0" />
+                      <span>
+                        {savingAthleteSeries
+                          ? 'Guardando...'
+                          : savedSeriesFlash === seriesTargetAthleteId
+                            ? 'Guardado'
+                            : `Guardar ${(athletes.find(a => a.id === seriesTargetAthleteId)?.name || 'Atleta').split(' ')[0]}`}
+                      </span>
+                    </button>
+                  </div>
                 ) : (
-                  <p className="text-[10px] text-emerald-300/90 bg-emerald-950/20 border border-emerald-500/25 rounded-lg px-2.5 py-1.5">
-                    Editando <strong className="text-white">Todos (plantilla grupal)</strong>: los cambios aplican a todos los atletas del grupo (salvo los que personalices aparte).
-                  </p>
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-emerald-300/90 bg-emerald-950/20 border border-emerald-500/25 rounded-lg px-2.5 py-1.5">
+                    <span>
+                      Editando <strong className="text-white">Todos (plantilla grupal)</strong>: aplica a todo el grupo (salvo atletas personalizados).
+                    </span>
+                    <button
+                      type="button"
+                      disabled={savingAthleteSeries}
+                      onClick={handleSaveAthleteSeriesInPlace}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-600/90 hover:bg-emerald-500 text-white text-[11px] font-black shadow transition-all active:scale-95 shrink-0"
+                    >
+                      <Save className="w-3 h-3 shrink-0" />
+                      <span>
+                        {savingAthleteSeries
+                          ? 'Guardando...'
+                          : savedSeriesFlash === 'all'
+                            ? 'Plantilla guardada'
+                            : 'Guardar plantilla'}
+                      </span>
+                    </button>
+                  </div>
                 )}
 
                 {/* Guía explicativa del protocolo Máximo Diario (MD) */}
