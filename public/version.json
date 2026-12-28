@@ -1,8 +1,8 @@
 {
-  "latestVersion": "2.7.12",
+  "latestVersion": "2.7.13",
   "releaseDate": "2026-12-28",
   "downloadUrl": "https://maximapotencia.web.app/descargar",
   "apkUrl": "https://maximapotencia.web.app/descargar",
   "mandatory": false,
-  "releaseNotes": "• Al abrir o editar una sesión, el selector «Series de:» inicia siempre en «Todos (plantilla grupal)» y ya no vuelve solo al primer atleta.\n• Los cambios hechos en «Todos (plantilla grupal)» aplican a todo el grupo; al elegir un atleta específico, se guardan solo sus variaciones individuales."
+  "releaseNotes": "• Módulo de Video VBT renovado al flujo completo de 3 pasos estilo VBT Lab: 1) Recortar inicio/fin del levantamiento, 2) Retícula circular Kinovea con tirador amarillo y mapeo exacto de coordenadas en videos verticales/horizontales, 3) HUD en vivo de velocidad y guardado directo a la ficha del atleta."
 }

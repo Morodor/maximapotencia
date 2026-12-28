@@ -9,7 +9,6 @@ import {
   RotateCcw,
   Save,
   CheckCircle2,
-  Target,
   Sliders,
   ChevronLeft,
   ChevronRight,
@@ -23,7 +22,9 @@ import {
   Timer,
   Zap,
   Sparkles,
-  Trash2
+  Trash2,
+  Scissors,
+  Crosshair
 } from 'lucide-react';
 import {
   KinoveaPlateTracker,
@@ -47,6 +48,23 @@ const PLATE_DIAMETERS_M = [
   { label: 'Disco Pequeño (25 cm)', meters: 0.25 }
 ];
 
+/**
+ * Calcula los márgenes exactos de renderizado de un video con object-contain
+ * (portado de calculateVideoRenderBounds en VideoAnalysisScreen.kt de VBT Lab)
+ * para que las coordenadas táctiles coincidan 100% incluso en videos verticales con barras negras.
+ */
+function calculateVideoRenderBounds(boxW, boxH, videoW, videoH) {
+  if (!boxW || !boxH || !videoW || !videoH) {
+    return { scale: 1, left: 0, top: 0, renderW: boxW || 1, renderH: boxH || 1 };
+  }
+  const scale = Math.min(boxW / videoW, boxH / videoH);
+  const renderW = videoW * scale;
+  const renderH = videoH * scale;
+  const left = (boxW - renderW) / 2;
+  const top = (boxH - renderH) / 2;
+  return { scale, left, top, renderW, renderH };
+}
+
 export const VideoVbtJumpAnalyzer = ({
   mode = 'barbell', // 'barbell' | 'jump'
   athlete,
@@ -55,11 +73,16 @@ export const VideoVbtJumpAnalyzer = ({
   addPowerRecord,
   onRecordSaved
 }) => {
-  // Video source & recording state
+  // Video source & playback state
   const [videoUrl, setVideoUrl] = useState(null);
   const [videoMeta, setVideoMeta] = useState({ duration: 0, width: 0, height: 0 });
   const [currentTime, setCurrentTime] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
+
+  // VBT Lab 3-step workflow for Barbell mode: 'trim' | 'calibrate' | 'results'
+  const [vbtStep, setVbtStep] = useState('trim');
+  const [trimStartSec, setTrimStartSec] = useState(0);
+  const [trimEndSec, setTrimEndSec] = useState(0);
 
   // Camera recording state
   const [isCameraOpen, setIsCameraOpen] = useState(false);
@@ -75,11 +98,11 @@ export const VideoVbtJumpAnalyzer = ({
   const [savedBanner, setSavedBanner] = useState('');
   const [isSaving, setIsSaving] = useState(false);
 
-  // Barbell calibration & analysis state
+  // Kinovea Barbell calibration & analysis state (normalized to REAL video frame [0..1])
   const [plateDiameterM, setPlateDiameterM] = useState(0.45);
-  const [calibCenter, setCalibCenter] = useState({ x: 0.5, y: 0.55 }); // normalized [0..1]
-  const [calibRadiusNorm, setCalibRadiusNorm] = useState(0.09); // normalized to canvas width
-  const [isDraggingCalib, setIsDraggingCalib] = useState(false);
+  const [calibCenter, setCalibCenter] = useState({ x: 0.5, y: 0.58 });
+  const [calibRadiusNorm, setCalibRadiusNorm] = useState(0.11); // normalized to videoWidth
+  const [dragMode, setDragMode] = useState(null); // null | 'center' | 'radius'
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [analysisProgress, setAnalysisProgress] = useState(0);
   const [barbellResult, setBarbellResult] = useState(null);
@@ -105,7 +128,6 @@ export const VideoVbtJumpAnalyzer = ({
   const cancelAnalysisRef = useRef(false);
   const lastAutoSavedKeyRef = useRef('');
 
-  // Cleanup URLs & camera streams on unmount
   useEffect(() => {
     return () => {
       stopCameraStream();
@@ -113,7 +135,6 @@ export const VideoVbtJumpAnalyzer = ({
     };
   }, []);
 
-  // Reset results when switching mode
   useEffect(() => {
     setSavedBanner('');
     setBarbellError('');
@@ -138,7 +159,6 @@ export const VideoVbtJumpAnalyzer = ({
     setJumpResult(res);
   }, [mode, takeoffSec, landingSec, contactStartSec, slowMoFactor, jumpType, athlete?.weight]);
 
-  // Auto-save jump if enabled and valid
   useEffect(() => {
     if (!autoSave || mode !== 'jump' || !jumpResult || jumpResult.error || !athlete?.id) return;
     const key = `jump_${athlete.id}_${jumpType}_${jumpResult.flightTimeMs}_${jumpResult.heightCm}`;
@@ -225,7 +245,7 @@ export const VideoVbtJumpAnalyzer = ({
         setRecordingSeconds(s => s + 1);
       }, 1000);
     } catch (err) {
-      setCameraError('Este navegador no soporta grabación directa. Puedes grabar con la cámara nativa y subir el video.');
+      setCameraError('Este navegador no soporta grabación directa. Graba con la cámara de tu teléfono y súbelo con «Subir Video».');
     }
   };
 
@@ -240,6 +260,9 @@ export const VideoVbtJumpAnalyzer = ({
     if (videoUrl) URL.revokeObjectURL(videoUrl);
     setVideoUrl(url);
     setCurrentTime(0);
+    setTrimStartSec(0);
+    setTrimEndSec(0);
+    setVbtStep('trim');
     setIsPlaying(false);
     setBarbellResult(null);
     setBarbellError('');
@@ -259,115 +282,214 @@ export const VideoVbtJumpAnalyzer = ({
     e.target.value = '';
   };
 
-  // Draw current video frame + calibration circle or trajectory onto overlay canvas
+  // Dibujar retícula Kinovea (VBT Lab) o trayectoria + HUD en vivo alineados al frame real del video
   const drawOverlay = useCallback(() => {
     const video = playbackVideoRef.current;
     const canvas = overlayCanvasRef.current;
     if (!video || !canvas || !video.videoWidth) return;
 
-    const w = video.videoWidth;
-    const h = video.videoHeight;
-    if (canvas.width !== w || canvas.height !== h) {
-      canvas.width = w;
-      canvas.height = h;
+    const rect = canvas.getBoundingClientRect();
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const cw = Math.max(1, Math.round(rect.width * dpr));
+    const ch = Math.max(1, Math.round(rect.height * dpr));
+    if (canvas.width !== cw || canvas.height !== ch) {
+      canvas.width = cw;
+      canvas.height = ch;
     }
 
     const ctx = canvas.getContext('2d');
-    ctx.clearRect(0, 0, w, h);
+    ctx.clearRect(0, 0, cw, ch);
 
-    if (mode === 'barbell') {
-      // Draw analyzed trajectory if present
-      if (barbellResult?.samples?.length > 1) {
-        ctx.save();
-        ctx.lineWidth = Math.max(3, w * 0.005);
-        ctx.lineCap = 'round';
-        ctx.lineJoin = 'round';
-        for (let i = 1; i < barbellResult.samples.length; i++) {
-          const prev = barbellResult.samples[i - 1];
-          const curr = barbellResult.samples[i];
-          const isUp = curr.vy > 0.08;
-          ctx.strokeStyle = isUp ? '#10b981' : '#f59e0b';
-          ctx.beginPath();
-          ctx.moveTo(prev.x * w, prev.y * h);
-          ctx.lineTo(curr.x * w, curr.y * h);
-          ctx.stroke();
-        }
+    if (mode !== 'barbell') return;
 
-        // Círculo siguiendo el disco en el cuadro actual durante la reproducción
-        let activePt = barbellResult.samples[barbellResult.samples.length - 1];
-        for (let i = 0; i < barbellResult.samples.length; i++) {
-          if (barbellResult.samples[i].videoTime >= currentTime) {
-            activePt = barbellResult.samples[i];
-            break;
-          }
-        }
-        const ax = activePt.x * w;
-        const ay = activePt.y * h;
-        const ar = calibRadiusNorm * w;
-        ctx.strokeStyle = '#10b981';
-        ctx.lineWidth = Math.max(2.5, w * 0.004);
+    const bounds = calculateVideoRenderBounds(cw, ch, video.videoWidth, video.videoHeight);
+    const toScreenX = (nx) => bounds.left + nx * bounds.renderW;
+    const toScreenY = (ny) => bounds.top + ny * bounds.renderH;
+
+    // 1) Resultados: Trayectoria + círculo siguiendo el disco + HUD VBT Lab
+    if (vbtStep === 'results' && barbellResult?.samples?.length > 1) {
+      ctx.save();
+      ctx.lineWidth = Math.max(2.5 * dpr, bounds.renderW * 0.008);
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      for (let i = 1; i < barbellResult.samples.length; i++) {
+        const prev = barbellResult.samples[i - 1];
+        const curr = barbellResult.samples[i];
+        const isUp = curr.vy > 0.08;
+        ctx.strokeStyle = isUp ? '#00FFCC' : '#f59e0b';
         ctx.beginPath();
-        ctx.arc(ax, ay, ar, 0, Math.PI * 2);
+        ctx.moveTo(toScreenX(prev.x), toScreenY(prev.y));
+        ctx.lineTo(toScreenX(curr.x), toScreenY(curr.y));
         ctx.stroke();
-        ctx.fillStyle = '#10b981';
-        ctx.beginPath();
-        ctx.arc(ax, ay, Math.max(4, w * 0.008), 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
-      } else {
-        // Calibration circle (solo antes de analizar o al recalibrar)
-        const cx = calibCenter.x * w;
-        const cy = calibCenter.y * h;
-        const r = calibRadiusNorm * w;
-
-        ctx.save();
-        ctx.strokeStyle = '#38bdf8';
-        ctx.lineWidth = Math.max(2.5, w * 0.004);
-        ctx.beginPath();
-        ctx.arc(cx, cy, r, 0, Math.PI * 2);
-        ctx.stroke();
-
-        // Inner hub crosshair
-        ctx.strokeStyle = '#f59e0b';
-        ctx.lineWidth = Math.max(2, w * 0.003);
-        const cross = Math.max(10, r * 0.25);
-        ctx.beginPath();
-        ctx.moveTo(cx - cross, cy);
-        ctx.lineTo(cx + cross, cy);
-        ctx.moveTo(cx, cy - cross);
-        ctx.lineTo(cx, cy + cross);
-        ctx.stroke();
-
-        // Label
-        ctx.fillStyle = 'rgba(2, 6, 23, 0.78)';
-        const tagW = Math.max(145, w * 0.22);
-        const tagH = Math.max(26, w * 0.036);
-        ctx.fillRect(cx - tagW / 2, Math.max(8, cy - r - tagH - 8), tagW, tagH);
-        ctx.fillStyle = '#38bdf8';
-        ctx.font = `bold ${Math.max(13, Math.round(w * 0.02))}px monospace`;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(`Disco ${Math.round(plateDiameterM * 100)} cm`, cx, Math.max(8, cy - r - tagH - 8) + tagH / 2);
-        ctx.restore();
       }
+
+      // Punto activo en el cuadro actual
+      let activePt = barbellResult.samples[barbellResult.samples.length - 1];
+      for (let i = 0; i < barbellResult.samples.length; i++) {
+        if (barbellResult.samples[i].videoTime >= currentTime) {
+          activePt = barbellResult.samples[i];
+          break;
+        }
+      }
+      const ax = toScreenX(activePt.x);
+      const ay = toScreenY(activePt.y);
+      const ar = calibRadiusNorm * bounds.renderW;
+
+      ctx.strokeStyle = '#00FFCC';
+      ctx.lineWidth = 2.5 * dpr;
+      ctx.beginPath();
+      ctx.arc(ax, ay, ar, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.fillStyle = '#00FFCC';
+      ctx.beginPath();
+      ctx.arc(ax, ay, 4.5 * dpr, 0, Math.PI * 2);
+      ctx.fill();
+
+      // HUD Superior estilo VBT Lab dentro del video
+      const hudX = bounds.left + 10 * dpr;
+      const hudY = bounds.top + 10 * dpr;
+      const hudW = Math.min(bounds.renderW - 20 * dpr, 240 * dpr);
+      const hudH = 50 * dpr;
+      ctx.fillStyle = 'rgba(2, 6, 23, 0.80)';
+      ctx.strokeStyle = 'rgba(0, 255, 204, 0.45)';
+      ctx.lineWidth = 1.2 * dpr;
+      ctx.beginPath();
+      ctx.roundRect(hudX, hudY, hudW, hudH, 10 * dpr);
+      ctx.fill();
+      ctx.stroke();
+
+      const liveVy = Math.max(0, activePt.vy || 0).toFixed(2);
+      ctx.fillStyle = '#00FFCC';
+      ctx.font = `900 ${14 * dpr}px monospace`;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      ctx.fillText(`VEL: ${liveVy} m/s`, hudX + 10 * dpr, hudY + 8 * dpr);
+
+      ctx.fillStyle = '#cbd5e1';
+      ctx.font = `700 ${10.5 * dpr}px sans-serif`;
+      const summaryTxt = barbellResult.summary
+        ? `${barbellResult.model.usesPeak ? 'VP' : 'VMP'}: ${barbellResult.summary.primaryVelocity} m/s · ROM ${barbellResult.summary.avgRomCm} cm`
+        : '';
+      ctx.fillText(summaryTxt, hudX + 10 * dpr, hudY + 29 * dpr);
+      ctx.restore();
+      return;
     }
-  }, [mode, calibCenter, calibRadiusNorm, plateDiameterM, barbellResult]);
+
+    // 2) Calibración estilo KinoveaCircleReticleCanvas (VBT Lab)
+    if (vbtStep === 'calibrate') {
+      const cx = toScreenX(calibCenter.x);
+      const cy = toScreenY(calibCenter.y);
+      const r = Math.max(14 * dpr, calibRadiusNorm * bounds.renderW);
+
+      ctx.save();
+      // Relleno translúcido cian
+      ctx.fillStyle = 'rgba(0, 255, 204, 0.18)';
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Borde circular exterior cian
+      ctx.strokeStyle = '#00FFCC';
+      ctx.lineWidth = 2.5 * dpr;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Retícula central (buje)
+      ctx.strokeStyle = '#f59e0b';
+      ctx.lineWidth = 2 * dpr;
+      const cross = Math.max(10 * dpr, r * 0.25);
+      ctx.beginPath();
+      ctx.moveTo(cx - cross, cy);
+      ctx.lineTo(cx + cross, cy);
+      ctx.moveTo(cx, cy - cross);
+      ctx.lineTo(cx, cy + cross);
+      ctx.stroke();
+
+      // Tirador amarillo en el borde derecho para redimensionar con el dedo/mouse
+      const handleX = cx + r;
+      const handleY = cy;
+      ctx.fillStyle = '#facc15';
+      ctx.strokeStyle = '#020617';
+      ctx.lineWidth = 2 * dpr;
+      ctx.beginPath();
+      ctx.arc(handleX, handleY, 8 * dpr, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Etiqueta de diámetro calibrado
+      const label = `Disco ${Math.round(plateDiameterM * 100)} cm`;
+      ctx.font = `800 ${11 * dpr}px monospace`;
+      const tw = ctx.measureText(label).width + 16 * dpr;
+      const th = 22 * dpr;
+      const ty = Math.max(bounds.top + 6 * dpr, cy - r - th - 8 * dpr);
+      ctx.fillStyle = 'rgba(2, 6, 23, 0.85)';
+      ctx.beginPath();
+      ctx.roundRect(cx - tw / 2, ty, tw, th, 6 * dpr);
+      ctx.fill();
+      ctx.fillStyle = '#00FFCC';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, cx, ty + th / 2);
+      ctx.restore();
+    }
+  }, [mode, vbtStep, calibCenter, calibRadiusNorm, plateDiameterM, barbellResult, currentTime]);
 
   useEffect(() => {
     drawOverlay();
   }, [drawOverlay, currentTime, videoMeta]);
 
-  const handleCanvasPointer = (e) => {
-    if (mode !== 'barbell' || isAnalyzing) return;
+  // Conversión exacta de puntero a coordenadas normalizadas del video (respetando object-contain)
+  const pointerToVideoNorm = (e) => {
     const canvas = overlayCanvasRef.current;
-    if (!canvas) return;
+    const video = playbackVideoRef.current;
+    if (!canvas || !video || !video.videoWidth) return null;
     const rect = canvas.getBoundingClientRect();
     const clientX = e.touches ? e.touches[0].clientX : e.clientX;
     const clientY = e.touches ? e.touches[0].clientY : e.clientY;
-    const nx = Math.max(0.05, Math.min(0.95, (clientX - rect.left) / rect.width));
-    const ny = Math.max(0.05, Math.min(0.95, (clientY - rect.top) / rect.height));
-    if (barbellResult) setBarbellResult(null);
-    setCalibCenter({ x: nx, y: ny });
+    const sx = clientX - rect.left;
+    const sy = clientY - rect.top;
+    const bounds = calculateVideoRenderBounds(rect.width, rect.height, video.videoWidth, video.videoHeight);
+    const nx = (sx - bounds.left) / bounds.renderW;
+    const ny = (sy - bounds.top) / bounds.renderH;
+    return { sx, sy, nx, ny, bounds };
+  };
+
+  const handlePointerDown = (e) => {
+    if (mode !== 'barbell' || vbtStep !== 'calibrate' || isAnalyzing) return;
+    const pt = pointerToVideoNorm(e);
+    if (!pt) return;
+    const cx = pt.bounds.left + calibCenter.x * pt.bounds.renderW;
+    const cy = pt.bounds.top + calibCenter.y * pt.bounds.renderH;
+    const r = calibRadiusNorm * pt.bounds.renderW;
+    const distToHandle = Math.hypot(pt.sx - (cx + r), pt.sy - cy);
+    if (distToHandle <= 26) {
+      setDragMode('radius');
+    } else {
+      setDragMode('center');
+      setCalibCenter({
+        x: Math.max(0.05, Math.min(0.95, pt.nx)),
+        y: Math.max(0.05, Math.min(0.95, pt.ny))
+      });
+    }
+  };
+
+  const handlePointerMove = (e) => {
+    if (!dragMode || mode !== 'barbell' || vbtStep !== 'calibrate' || isAnalyzing) return;
+    const pt = pointerToVideoNorm(e);
+    if (!pt) return;
+    if (dragMode === 'radius') {
+      const cx = pt.bounds.left + calibCenter.x * pt.bounds.renderW;
+      const cy = pt.bounds.top + calibCenter.y * pt.bounds.renderH;
+      const newR = Math.hypot(pt.sx - cx, pt.sy - cy) / pt.bounds.renderW;
+      setCalibRadiusNorm(Math.max(0.03, Math.min(0.35, newR)));
+    } else {
+      setCalibCenter({
+        x: Math.max(0.05, Math.min(0.95, pt.nx)),
+        y: Math.max(0.05, Math.min(0.95, pt.ny))
+      });
+    }
   };
 
   const seekTo = (targetSec) => {
@@ -389,6 +511,9 @@ export const VideoVbtJumpAnalyzer = ({
     const video = playbackVideoRef.current;
     if (!video) return;
     if (video.paused) {
+      if (mode === 'barbell' && trimEndSec > trimStartSec && (video.currentTime < trimStartSec || video.currentTime >= trimEndSec)) {
+        video.currentTime = trimStartSec;
+      }
       video.play().catch(() => {});
       setIsPlaying(true);
     } else {
@@ -397,7 +522,7 @@ export const VideoVbtJumpAnalyzer = ({
     }
   };
 
-  // Run automated Kinovea barbell analysis frame-by-frame
+  // Ejecutar análisis automático Kinovea estrictamente entre trimStartSec y trimEndSec
   const handleAnalyzeBarbell = async () => {
     const video = playbackVideoRef.current;
     if (!video || !videoMeta.duration || !video.videoWidth) return;
@@ -412,7 +537,6 @@ export const VideoVbtJumpAnalyzer = ({
     cancelAnalysisRef.current = false;
 
     try {
-      // Work canvas scaled to max 480px width for fast, accurate pixel tracking
       const scale = Math.min(1, 480 / video.videoWidth);
       const w = Math.max(160, Math.round(video.videoWidth * scale));
       const h = Math.max(120, Math.round(video.videoHeight * scale));
@@ -426,17 +550,16 @@ export const VideoVbtJumpAnalyzer = ({
       workCanvas.height = h;
       const wCtx = workCanvas.getContext('2d', { willReadFrequently: true });
 
-      const startSec = Math.max(0, currentTime);
-      const endSec = videoMeta.duration;
+      const startSec = Math.max(0, trimStartSec);
+      const endSec = trimEndSec > startSec + 0.2 ? Math.min(videoMeta.duration, trimEndSec) : videoMeta.duration;
       const span = endSec - startSec;
       if (span < 0.25) {
-        setBarbellError('Posiciona el video al inicio del levantamiento antes de analizar.');
+        setBarbellError('El rango recortado es demasiado corto. Amplía Inicio/Fin antes de analizar.');
         setIsAnalyzing(false);
         return;
       }
 
-      // Sample at ~30 Hz (max 240 frames to keep browser snappy)
-      const sampleRate = Math.min(30, Math.max(15, Math.round(240 / Math.max(1, span))));
+      const sampleRate = Math.min(30, Math.max(18, Math.round(260 / Math.max(1, span))));
       const dtVideo = 1 / sampleRate;
       const totalSteps = Math.max(6, Math.floor(span / dtVideo));
 
@@ -460,7 +583,6 @@ export const VideoVbtJumpAnalyzer = ({
       const initR = calibRadiusNorm * w;
       tracker.initialize(firstImg, initX, initY, initR);
 
-      // Meters per pixel in workCanvas coordinates
       const metersPerPixel = plateDiameterM / (2 * initR);
       const rawPoints = [{ x: initX, y: initY, t: 0, videoTime: startSec }];
 
@@ -493,7 +615,6 @@ export const VideoVbtJumpAnalyzer = ({
       }
 
       const analyzed = analyzeBarbellTrajectory(rawPoints, metersPerPixel, exerciseName);
-      // Store normalized samples [0..1] for drawing over any canvas size
       const normSamples = analyzed.samples.map((s, idx) => ({
         ...s,
         x: s.x / w,
@@ -502,9 +623,10 @@ export const VideoVbtJumpAnalyzer = ({
       }));
       const fullResult = { ...analyzed, samples: normSamples };
       setBarbellResult(fullResult);
+      setVbtStep('results');
 
       if (!fullResult.summary) {
-        setBarbellError('No se detectó una fase concéntrica clara (>18 cm). Verifica que el círculo azul calce exacto en el disco y parte el video justo antes de subir.');
+        setBarbellError('No se detectó una fase concéntrica clara (>18 cm). Verifica el recorte y que el círculo cian calce exacto en el disco.');
       } else {
         hapticSuccess();
         playBeep(980, 0.12);
@@ -513,7 +635,7 @@ export const VideoVbtJumpAnalyzer = ({
         }
       }
     } catch (err) {
-      setBarbellError('Error al analizar el video. Intenta con un clip más corto (3–12 s) en formato MP4/WebM.');
+      setBarbellError('Error al analizar el video. Prueba recortando el clip a solo los segundos del levantamiento.');
     } finally {
       setIsAnalyzing(false);
     }
@@ -541,7 +663,7 @@ export const VideoVbtJumpAnalyzer = ({
       });
       if (ok) {
         hapticSuccess();
-        setSavedBanner(`Guardado en ${athlete.name}: ${s.primaryVelocity} m/s (${s.repCount} reps)`);
+        setSavedBanner(`Guardado en ficha de ${athlete.name}: ${s.primaryVelocity} m/s (${s.repCount} reps)`);
         if (onRecordSaved) onRecordSaved();
       }
     } finally {
@@ -576,7 +698,7 @@ export const VideoVbtJumpAnalyzer = ({
       });
       if (ok) {
         hapticSuccess();
-        setSavedBanner(`Salto guardado en ${athlete.name}: ${resObj.heightCm} cm (${resObj.flightTimeMs} ms)`);
+        setSavedBanner(`Salto guardado en ficha de ${athlete.name}: ${resObj.heightCm} cm (${resObj.flightTimeMs} ms)`);
         if (onRecordSaved) onRecordSaved();
       }
     } finally {
@@ -597,14 +719,14 @@ export const VideoVbtJumpAnalyzer = ({
               : <ArrowUpRight className="w-4 h-4 text-emerald-400 shrink-0" />}
             <span>
               {mode === 'barbell'
-                ? 'Análisis de Video VBT (Tracker de Disco)'
+                ? 'Análisis de Video VBT (Recorte → Calibrar Disco → Medir)'
                 : 'Análisis de Salto por Video (Frame a Frame · Tiempo de Vuelo)'}
             </span>
           </h4>
           <p className="text-[11px] text-slate-400 mt-0.5">
             {mode === 'barbell'
-              ? 'Graba o sube el video, centra el círculo sobre el disco (45 cm) y analiza velocidad, ROM y %1RM.'
-              : 'Graba o sube el salto, avanza cuadro a cuadro y marca Despegue y Aterrizaje para calcular altura y potencia.'}
+              ? 'Graba o carga tu video, recorta el levantamiento, ajusta la retícula sobre el disco y guarda directo en la ficha.'
+              : 'Graba o carga el salto, avanza cuadro a cuadro y marca Despegue y Aterrizaje para calcular altura y potencia.'}
           </p>
         </div>
 
@@ -640,12 +762,12 @@ export const VideoVbtJumpAnalyzer = ({
         </div>
       </div>
 
-      {/* Toggle Auto-Guardar directo en ficha del atleta */}
+      {/* Ficha destino + Auto-Guardar */}
       <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-950/70 border border-slate-800 rounded-xl px-3 py-2 text-[11px]">
         <div className="flex items-center gap-2 text-slate-300">
           <Sparkles className="w-3.5 h-3.5 text-amber-400 shrink-0" />
           <span>
-            Atleta destino: <strong className="text-white">{athlete?.name || 'Sin seleccionar'}</strong>
+            Ficha destino: <strong className="text-white">{athlete?.name || 'Sin seleccionar'}</strong>
           </span>
         </div>
         <label className="inline-flex items-center gap-2 cursor-pointer select-none">
@@ -655,7 +777,7 @@ export const VideoVbtJumpAnalyzer = ({
             onChange={e => setAutoSave(e.target.checked)}
             className="rounded border-slate-600 bg-slate-900 text-emerald-500 focus:ring-emerald-500"
           />
-          <span className="font-bold text-slate-300">Auto-guardar resultado en el atleta</span>
+          <span className="font-bold text-slate-300">Auto-guardar en la ficha</span>
         </label>
       </div>
 
@@ -733,7 +855,7 @@ export const VideoVbtJumpAnalyzer = ({
         </div>
       )}
 
-      {/* VISTA 2: Reproductor y Analizador de Video */}
+      {/* VISTA 2: Zona de carga cuando no hay video */}
       {!isCameraOpen && !videoUrl && (
         <div
           onClick={() => fileInputRef.current?.click()}
@@ -749,9 +871,43 @@ export const VideoVbtJumpAnalyzer = ({
         </div>
       )}
 
+      {/* VISTA 3: Reproductor y Analizador */}
       {!isCameraOpen && videoUrl && (
         <div className="space-y-4">
-          {/* Contenedor del video + canvas overlay */}
+          {/* Barra de pasos guiados estilo VBT Lab (solo en modo Barra) */}
+          {mode === 'barbell' && (
+            <div className="grid grid-cols-3 gap-1.5 bg-slate-950 p-1 rounded-xl border border-slate-800">
+              {[
+                { id: 'trim', label: '1. Recortar', icon: Scissors },
+                { id: 'calibrate', label: '2. Calibrar Disco', icon: Crosshair },
+                { id: 'results', label: '3. Resultados', icon: Zap }
+              ].map((st) => {
+                const Icon = st.icon;
+                const disabled = st.id === 'results' && !barbellResult;
+                return (
+                  <button
+                    key={st.id}
+                    type="button"
+                    disabled={disabled || isAnalyzing}
+                    onClick={() => {
+                      setVbtStep(st.id);
+                      if (st.id === 'calibrate') seekTo(trimStartSec);
+                    }}
+                    className={`inline-flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-lg text-[11px] font-black transition-all disabled:opacity-40 ${
+                      vbtStep === st.id
+                        ? 'bg-sky-600 text-white shadow'
+                        : 'text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    <Icon className="w-3.5 h-3.5 shrink-0" />
+                    <span className="truncate">{st.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Contenedor del video + canvas overlay exacto */}
           <div className="relative rounded-2xl overflow-hidden bg-black border border-slate-700">
             <video
               ref={playbackVideoRef}
@@ -760,36 +916,48 @@ export const VideoVbtJumpAnalyzer = ({
               muted
               onLoadedMetadata={(e) => {
                 const v = e.currentTarget;
+                const dur = v.duration || 0;
                 setVideoMeta({
-                  duration: v.duration || 0,
+                  duration: dur,
                   width: v.videoWidth || 0,
                   height: v.videoHeight || 0
                 });
+                setTrimStartSec(0);
+                setTrimEndSec(dur);
                 drawOverlay();
               }}
               onTimeUpdate={(e) => {
-                if (!isAnalyzing) setCurrentTime(e.currentTarget.currentTime);
+                const t = e.currentTarget.currentTime;
+                if (!isAnalyzing) {
+                  setCurrentTime(t);
+                  if (mode === 'barbell' && isPlaying && trimEndSec > trimStartSec && t >= trimEndSec) {
+                    e.currentTarget.pause();
+                    setIsPlaying(false);
+                  }
+                }
               }}
               onEnded={() => setIsPlaying(false)}
               className="w-full max-h-[420px] object-contain mx-auto block"
             />
-            {mode === 'barbell' && (
+            {mode === 'barbell' && (vbtStep === 'calibrate' || vbtStep === 'results') && (
               <canvas
                 ref={overlayCanvasRef}
-                onMouseDown={(e) => { setIsDraggingCalib(true); handleCanvasPointer(e); }}
-                onMouseMove={(e) => { if (isDraggingCalib) handleCanvasPointer(e); }}
-                onMouseUp={() => setIsDraggingCalib(false)}
-                onMouseLeave={() => setIsDraggingCalib(false)}
-                onTouchStart={(e) => { setIsDraggingCalib(true); handleCanvasPointer(e); }}
-                onTouchMove={(e) => { if (isDraggingCalib) handleCanvasPointer(e); }}
-                onTouchEnd={() => setIsDraggingCalib(false)}
-                className="absolute inset-0 w-full h-full object-contain cursor-crosshair touch-none"
+                onMouseDown={handlePointerDown}
+                onMouseMove={handlePointerMove}
+                onMouseUp={() => setDragMode(null)}
+                onMouseLeave={() => setDragMode(null)}
+                onTouchStart={handlePointerDown}
+                onTouchMove={handlePointerMove}
+                onTouchEnd={() => setDragMode(null)}
+                className={`absolute inset-0 w-full h-full touch-none ${
+                  vbtStep === 'calibrate' ? 'cursor-crosshair' : 'pointer-events-none'
+                }`}
               />
             )}
 
             {/* Indicador de tiempo exacto */}
-            <div className="absolute top-2.5 left-2.5 px-2.5 py-1 rounded-lg bg-slate-950/85 border border-slate-700 text-[11px] font-mono font-bold text-white">
-              {(currentTime * 1000).toFixed(0)} ms ({currentTime.toFixed(3)}s)
+            <div className="absolute bottom-2.5 left-2.5 px-2.5 py-1 rounded-lg bg-slate-950/85 border border-slate-700 text-[11px] font-mono font-bold text-white">
+              {currentTime.toFixed(2)}s / {videoMeta.duration.toFixed(2)}s
             </div>
 
             <button
@@ -820,7 +988,6 @@ export const VideoVbtJumpAnalyzer = ({
                   type="button"
                   onClick={() => stepFrames(-5)}
                   className="px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-mono font-bold inline-flex items-center gap-0.5"
-                  title="Retroceder 5 cuadros"
                 >
                   <ChevronsLeft className="w-3.5 h-3.5" />
                   <span>5f</span>
@@ -829,7 +996,6 @@ export const VideoVbtJumpAnalyzer = ({
                   type="button"
                   onClick={() => stepFrames(-1)}
                   className="px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-mono font-bold inline-flex items-center gap-0.5"
-                  title="Retroceder 1 cuadro"
                 >
                   <ChevronLeft className="w-3.5 h-3.5" />
                   <span>1f</span>
@@ -846,7 +1012,6 @@ export const VideoVbtJumpAnalyzer = ({
                   type="button"
                   onClick={() => stepFrames(1)}
                   className="px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-mono font-bold inline-flex items-center gap-0.5"
-                  title="Avanzar 1 cuadro"
                 >
                   <span>1f</span>
                   <ChevronRight className="w-3.5 h-3.5" />
@@ -855,14 +1020,12 @@ export const VideoVbtJumpAnalyzer = ({
                   type="button"
                   onClick={() => stepFrames(5)}
                   className="px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-mono font-bold inline-flex items-center gap-0.5"
-                  title="Avanzar 5 cuadros"
                 >
                   <span>5f</span>
                   <ChevronsRight className="w-3.5 h-3.5" />
                 </button>
               </div>
 
-              {/* FPS y Slow-Mo */}
               <div className="flex flex-wrap items-center gap-2 text-[11px]">
                 <label className="inline-flex items-center gap-1 text-slate-400 font-bold">
                   <span>FPS:</span>
@@ -894,29 +1057,81 @@ export const VideoVbtJumpAnalyzer = ({
             </div>
           </div>
 
-          {/* CONTROLES ESPECÍFICOS MODO BARRA (VBT) */}
-          {mode === 'barbell' && (
+          {/* ==================== MODO BARRA — PASO 1: RECORTE ==================== */}
+          {mode === 'barbell' && vbtStep === 'trim' && (
+            <div className="bg-slate-950/80 border border-slate-800 rounded-xl p-3.5 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-black text-sky-300 flex items-center gap-1.5">
+                  <Scissors className="w-4 h-4" />
+                  <span>Paso 1: Recorta solo el levantamiento</span>
+                </span>
+                <span className="text-[11px] font-mono text-slate-400">
+                  Clip: {trimStartSec.toFixed(2)}s → {trimEndSec.toFixed(2)}s ({Math.max(0, trimEndSec - trimStartSec).toFixed(2)}s)
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const nextStart = Math.min(currentTime, Math.max(0, trimEndSec - 0.3));
+                    setTrimStartSec(nextStart);
+                    playBeep(660, 0.05);
+                  }}
+                  className="py-2 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 border border-sky-500/40 text-xs font-bold text-sky-300"
+                >
+                  Fijar Inicio aquí ({currentTime.toFixed(2)}s)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const nextEnd = Math.max(currentTime, Math.min(videoMeta.duration, trimStartSec + 0.3));
+                    setTrimEndSec(nextEnd);
+                    playBeep(780, 0.05);
+                  }}
+                  className="py-2 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 border border-amber-500/40 text-xs font-bold text-amber-300"
+                >
+                  Fijar Fin aquí ({currentTime.toFixed(2)}s)
+                </button>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  seekTo(trimStartSec);
+                  setVbtStep('calibrate');
+                }}
+                className="w-full py-2.5 px-4 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-black flex items-center justify-center gap-2 shadow"
+              >
+                <Crosshair className="w-4 h-4" />
+                <span>Continuar a Calibración del Disco</span>
+              </button>
+            </div>
+          )}
+
+          {/* ==================== MODO BARRA — PASO 2: CALIBRAR DISCO ==================== */}
+          {mode === 'barbell' && vbtStep === 'calibrate' && (
             <div className="space-y-3">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-slate-950/70 border border-slate-800 rounded-xl p-3">
                 <div>
                   <label className="flex items-center justify-between text-[10px] font-bold uppercase text-sky-400 mb-1">
                     <span className="inline-flex items-center gap-1">
                       <Sliders className="w-3 h-3" />
-                      Radio del círculo en el disco
+                      Radio del disco (o arrastra el punto amarillo)
                     </span>
                     <span className="font-mono">{Math.round(calibRadiusNorm * 100)}%</span>
                   </label>
                   <input
                     type="range"
                     min={0.03}
-                    max={0.28}
+                    max={0.32}
                     step={0.002}
                     value={calibRadiusNorm}
                     onChange={e => setCalibRadiusNorm(parseFloat(e.target.value))}
                     className="w-full accent-sky-500"
                   />
-                  <p className="text-[10px] text-slate-500 mt-0.5">
-                    Toca o arrastra sobre el video para centrar el círculo exacto sobre el disco.
+                  <p className="text-[10px] text-slate-400 mt-0.5">
+                    Arrastra el círculo cian al centro del disco y ajusta el tamaño con el tirador amarillo.
                   </p>
                 </div>
 
@@ -941,7 +1156,7 @@ export const VideoVbtJumpAnalyzer = ({
                   type="button"
                   disabled={isAnalyzing}
                   onClick={handleAnalyzeBarbell}
-                  className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-500 disabled:opacity-60 text-white text-xs font-black shadow-lg"
+                  className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-60 text-slate-950 text-xs font-black shadow-lg"
                 >
                   {isAnalyzing ? (
                     <>
@@ -951,7 +1166,7 @@ export const VideoVbtJumpAnalyzer = ({
                   ) : (
                     <>
                       <Zap className="w-4 h-4" />
-                      <span>Analizar Barra desde este Cuadro</span>
+                      <span>Analizar Velocidad ({trimStartSec.toFixed(1)}s – {trimEndSec.toFixed(1)}s)</span>
                     </>
                   )}
                 </button>
@@ -965,119 +1180,130 @@ export const VideoVbtJumpAnalyzer = ({
                   </button>
                 )}
               </div>
-
-              {barbellError && (
-                <div className="p-3 rounded-xl bg-amber-950/30 border border-amber-500/40 text-xs text-amber-200 flex items-center gap-2">
-                  <AlertCircle className="w-4 h-4 shrink-0 text-amber-400" />
-                  <span>{barbellError}</span>
-                </div>
-              )}
-
-              {/* Resultados del análisis VBT */}
-              {barbellResult?.summary && (
-                <div className="bg-slate-950 border border-emerald-500/35 rounded-2xl p-4 space-y-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <span className="text-[10px] font-black uppercase text-emerald-400">
-                        Resultado VBT ({barbellResult.model.family === 'DLP' ? 'Olímpico · VP' : 'Fuerza · VMP'})
-                      </span>
-                      <p className="text-xs text-slate-400">
-                        {exerciseName} · {loadKg || 0} kg · {barbellResult.summary.repCount} rep(s) detectadas
-                      </p>
-                    </div>
-                    {velocityZone && (
-                      <span
-                        className="px-2.5 py-1 rounded-lg text-[11px] font-bold border"
-                        style={{ color: velocityZone.color, borderColor: `${velocityZone.color}55`, backgroundColor: `${velocityZone.color}18` }}
-                      >
-                        {velocityZone.name}
-                      </span>
-                    )}
-                  </div>
-
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                    <div className="p-2.5 rounded-xl bg-slate-900 border border-slate-800">
-                      <span className="text-[10px] text-slate-400 uppercase block font-bold">
-                        {barbellResult.model.usesPeak ? 'Vel. Pico (VP)' : 'Vel. Media (VMP)'}
-                      </span>
-                      <span className="text-lg font-mono font-black text-amber-400">
-                        {barbellResult.summary.primaryVelocity} m/s
-                      </span>
-                    </div>
-                    <div className="p-2.5 rounded-xl bg-slate-900 border border-slate-800">
-                      <span className="text-[10px] text-slate-400 uppercase block font-bold">
-                        {barbellResult.model.usesPeak ? 'Vel. Media (VMP)' : 'Vel. Pico (VP)'}
-                      </span>
-                      <span className="text-lg font-mono font-black text-sky-400">
-                        {barbellResult.model.usesPeak ? barbellResult.summary.bestMean : barbellResult.summary.bestPeak} m/s
-                      </span>
-                    </div>
-                    <div className="p-2.5 rounded-xl bg-slate-900 border border-slate-800">
-                      <span className="text-[10px] text-slate-400 uppercase block font-bold">ROM Promedio</span>
-                      <span className="text-lg font-mono font-black text-emerald-400">
-                        {barbellResult.summary.avgRomCm} cm
-                      </span>
-                    </div>
-                    <div className="p-2.5 rounded-xl bg-slate-900 border border-slate-800">
-                      <span className="text-[10px] text-slate-400 uppercase block font-bold">%1RM Estimado</span>
-                      <span className="text-lg font-mono font-black text-purple-400">
-                        {barbellResult.summary.estPct1RM ? `${barbellResult.summary.estPct1RM}%` : '--'}
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Tabla de repeticiones */}
-                  {barbellResult.reps.length > 0 && (
-                    <div className="overflow-x-auto">
-                      <table className="w-full text-[11px] text-left">
-                        <thead>
-                          <tr className="text-slate-400 border-b border-slate-800">
-                            <th className="py-1.5 pr-2">Rep</th>
-                            <th className="py-1.5 px-2">VMP</th>
-                            <th className="py-1.5 px-2">VP</th>
-                            <th className="py-1.5 px-2">ROM</th>
-                            <th className="py-1.5 px-2">Pérdida</th>
-                            <th className="py-1.5 pl-2">%1RM</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-800/70 font-mono">
-                          {barbellResult.reps.map(r => (
-                            <tr key={r.repNumber} className="text-slate-200">
-                              <td className="py-1.5 pr-2 font-bold text-amber-300">#{r.repNumber}</td>
-                              <td className="py-1.5 px-2">{r.meanVelocity} m/s</td>
-                              <td className="py-1.5 px-2">{r.peakVelocity} m/s</td>
-                              <td className="py-1.5 px-2">{r.romCm} cm</td>
-                              <td className="py-1.5 px-2 text-slate-400">-{r.velocityLossPct}%</td>
-                              <td className="py-1.5 pl-2 text-purple-300">{r.estPct1RM}%</td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  )}
-
-                  <button
-                    type="button"
-                    disabled={isSaving || !athlete?.id}
-                    onClick={() => handleSaveBarbellRecord(barbellResult)}
-                    className="w-full py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-black inline-flex items-center justify-center gap-2 shadow"
-                  >
-                    <Save className="w-4 h-4" />
-                    <span>
-                      {isSaving
-                        ? 'Guardando...'
-                        : `Guardar en historial de ${athlete?.name || 'Atleta'}`}
-                    </span>
-                  </button>
-                </div>
-              )}
             </div>
           )}
 
-          {/* CONTROLES ESPECÍFICOS MODO SALTO (FRAME A FRAME) */}
+          {barbellError && (
+            <div className="p-3 rounded-xl bg-amber-950/30 border border-amber-500/40 text-xs text-amber-200 flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0 text-amber-400" />
+              <span>{barbellError}</span>
+            </div>
+          )}
+
+          {/* ==================== MODO BARRA — PASO 3: RESULTADOS ==================== */}
+          {mode === 'barbell' && vbtStep === 'results' && barbellResult?.summary && (
+            <div className="bg-slate-950 border border-emerald-500/35 rounded-2xl p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <span className="text-[10px] font-black uppercase text-emerald-400">
+                    Resultado VBT ({barbellResult.model.family === 'DLP' ? 'Olímpico · VP' : 'Fuerza · VMP'})
+                  </span>
+                  <p className="text-xs text-slate-400">
+                    {exerciseName} · {loadKg || 0} kg · {barbellResult.summary.repCount} rep(s) detectadas
+                  </p>
+                </div>
+                {velocityZone && (
+                  <span
+                    className="px-2.5 py-1 rounded-lg text-[11px] font-bold border"
+                    style={{ color: velocityZone.color, borderColor: `${velocityZone.color}55`, backgroundColor: `${velocityZone.color}18` }}
+                  >
+                    {velocityZone.name}
+                  </span>
+                )}
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                <div className="p-2.5 rounded-xl bg-slate-900 border border-slate-800">
+                  <span className="text-[10px] text-slate-400 uppercase block font-bold">
+                    {barbellResult.model.usesPeak ? 'Vel. Pico (VP)' : 'Vel. Media (VMP)'}
+                  </span>
+                  <span className="text-lg font-mono font-black text-amber-400">
+                    {barbellResult.summary.primaryVelocity} m/s
+                  </span>
+                </div>
+                <div className="p-2.5 rounded-xl bg-slate-900 border border-slate-800">
+                  <span className="text-[10px] text-slate-400 uppercase block font-bold">
+                    {barbellResult.model.usesPeak ? 'Vel. Media (VMP)' : 'Vel. Pico (VP)'}
+                  </span>
+                  <span className="text-lg font-mono font-black text-sky-400">
+                    {barbellResult.model.usesPeak ? barbellResult.summary.bestMean : barbellResult.summary.bestPeak} m/s
+                  </span>
+                </div>
+                <div className="p-2.5 rounded-xl bg-slate-900 border border-slate-800">
+                  <span className="text-[10px] text-slate-400 uppercase block font-bold">ROM Promedio</span>
+                  <span className="text-lg font-mono font-black text-emerald-400">
+                    {barbellResult.summary.avgRomCm} cm
+                  </span>
+                </div>
+                <div className="p-2.5 rounded-xl bg-slate-900 border border-slate-800">
+                  <span className="text-[10px] text-slate-400 uppercase block font-bold">%1RM Estimado</span>
+                  <span className="text-lg font-mono font-black text-purple-400">
+                    {barbellResult.summary.estPct1RM ? `${barbellResult.summary.estPct1RM}%` : '--'}
+                  </span>
+                </div>
+              </div>
+
+              {barbellResult.reps.length > 0 && (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-[11px] text-left">
+                    <thead>
+                      <tr className="text-slate-400 border-b border-slate-800">
+                        <th className="py-1.5 pr-2">Rep</th>
+                        <th className="py-1.5 px-2">VMP</th>
+                        <th className="py-1.5 px-2">VP</th>
+                        <th className="py-1.5 px-2">ROM</th>
+                        <th className="py-1.5 px-2">Pérdida</th>
+                        <th className="py-1.5 pl-2">%1RM</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-800/70 font-mono">
+                      {barbellResult.reps.map(r => (
+                        <tr key={r.repNumber} className="text-slate-200">
+                          <td className="py-1.5 pr-2 font-bold text-amber-300">#{r.repNumber}</td>
+                          <td className="py-1.5 px-2">{r.meanVelocity} m/s</td>
+                          <td className="py-1.5 px-2">{r.peakVelocity} m/s</td>
+                          <td className="py-1.5 px-2">{r.romCm} cm</td>
+                          <td className="py-1.5 px-2 text-slate-400">-{r.velocityLossPct}%</td>
+                          <td className="py-1.5 pl-2 text-purple-300">{r.estPct1RM}%</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    seekTo(trimStartSec);
+                    setVbtStep('calibrate');
+                  }}
+                  className="px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-bold inline-flex items-center gap-1.5"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>Recalibrar</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={isSaving || !athlete?.id}
+                  onClick={() => handleSaveBarbellRecord(barbellResult)}
+                  className="flex-1 py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-black inline-flex items-center justify-center gap-2 shadow"
+                >
+                  <Save className="w-4 h-4" />
+                  <span>
+                    {isSaving
+                      ? 'Guardando...'
+                      : `Guardar en ficha de ${athlete?.name || 'Atleta'}`}
+                  </span>
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* ==================== MODO SALTO (FRAME A FRAME) ==================== */}
           {mode === 'jump' && (
             <div className="space-y-3">
-              {/* Selector de tipo de salto */}
               <div className="flex flex-wrap items-center gap-1.5">
                 {JUMP_TYPES.map(jt => (
                   <button
@@ -1095,7 +1321,6 @@ export const VideoVbtJumpAnalyzer = ({
                 ))}
               </div>
 
-              {/* Botones de marcado de cuadros exactos */}
               <div className={`grid grid-cols-1 ${jumpType === 'DROP_JUMP' ? 'sm:grid-cols-3' : 'sm:grid-cols-2'} gap-2.5`}>
                 {jumpType === 'DROP_JUMP' && (
                   <button
@@ -1226,7 +1451,7 @@ export const VideoVbtJumpAnalyzer = ({
                     <span>
                       {isSaving
                         ? 'Guardando...'
-                        : `Guardar Salto en ${athlete?.name || 'Atleta'}`}
+                        : `Guardar Salto en ficha de ${athlete?.name || 'Atleta'}`}
                     </span>
                   </button>
                 </div>
