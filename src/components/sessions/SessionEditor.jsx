@@ -129,6 +129,8 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
     { reps: '2', mode: 'pct', value: '85' }
   ]);
   const [setDetailsByAthlete, setSetDetailsByAthlete] = useState({});
+  // '' = Todos (plantilla grupal) por defecto; si se elige un atleta, edita solo sus series individuales
+  const [seriesTargetAthleteId, setSeriesTargetAthleteId] = useState('');
   const [loadMode, setLoadMode] = useState('pct'); // 'pct' | 'kg'
   const [blockPercentage, setBlockPercentage] = useState('');
   const [blockFixedWeight, setBlockFixedWeight] = useState('');
@@ -421,6 +423,7 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
     } else {
       setSetDetailsByAthlete({});
     }
+    setSeriesTargetAthleteId('');
     if (block.fixedWeightKg) {
       setLoadMode('kg');
       setBlockFixedWeight(String(block.fixedWeightKg));
@@ -447,6 +450,7 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
     setBlockFixedWeight('');
     setSupersetTag('');
     setSetDetailsByAthlete({});
+    setSeriesTargetAthleteId('');
     setActivePlatePreview(null);
   };
 
@@ -508,6 +512,7 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
     } else {
       setSetDetailsByAthlete({});
     }
+    setSeriesTargetAthleteId('');
     if (block.fixedWeightKg) {
       setLoadMode('kg');
       setBlockFixedWeight(String(block.fixedWeightKg));
@@ -521,19 +526,24 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
     showNotification?.('Estructura copiada al editor como nuevo bloque. Ajusta el ejercicio o carga y pulsa Guardar.');
   };
 
-  // Series activas según atleta seleccionado: si hay un atleta elegido, edita solo sus series sin pisar a los demás
-  const activeSetDetails = (calcAthleteId && Array.isArray(setDetailsByAthlete[calcAthleteId]))
-    ? setDetailsByAthlete[calcAthleteId]
+  // Series activas según selector 'Series de:':
+  // '' (Todos) edita la plantilla grupal compartida; un atleta específico edita solo sus series individuales
+  const activeSetDetails = (seriesTargetAthleteId && Array.isArray(setDetailsByAthlete[seriesTargetAthleteId]))
+    ? setDetailsByAthlete[seriesTargetAthleteId]
     : setDetails;
 
-  const isCurrentAthleteCustomized = Boolean(calcAthleteId && Array.isArray(setDetailsByAthlete[calcAthleteId]));
+  const isCurrentAthleteCustomized = Boolean(
+    seriesTargetAthleteId && Array.isArray(setDetailsByAthlete[seriesTargetAthleteId])
+  );
 
   const updateActiveSetDetails = (updater) => {
-    if (calcAthleteId) {
+    if (seriesTargetAthleteId) {
       setSetDetailsByAthlete(prev => {
-        const base = Array.isArray(prev[calcAthleteId]) ? prev[calcAthleteId] : setDetails.map(r => ({ ...r }));
+        const base = Array.isArray(prev[seriesTargetAthleteId])
+          ? prev[seriesTargetAthleteId]
+          : setDetails.map(r => ({ ...r }));
         const nextRows = typeof updater === 'function' ? updater(base) : updater;
-        return { ...prev, [calcAthleteId]: nextRows };
+        return { ...prev, [seriesTargetAthleteId]: nextRows };
       });
     } else {
       setSetDetails(prev => (typeof updater === 'function' ? updater(prev) : updater));
@@ -563,7 +573,7 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
     if (presetType === 'daily_max') {
       setSetScheme('variable');
       setIsDailyMaxBlock(true);
-      setSetDetails([
+      updateActiveSetDetails([
         { reps: '3', mode: 'pct', value: '50', phase: 'warmup' },
         { reps: '2', mode: 'pct', value: '65', phase: 'warmup' },
         { reps: '1', mode: 'pct', value: '75', phase: 'warmup' },
@@ -581,7 +591,7 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
     }
     setIsDailyMaxBlock(false);
     if (presetType === 'pyramid') {
-      setSetDetails([
+      updateActiveSetDetails([
         { reps: '5', mode: 'pct', value: '65' },
         { reps: '4', mode: 'pct', value: '72' },
         { reps: '3', mode: 'pct', value: '78' },
@@ -589,7 +599,7 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
         { reps: '1', mode: 'pct', value: '90' }
       ]);
     } else if (presetType === 'ramp') {
-      setSetDetails([
+      updateActiveSetDetails([
         { reps: '5', mode: 'pct', value: '60' },
         { reps: '3', mode: 'pct', value: '70' },
         { reps: '3', mode: 'pct', value: '80' },
@@ -597,7 +607,7 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
         { reps: '3', mode: 'pct', value: '80' }
       ]);
     } else if (presetType === 'drop') {
-      setSetDetails([
+      updateActiveSetDetails([
         { reps: '3', mode: 'pct', value: '85' },
         { reps: '3', mode: 'pct', value: '85' },
         { reps: '5', mode: 'pct', value: '75' },
@@ -678,6 +688,7 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
     setBlockFixedWeight('');
     setSupersetTag('');
     setSetDetailsByAthlete({});
+    setSeriesTargetAthleteId('');
     setActivePlatePreview(null);
   };
 
@@ -1657,10 +1668,10 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
                         Series de:
                       </span>
                       <select
-                        value={calcAthleteId}
-                        onChange={e => setCalcAthleteId(e.target.value)}
-                        className="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-[11px] text-white font-semibold max-w-[195px] truncate"
-                        title="Al elegir un atleta, cualquier cambio en las series se guarda solo para ese atleta sin afectar a los demás"
+                        value={seriesTargetAthleteId}
+                        onChange={e => setSeriesTargetAthleteId(e.target.value)}
+                        className="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-[11px] text-white font-semibold max-w-[205px] truncate"
+                        title="En «Todos (plantilla grupal)» editas la sesión base para todo el grupo; al elegir un atleta, editas solo sus variaciones individuales"
                       >
                         <option value="">Todos (plantilla grupal)</option>
                         {athletes.map(a => (
@@ -1675,7 +1686,7 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
                           onClick={() => {
                             setSetDetailsByAthlete(prev => {
                               const next = { ...prev };
-                              delete next[calcAthleteId];
+                              delete next[seriesTargetAthleteId];
                               return next;
                             });
                           }}
@@ -1689,9 +1700,13 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
                   )}
                 </div>
 
-                {calcAthleteId && (
+                {seriesTargetAthleteId ? (
                   <p className="text-[10px] text-sky-300/90 bg-sky-950/25 border border-sky-500/25 rounded-lg px-2.5 py-1.5">
-                    Editando series individuales de <strong className="text-white">{athletes.find(a => a.id === calcAthleteId)?.name}</strong>. Los cambios que hagas aquí no modifican las series de los demás atletas.
+                    Editando series individuales de <strong className="text-white">{athletes.find(a => a.id === seriesTargetAthleteId)?.name}</strong>. Los cambios que hagas aquí no modifican las series de los demás atletas.
+                  </p>
+                ) : (
+                  <p className="text-[10px] text-emerald-300/90 bg-emerald-950/20 border border-emerald-500/25 rounded-lg px-2.5 py-1.5">
+                    Editando <strong className="text-white">Todos (plantilla grupal)</strong>: los cambios aplican a todos los atletas del grupo (salvo los que personalices aparte).
                   </p>
                 )}
 
@@ -1722,7 +1737,7 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
 
                   {activeSetDetails.map((sd, sIdx) => {
                     const firstEx = currentBlockExercises[0] || '';
-                    const targetAthId = calcAthleteId || selectedAttendees[0] || athletes[0]?.id;
+                    const targetAthId = seriesTargetAthleteId || '';
                     let autoKg = null;
                     let refLabel = '';
                     if (firstEx && targetAthId && parseFloat(sd.value) > 0) {
