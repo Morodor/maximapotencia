@@ -1455,6 +1455,7 @@ export const AnalysisView = () => {
                           <th className="py-1.5 px-2">Prueba / Ejercicio</th>
                           <th className="py-1.5 px-2 text-emerald-400">Altura / Distancia</th>
                           <th className="py-1.5 px-2">Detalle</th>
+                          <th className="py-1.5 pl-2 text-right">Fotos</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-800/70">
@@ -1464,11 +1465,13 @@ export const AnalysisView = () => {
                           if (j.sjCm) extras.push(`SJ ${j.sjCm} cm`);
                           if (j.abalakovCm) extras.push(`Abalakov ${j.abalakovCm} cm`);
                           if (j.dropJumpHeightCm) extras.push(`DJ ${j.dropJumpHeightCm} cm`);
+                          if (j.contactTimeMs) extras.push(`Contacto ${j.contactTimeMs} ms`);
                           if (j.rsi) extras.push(`RSI ${j.rsi}`);
                           if (j.flightTimeMs) extras.push(`Vuelo ${j.flightTimeMs} ms`);
                           if (j.peakPowerWatts) extras.push(`${j.peakPowerWatts} W`);
                           if (j.load) extras.push(`Carga ${j.load} kg`);
                           const mainVal = j.distance || j.cmjCm || j.sjCm || j.abalakovCm || j.dropJumpHeightCm || 0;
+                          const hasPhotos = Array.isArray(j.trajectorySnapshots) && j.trajectorySnapshots.length > 0;
                           return (
                             <tr key={j.id} className="text-slate-300 hover:bg-slate-800/40">
                               <td className="py-1.5 pr-2 font-mono text-[11px] text-slate-400 whitespace-nowrap">
@@ -1480,6 +1483,20 @@ export const AnalysisView = () => {
                               </td>
                               <td className="py-1.5 px-2 text-[11px] text-slate-400">
                                 {extras.join(' · ') || j.notes || '--'}
+                              </td>
+                              <td className="py-1.5 pl-2 text-right whitespace-nowrap">
+                                {hasPhotos ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => setTrajectoryModalRecord(j)}
+                                    className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-sky-600/20 hover:bg-sky-600/35 border border-sky-500/40 text-sky-300 text-[10px] font-bold"
+                                  >
+                                    <Camera className="w-3 h-3" />
+                                    <span>3 fotos</span>
+                                  </button>
+                                ) : (
+                                  <span className="text-[10px] text-slate-600">--</span>
+                                )}
                               </td>
                             </tr>
                           );

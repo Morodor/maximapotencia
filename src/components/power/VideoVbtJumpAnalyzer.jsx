@@ -1,5 +1,6 @@
 // src/components/power/VideoVbtJumpAnalyzer.jsx
-import React, { useState, useRef, useEffect, useCallback } from 'react';
+import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
+import { useApp } from '../../context/AppContext';
 import {
   Video,
   Upload,
@@ -40,10 +41,12 @@ import { toLocalISODate } from '../../utils/dateUtils';
 import { playBeep, hapticSuccess } from '../../utils/feedback';
 
 const JUMP_TYPES = [
-  { id: 'CMJ', label: 'CMJ (Contramovimiento)' },
-  { id: 'SJ', label: 'Squat Jump (SJ)' },
-  { id: 'ABALAKOV', label: 'Abalakov (con brazos)' },
-  { id: 'DROP_JUMP', label: 'Drop Jump (RSI)' }
+  { id: 'CMJ', label: 'CMJ Bilateral', exerciseName: 'Salto Vertical — CMJ (Contramovimiento)' },
+  { id: 'SJ', label: 'Squat Jump (SJ)', exerciseName: 'Salto Vertical — Squat Jump (SJ)' },
+  { id: 'ABALAKOV', label: 'Abalakov (Brazos)', exerciseName: 'Salto Vertical — Abalakov (con brazos)' },
+  { id: 'DROP_JUMP', label: 'Drop Jump (Contacto + RSI)', exerciseName: 'Salto Vertical — Drop Jump (RSI)' },
+  { id: 'CMJ_RIGHT', label: 'CMJ Pierna Derecha', exerciseName: 'Salto CMJ Pierna Derecha (Unilateral)' },
+  { id: 'CMJ_LEFT', label: 'CMJ Pierna Izquierda', exerciseName: 'Salto CMJ Pierna Izquierda (Unilateral)' }
 ];
 
 const PLATE_DIAMETERS_M = [
@@ -115,11 +118,16 @@ export const VideoVbtJumpAnalyzer = ({
   const [previewModalOpen, setPreviewModalOpen] = useState(false);
 
   // Jump frame-by-frame state
+  const { powerRecords = [] } = useApp();
   const [jumpType, setJumpType] = useState('CMJ');
   const [contactStartSec, setContactStartSec] = useState(null);
   const [takeoffSec, setTakeoffSec] = useState(null);
   const [landingSec, setLandingSec] = useState(null);
   const [jumpResult, setJumpResult] = useState(null);
+  const [jumpSnapshots, setJumpSnapshots] = useState([]);
+  const [jumpComment, setJumpComment] = useState('');
+  const [sessionJumps, setSessionJumps] = useState({}); // { CMJ, SJ, CMJ_RIGHT, CMJ_LEFT }
+  const [isCapturingJumpSnaps, setIsCapturingJumpSnaps] = useState(false);
 
   // DOM & media refs
   const liveVideoRef = useRef(null);
@@ -278,6 +286,8 @@ export const VideoVbtJumpAnalyzer = ({
     setTakeoffSec(null);
     setLandingSec(null);
     setJumpResult(null);
+    setJumpSnapshots([]);
+    setJumpComment('');
     setSavedBanner('');
   };
 
@@ -828,16 +838,184 @@ export const VideoVbtJumpAnalyzer = ({
     }
   };
 
+  // Captura 3 imágenes anotadas del salto (1. Contacto/Despegue, 2. Ápice, 3. Aterrizaje)
+  const captureJumpSnapshots = async (resObj = jumpResult) => {
+    const video = playbackVideoRef.current;
+    if (!video || !video.videoWidth || !resObj || resObj.error || takeoffSec == null || landingSec == null) {
+      return [];
+    }
+    setIsCapturingJumpSnaps(true);
+    try {
+      const seekFrame = (t) =>
+        new Promise((resolve) => {
+          const onSeeked = () => {
+            video.removeEventListener('seeked', onSeeked);
+            resolve();
+          };
+          video.addEventListener('seeked', onSeeked, { once: true });
+          video.currentTime = Math.max(0, Math.min(video.duration || t, t));
+        });
+
+      const snapCanvas = document.createElement('canvas');
+      const maxSide = 520;
+      const scale = Math.min(1, maxSide / Math.max(video.videoWidth, video.videoHeight));
+      const sw = Math.max(160, Math.round(video.videoWidth * scale));
+      const sh = Math.max(160, Math.round(video.videoHeight * scale));
+      snapCanvas.width = sw;
+      snapCanvas.height = sh;
+      const ctx = snapCanvas.getContext('2d');
+
+      const apexSec = (takeoffSec + landingSec) / 2;
+      const typeInfo = JUMP_TYPES.find(j => j.id === resObj.jumpType);
+      const phases = [
+        {
+          key: 'start',
+          shortLabel: resObj.jumpType === 'DROP_JUMP' && contactStartSec != null ? 'Contacto' : 'Despegue',
+          label: resObj.jumpType === 'DROP_JUMP' && contactStartSec != null ? 'Contacto Inicial (Suelo)' : 'Despegue (Takeoff)',
+          t: resObj.jumpType === 'DROP_JUMP' && contactStartSec != null ? contactStartSec : takeoffSec,
+          accent: '#38bdf8'
+        },
+        {
+          key: 'peak',
+          shortLabel: 'Ápice',
+          label: `Ápice · Altura ${resObj.heightCm} cm`,
+          t: apexSec,
+          accent: '#f59e0b'
+        },
+        {
+          key: 'catch',
+          shortLabel: 'Aterrizaje',
+          label: 'Aterrizaje (Landing)',
+          t: landingSec,
+          accent: '#10b981'
+        }
+      ];
+
+      const captured = [];
+      const prevTime = video.currentTime;
+      for (let i = 0; i < phases.length; i++) {
+        const ph = phases[i];
+        await seekFrame(ph.t);
+        ctx.clearRect(0, 0, sw, sh);
+        ctx.drawImage(video, 0, 0, sw, sh);
+
+        const boxW = Math.min(sw - 16, 250);
+        const boxH = 44;
+        ctx.fillStyle = 'rgba(2, 6, 23, 0.86)';
+        ctx.strokeStyle = ph.accent;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.roundRect(8, 8, boxW, boxH, 8);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = ph.accent;
+        ctx.font = 'bold 12px monospace';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        ctx.fillText(`${i + 1}. ${ph.shortLabel.toUpperCase()} · ${resObj.heightCm} cm`, 16, 14);
+
+        ctx.fillStyle = '#e2e8f0';
+        ctx.font = 'bold 10px sans-serif';
+        const sub = `${typeInfo?.label || resObj.jumpType} · Vuelo ${resObj.flightTimeMs}ms${resObj.contactTimeMs ? ` · CT ${resObj.contactTimeMs}ms` : ''}`;
+        ctx.fillText(sub.slice(0, 38), 16, 32);
+
+        captured.push({
+          key: ph.key,
+          shortLabel: ph.shortLabel,
+          label: ph.label,
+          timeSec: Math.round(ph.t * 100) / 100,
+          velocity: null,
+          imageDataUrl: snapCanvas.toDataURL('image/jpeg', 0.66)
+        });
+      }
+      await seekFrame(prevTime);
+      setJumpSnapshots(captured);
+      return captured;
+    } catch {
+      return [];
+    } finally {
+      setIsCapturingJumpSnaps(false);
+    }
+  };
+
+  // Comparativas en vivo de Jump Tracker (CMJ vs SJ + Asimetría Izq vs Der)
+  const jumpLiveComparisons = useMemo(() => {
+    const bw = Number(athlete?.weight) > 0 ? Number(athlete.weight) : 75;
+    const athPwr = (powerRecords || []).filter(p => athlete?.id && p.userId === athlete.id);
+    const norm = (s = '') => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+    const savedCmj = athPwr.reduce((m, p) => {
+      const ex = norm(p.exercise);
+      const isUni = ex.includes('derecha') || ex.includes('izquierda') || ex.includes('right') || ex.includes('left');
+      if (isUni) return m;
+      const v = Number(p.cmjCm) || (ex.includes('cmj') ? Number(p.distance) || 0 : 0);
+      return Math.max(m, v);
+    }, 0);
+    const savedSj = athPwr.reduce((m, p) => {
+      const ex = norm(p.exercise);
+      const v = Number(p.sjCm) || (ex.includes('squat jump') || ex.includes('(sj)') ? Number(p.distance) || 0 : 0);
+      return Math.max(m, v);
+    }, 0);
+    const savedRight = athPwr.reduce((m, p) => {
+      const ex = norm(p.exercise);
+      if (ex.includes('cmj') && (ex.includes('derecha') || ex.includes('right'))) {
+        return Math.max(m, Number(p.distance) || 0);
+      }
+      return m;
+    }, 0);
+    const savedLeft = athPwr.reduce((m, p) => {
+      const ex = norm(p.exercise);
+      if (ex.includes('cmj') && (ex.includes('izquierda') || ex.includes('left'))) {
+        return Math.max(m, Number(p.distance) || 0);
+      }
+      return m;
+    }, 0);
+
+    const curH = jumpResult && !jumpResult.error ? jumpResult.heightCm : 0;
+    const bestCmj = Math.max(savedCmj, sessionJumps.CMJ || 0, jumpType === 'CMJ' ? curH : 0);
+    const bestSj = Math.max(savedSj, sessionJumps.SJ || 0, jumpType === 'SJ' ? curH : 0);
+    const bestRight = Math.max(savedRight, sessionJumps.CMJ_RIGHT || 0, jumpType === 'CMJ_RIGHT' ? curH : 0);
+    const bestLeft = Math.max(savedLeft, sessionJumps.CMJ_LEFT || 0, jumpType === 'CMJ_LEFT' ? curH : 0);
+
+    let cmjSj = null;
+    if (bestCmj > 0 && bestSj > 0) {
+      const iePct = Math.round(((bestCmj - bestSj) / bestSj) * 1000) / 10;
+      const cmjPower = Math.max(0, Math.round(60.7 * bestCmj + 45.3 * bw - 2055));
+      const sjPower = Math.max(0, Math.round(60.7 * bestSj + 45.3 * bw - 2055));
+      const deltaWatts = cmjPower - sjPower;
+      const deltaRel = Math.round((deltaWatts / bw) * 10) / 10;
+      cmjSj = { bestCmj, bestSj, iePct, cmjPower, sjPower, deltaWatts, deltaRel };
+    }
+
+    let asymmetry = null;
+    if (bestRight > 0 && bestLeft > 0) {
+      const maxLeg = Math.max(bestRight, bestLeft);
+      const pct = Math.round((Math.abs(bestRight - bestLeft) / maxLeg) * 1000) / 10;
+      const dominant = bestRight > bestLeft ? 'Derecha' : bestLeft > bestRight ? 'Izquierda' : 'Simétrico';
+      const status = pct >= 15 ? 'risk' : pct >= 10 ? 'caution' : 'optimal';
+      asymmetry = { bestRight, bestLeft, pct, dominant, status };
+    }
+
+    return { cmjSj, asymmetry };
+  }, [athlete?.id, athlete?.weight, powerRecords, sessionJumps, jumpResult, jumpType]);
+
   const handleSaveJumpRecord = async (resObj = jumpResult) => {
     if (!athlete?.id || !resObj || resObj.error || !addPowerRecord) return;
     setIsSaving(true);
     try {
       const bw = Number(athlete?.weight) > 0 ? Number(athlete.weight) : 75;
-      const typeLabel = JUMP_TYPES.find(j => j.id === resObj.jumpType)?.label || resObj.jumpType;
+      const typeMeta = JUMP_TYPES.find(j => j.id === resObj.jumpType);
+      const typeLabel = typeMeta?.label || resObj.jumpType;
+      const exerciseTitle = typeMeta?.exerciseName || `Salto Vertical — ${typeLabel}`;
+      const snaps = jumpSnapshots.length > 0 ? jumpSnapshots : await captureJumpSnapshots(resObj);
+      const cleanComment = (jumpComment || '').trim();
+      const baseNote = `Video Salto (${typeLabel} · Vuelo ${resObj.flightTimeMs} ms · ${resObj.heightCm} cm · ${resObj.peakPowerWatts} W${resObj.contactTimeMs ? ` · Contacto ${resObj.contactTimeMs} ms` : ''}${resObj.rsi ? ` · RSI ${resObj.rsi}` : ''})`;
+
       const ok = await addPowerRecord({
         recordType: 'jump',
         userId: athlete.id,
-        exercise: `Salto Vertical — ${typeLabel}`,
+        exercise: exerciseTitle,
         category: 'Saltos & Vóleibol',
         date: toLocalISODate(new Date()),
         distance: resObj.heightCm,
@@ -845,17 +1023,24 @@ export const VideoVbtJumpAnalyzer = ({
         sjCm: resObj.jumpType === 'SJ' ? resObj.heightCm : null,
         abalakovCm: resObj.jumpType === 'ABALAKOV' ? resObj.heightCm : null,
         dropJumpHeightCm: resObj.jumpType === 'DROP_JUMP' ? resObj.heightCm : null,
+        unilateralSide: resObj.jumpType === 'CMJ_RIGHT' ? 'right' : (resObj.jumpType === 'CMJ_LEFT' ? 'left' : null),
         contactTimeMs: resObj.contactTimeMs,
         rsi: resObj.rsi,
         flightTimeMs: resObj.flightTimeMs,
         peakPowerWatts: resObj.peakPowerWatts,
         bodyWeightKg: bw,
         source: 'video_jump',
-        notes: `Video Salto (${typeLabel} · Vuelo ${resObj.flightTimeMs} ms · ${resObj.heightCm} cm · ${resObj.peakPowerWatts} W${resObj.rsi ? ` · RSI ${resObj.rsi}` : ''})`
+        comment: cleanComment,
+        notes: cleanComment ? `${cleanComment} — ${baseNote}` : baseNote,
+        trajectorySnapshots: snaps
       });
       if (ok) {
         hapticSuccess();
-        setSavedBanner(`Salto guardado en ficha de ${athlete.name}: ${resObj.heightCm} cm (${resObj.flightTimeMs} ms)`);
+        setSessionJumps(prev => ({
+          ...prev,
+          [resObj.jumpType]: Math.max(prev[resObj.jumpType] || 0, resObj.heightCm)
+        }));
+        setSavedBanner(`Salto guardado en ficha de ${athlete.name}: ${typeLabel} ${resObj.heightCm} cm (${resObj.flightTimeMs} ms)`);
         if (onRecordSaved) onRecordSaved();
       }
     } finally {
@@ -1660,9 +1845,118 @@ export const VideoVbtJumpAnalyzer = ({
                         {jumpResult.rsi != null ? `${jumpResult.rsi}` : 'h=½g(t/2)²'}
                       </span>
                       {jumpResult.contactTimeMs != null && (
-                        <span className="text-[10px] text-slate-500 block">Contacto: {jumpResult.contactTimeMs} ms</span>
+                        <span className="text-[10px] text-slate-400 block">
+                          Contacto: <strong className="text-white">{jumpResult.contactTimeMs} ms</strong>{' '}
+                          ({jumpResult.contactTimeMs < 200 ? 'Excelente' : jumpResult.contactTimeMs <= 250 ? 'Moderado' : 'Lento'})
+                        </span>
                       )}
                     </div>
+                  </div>
+
+                  {/* Diagnóstico específico Drop Jump si falta marcar Contacto Inicial */}
+                  {jumpType === 'DROP_JUMP' && jumpResult.contactTimeMs == null && (
+                    <div className="p-2.5 rounded-xl bg-purple-950/30 border border-purple-500/40 text-[11px] text-purple-200">
+                      Marca también <strong>1. Contacto Inicial (Suelo)</strong> al caer del cajón para medir el <strong>Tiempo de Contacto (ms)</strong> y el <strong>RSI</strong>.
+                    </div>
+                  )}
+
+                  {/* Índice de Potencia & Elasticidad (CMJ vs SJ) + Asimetría Unilateral en vivo */}
+                  {(jumpLiveComparisons.cmjSj || jumpLiveComparisons.asymmetry) && (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      {jumpLiveComparisons.cmjSj && (
+                        <div className="p-3 rounded-xl bg-slate-900 border border-sky-500/35 space-y-1 text-xs">
+                          <span className="text-[10px] font-black uppercase text-sky-400 block">
+                            Índice de Potencia & Elasticidad (CMJ vs SJ)
+                          </span>
+                          <div className="flex items-baseline justify-between gap-2 font-mono">
+                            <span className="text-slate-300">
+                              CMJ <strong>{jumpLiveComparisons.cmjSj.bestCmj}</strong> vs SJ <strong>{jumpLiveComparisons.cmjSj.bestSj} cm</strong>
+                            </span>
+                            <span className="font-black text-sky-300">
+                              IE {jumpLiveComparisons.cmjSj.iePct}%
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-slate-400">
+                            Ganancia elástica: <strong className="text-emerald-400">{jumpLiveComparisons.cmjSj.deltaWatts >= 0 ? '+' : ''}{jumpLiveComparisons.cmjSj.deltaWatts} W</strong> ({jumpLiveComparisons.cmjSj.deltaRel >= 0 ? '+' : ''}{jumpLiveComparisons.cmjSj.deltaRel} W/kg)
+                          </p>
+                        </div>
+                      )}
+
+                      {jumpLiveComparisons.asymmetry && (
+                        <div className={`p-3 rounded-xl border space-y-1 text-xs ${
+                          jumpLiveComparisons.asymmetry.status === 'risk'
+                            ? 'bg-red-950/25 border-red-500/45'
+                            : jumpLiveComparisons.asymmetry.status === 'caution'
+                              ? 'bg-amber-950/25 border-amber-500/45'
+                              : 'bg-slate-900 border-emerald-500/35'
+                        }`}>
+                          <span className="text-[10px] font-black uppercase text-amber-400 block">
+                            Asimetría Unilateral (Der vs Izq)
+                          </span>
+                          <div className="flex items-baseline justify-between gap-2 font-mono">
+                            <span className="text-slate-300">
+                              Der <strong>{jumpLiveComparisons.asymmetry.bestRight}</strong> vs Izq <strong>{jumpLiveComparisons.asymmetry.bestLeft} cm</strong>
+                            </span>
+                            <span className={`font-black ${
+                              jumpLiveComparisons.asymmetry.status === 'risk'
+                                ? 'text-red-400'
+                                : jumpLiveComparisons.asymmetry.status === 'caution'
+                                  ? 'text-amber-300'
+                                  : 'text-emerald-400'
+                            }`}>
+                              {jumpLiveComparisons.asymmetry.pct}%
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-slate-400">
+                            Dominante: <strong className="text-white">{jumpLiveComparisons.asymmetry.dominant}</strong> ·{' '}
+                            {jumpLiveComparisons.asymmetry.status === 'risk'
+                              ? 'Riesgo (≥15%)'
+                              : jumpLiveComparisons.asymmetry.status === 'caution'
+                                ? 'Precaución (10–15%)'
+                                : 'Simétrico (<10%)'}
+                          </p>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* 3 Capturas del Salto + Comentario Técnico */}
+                  <div className="space-y-2 pt-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-black uppercase tracking-wider text-emerald-400 inline-flex items-center gap-1.5">
+                        <Camera className="w-3.5 h-3.5" />
+                        <span>3 Capturas del Salto (se guardan en la ficha)</span>
+                      </span>
+                      <button
+                        type="button"
+                        disabled={isCapturingJumpSnaps}
+                        onClick={() => captureJumpSnapshots(jumpResult)}
+                        className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] font-bold text-sky-300"
+                      >
+                        {isCapturingJumpSnaps ? 'Capturando...' : (jumpSnapshots.length > 0 ? 'Recapturar 3 fotos' : 'Capturar 3 fotos ahora')}
+                      </button>
+                    </div>
+
+                    {jumpSnapshots.length > 0 && (
+                      <div className="grid grid-cols-3 gap-2">
+                        {jumpSnapshots.map((snap, idx) => (
+                          <div key={snap.key || idx} className="rounded-xl overflow-hidden bg-black border border-slate-800">
+                            <img src={snap.imageDataUrl} alt={snap.label} className="w-full aspect-[3/4] object-contain" />
+                            <div className="px-2 py-1 bg-slate-900 border-t border-slate-800 text-[10px] font-bold text-white truncate">
+                              {idx + 1}. {snap.shortLabel}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    <textarea
+                      rows={2}
+                      value={jumpComment}
+                      onChange={e => setJumpComment(e.target.value)}
+                      placeholder="Comentario técnico del salto (ej: buena rigidez de tobillo en Drop Jump, rodilla estable en aterrizaje unilateral)..."
+                      className="w-full bg-slate-900 border border-slate-800 focus:border-emerald-500 rounded-xl px-3 py-2 text-xs text-white placeholder-slate-500 outline-none resize-none"
+                    />
                   </div>
 
                   <button
@@ -1675,7 +1969,7 @@ export const VideoVbtJumpAnalyzer = ({
                     <span>
                       {isSaving
                         ? 'Guardando...'
-                        : `Guardar Salto en ficha de ${athlete?.name || 'Atleta'}`}
+                        : `Guardar Salto + 3 fotos en ficha de ${athlete?.name || 'Atleta'}`}
                     </span>
                   </button>
                 </div>
