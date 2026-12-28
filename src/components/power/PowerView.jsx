@@ -6,6 +6,7 @@ import { getExerciseVbtModel } from '../../utils/videoVbtEngine';
 import { BarbellCameraTracker } from './BarbellCameraTracker';
 import { SpeedTrackerModal } from './SpeedTrackerModal';
 import { JumpAssessmentPanel } from './JumpAssessmentPanel';
+import { VbtTrajectoryModal } from './VbtTrajectoryModal';
 import { ExerciseSearchSelect } from '../common/ExerciseSearchSelect';
 
 export const PowerView = () => {
@@ -45,8 +46,9 @@ export const PowerView = () => {
   const [velocity, setVelocity] = useState('');
   const [date, setDate] = useState(new Date().toISOString().split('T')[0]);
 
-  // Modal Suite Speed Tracker
+  // Modal Suite Speed Tracker y Modal Trayectoria VBT (3 capturas)
   const [isSpeedTrackerModalOpen, setIsSpeedTrackerModalOpen] = useState(false);
+  const [trajectoryModalRecord, setTrajectoryModalRecord] = useState(null);
 
   // Todos los ejercicios disponibles (el modal permite filtrar por categoría y buscar)
   const allPowerExercises = Object.values(exercises || {})
@@ -349,11 +351,27 @@ export const PowerView = () => {
                             ? ` · ${isDlpRec ? `VMP ${secondaryVel}` : `VP ${secondaryVel}`} m/s`
                             : ''}
                         </p>
+                        {p.comment && (
+                          <p className="text-[11px] text-sky-300/90 mt-1 line-clamp-1 italic">
+                            “{p.comment}”
+                          </p>
+                        )}
                       </div>
-                      <div className="flex items-center gap-3 shrink-0">
+                      <div className="flex items-center gap-2 sm:gap-3 shrink-0">
                         <span className="text-xs sm:text-sm font-bold font-mono text-amber-400">
                           {metrics.join(' • ') || '--'}
                         </span>
+                        {Array.isArray(p.trajectorySnapshots) && p.trajectorySnapshots.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => setTrajectoryModalRecord(p)}
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-sky-600/20 hover:bg-sky-600/35 border border-sky-500/40 text-sky-300 text-[11px] font-bold transition-colors"
+                            title="Ver 3 fotos de trayectoria y comentario"
+                          >
+                            <Camera className="w-3.5 h-3.5" />
+                            <span className="hidden sm:inline">Trayectoria</span>
+                          </button>
+                        )}
                         {canEditRecord(p.userId) && (
                           <button
                             onClick={() => deletePowerRecord(p.id)}
@@ -395,6 +413,15 @@ export const PowerView = () => {
           </div>
         )}
       </div>
+
+      {/* Modal de 3 capturas de trayectoria + comentario */}
+      {trajectoryModalRecord && (
+        <VbtTrajectoryModal
+          record={trajectoryModalRecord}
+          athleteName={getAthleteName(trajectoryModalRecord.userId)}
+          onClose={() => setTrajectoryModalRecord(null)}
+        />
+      )}
     </div>
   );
 };

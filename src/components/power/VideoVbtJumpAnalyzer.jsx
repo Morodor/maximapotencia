@@ -24,8 +24,12 @@ import {
   Sparkles,
   Trash2,
   Scissors,
-  Crosshair
+  Crosshair,
+  Camera,
+  MessageSquare,
+  Maximize2
 } from 'lucide-react';
+import { VbtTrajectoryModal } from './VbtTrajectoryModal';
 import {
   KinoveaPlateTracker,
   analyzeBarbellTrajectory,
@@ -107,6 +111,8 @@ export const VideoVbtJumpAnalyzer = ({
   const [analysisProgress, setAnalysisProgress] = useState(0);
   const [barbellResult, setBarbellResult] = useState(null);
   const [barbellError, setBarbellError] = useState('');
+  const [techComment, setTechComment] = useState('');
+  const [previewModalOpen, setPreviewModalOpen] = useState(false);
 
   // Jump frame-by-frame state
   const [jumpType, setJumpType] = useState('CMJ');
@@ -266,6 +272,8 @@ export const VideoVbtJumpAnalyzer = ({
     setIsPlaying(false);
     setBarbellResult(null);
     setBarbellError('');
+    setTechComment('');
+    setPreviewModalOpen(false);
     setContactStartSec(null);
     setTakeoffSec(null);
     setLandingSec(null);
@@ -621,7 +629,147 @@ export const VideoVbtJumpAnalyzer = ({
         y: s.y / h,
         videoTime: rawPoints[idx]?.videoTime ?? startSec
       }));
-      const fullResult = { ...analyzed, samples: normSamples };
+
+      // Capturar 3 imágenes clave (1. Inicio, 2. Velocidad Peak, 3. Recepción) con trayectoria completa dibujada
+      let trajectorySnapshots = [];
+      const kf = analyzed.summary?.keyframeIndices;
+      if (kf && normSamples.length > 2) {
+        const snapCanvas = document.createElement('canvas');
+        const maxSide = 520;
+        const vidW = video.videoWidth || w;
+        const vidH = video.videoHeight || h;
+        const snapScale = Math.min(1, maxSide / Math.max(vidW, vidH));
+        const sw = Math.max(160, Math.round(vidW * snapScale));
+        const sh = Math.max(160, Math.round(vidH * snapScale));
+        snapCanvas.width = sw;
+        snapCanvas.height = sh;
+        const sCtx = snapCanvas.getContext('2d');
+
+        const isDlpLift = Boolean(analyzed.model?.usesPeak);
+        const phases = [
+          {
+            key: 'start',
+            shortLabel: 'Inicio',
+            label: 'Posición de Inicio',
+            idx: Math.max(0, Math.min(normSamples.length - 1, kf.startIdx)),
+            accent: '#38bdf8'
+          },
+          {
+            key: 'peak',
+            shortLabel: 'Vel. Peak',
+            label: isDlpLift ? 'Velocidad Peak (VP)' : 'Máxima Aceleración (VP)',
+            idx: Math.max(0, Math.min(normSamples.length - 1, kf.peakIdx)),
+            accent: '#f59e0b'
+          },
+          {
+            key: 'catch',
+            shortLabel: 'Recepción',
+            label: isDlpLift ? 'Recepción / Fijación' : 'Bloqueo / Fin Concéntrico',
+            idx: Math.max(0, Math.min(normSamples.length - 1, kf.catchIdx)),
+            accent: '#10b981'
+          }
+        ];
+
+        for (let pIdx = 0; pIdx < phases.length; pIdx++) {
+          const ph = phases[pIdx];
+          const sample = normSamples[ph.idx];
+          if (!sample) continue;
+          await seekFrame(sample.videoTime);
+          sCtx.clearRect(0, 0, sw, sh);
+          sCtx.drawImage(video, 0, 0, sw, sh);
+
+          // Dibujar trayectoria completa de la barra (cian ascenso, ámbar descenso/recepción)
+          sCtx.save();
+          sCtx.lineWidth = Math.max(2.5, sw * 0.0085);
+          sCtx.lineCap = 'round';
+          sCtx.lineJoin = 'round';
+          for (let i = 1; i < normSamples.length; i++) {
+            const prev = normSamples[i - 1];
+            const curr = normSamples[i];
+            const isPastOrCurrent = i <= ph.idx;
+            const isUp = curr.vy > 0.08;
+            sCtx.globalAlpha = isPastOrCurrent ? 0.95 : 0.35;
+            sCtx.strokeStyle = isUp ? '#00FFCC' : '#f59e0b';
+            sCtx.beginPath();
+            sCtx.moveTo(prev.x * sw, prev.y * sh);
+            sCtx.lineTo(curr.x * sw, curr.y * sh);
+            sCtx.stroke();
+          }
+          sCtx.globalAlpha = 1;
+
+          // Círculo y punto del disco en este instante
+          const cx = sample.x * sw;
+          const cy = sample.y * sh;
+          const cr = Math.max(12, calibRadiusNorm * sw);
+          sCtx.strokeStyle = ph.accent;
+          sCtx.lineWidth = 2.5;
+          sCtx.beginPath();
+          sCtx.arc(cx, cy, cr, 0, Math.PI * 2);
+          sCtx.stroke();
+
+          sCtx.fillStyle = ph.accent;
+          sCtx.beginPath();
+          sCtx.arc(cx, cy, 4.5, 0, Math.PI * 2);
+          sCtx.fill();
+
+          // Etiqueta superior izquierda
+          const velVal = Math.max(0, Number(sample.vy) || 0);
+          const badgeTitle = `${pIdx + 1}. ${ph.shortLabel.toUpperCase()} · ${velVal.toFixed(2)} m/s`;
+          const badgeSub = `${exerciseName || 'VBT'} · ${loadKg || 0} kg · ROM ${analyzed.summary.avgRomCm} cm`;
+          const boxW = Math.min(sw - 16, 230);
+          const boxH = 42;
+          sCtx.fillStyle = 'rgba(2, 6, 23, 0.84)';
+          sCtx.strokeStyle = ph.accent;
+          sCtx.lineWidth = 1.2;
+          sCtx.beginPath();
+          sCtx.roundRect(8, 8, boxW, boxH, 8);
+          sCtx.fill();
+          sCtx.stroke();
+
+          sCtx.fillStyle = ph.accent;
+          sCtx.font = 'bold 12px monospace';
+          sCtx.textAlign = 'left';
+          sCtx.textBaseline = 'top';
+          sCtx.fillText(badgeTitle, 16, 14);
+
+          sCtx.fillStyle = '#e2e8f0';
+          sCtx.font = 'bold 10px sans-serif';
+          sCtx.fillText(badgeSub.slice(0, 34), 16, 31);
+          sCtx.restore();
+
+          trajectorySnapshots.push({
+            key: ph.key,
+            shortLabel: ph.shortLabel,
+            label: ph.label,
+            timeSec: Math.round((sample.t || 0) * 100) / 100,
+            velocity: Math.round(velVal * 100) / 100,
+            imageDataUrl: snapCanvas.toDataURL('image/jpeg', 0.66)
+          });
+        }
+        // Dejar el video posicionado en el instante de Velocidad Peak para la vista en vivo
+        const peakSample = normSamples[kf.peakIdx] || normSamples[0];
+        if (peakSample) {
+          await seekFrame(peakSample.videoTime);
+          setCurrentTime(peakSample.videoTime);
+        }
+      }
+
+      // Trayectoria compacta (máx 65 puntos) para referencia numérica
+      const stride = Math.max(1, Math.ceil(normSamples.length / 65));
+      const compactBarPath = normSamples
+        .filter((_, idx) => idx % stride === 0 || idx === normSamples.length - 1)
+        .map(pt => ({
+          x: Math.round(pt.x * 1000) / 1000,
+          y: Math.round(pt.y * 1000) / 1000,
+          vy: Math.round((pt.vy || 0) * 100) / 100
+        }));
+
+      const fullResult = {
+        ...analyzed,
+        samples: normSamples,
+        trajectorySnapshots,
+        barPath: compactBarPath
+      };
       setBarbellResult(fullResult);
       setVbtStep('results');
 
@@ -647,6 +795,10 @@ export const VideoVbtJumpAnalyzer = ({
     try {
       const s = resultObj.summary;
       const isDlp = Boolean(resultObj.model?.usesPeak);
+      const cleanComment = (techComment || '').trim();
+      const baseSummaryNote = isDlp
+        ? `Video VBT DLP (${s.repCount} rep${s.repCount > 1 ? 's' : ''} · VP ${s.bestPeak} m/s · VMP ${s.bestMean} m/s · ROM ${s.avgRomCm} cm)`
+        : `Video VBT (${s.repCount} rep${s.repCount > 1 ? 's' : ''} · VMP ${s.bestMean} m/s · VP ${s.bestPeak} m/s · ROM ${s.avgRomCm} cm)`;
       const ok = await addPowerRecord({
         userId: athlete.id,
         exercise: exerciseName || 'Sentadilla (Squat)',
@@ -661,9 +813,10 @@ export const VideoVbtJumpAnalyzer = ({
         estimated1RMPct: s.estPct1RM,
         date: toLocalISODate(new Date()),
         source: 'video_vbt',
-        notes: isDlp
-          ? `Video VBT DLP (${s.repCount} rep${s.repCount > 1 ? 's' : ''} · VP ${s.bestPeak} m/s · VMP ${s.bestMean} m/s · ROM ${s.avgRomCm} cm)`
-          : `Video VBT (${s.repCount} rep${s.repCount > 1 ? 's' : ''} · VMP ${s.bestMean} m/s · VP ${s.bestPeak} m/s · ROM ${s.avgRomCm} cm)`
+        comment: cleanComment,
+        notes: cleanComment ? `${cleanComment} — ${baseSummaryNote}` : baseSummaryNote,
+        trajectorySnapshots: Array.isArray(resultObj.trajectorySnapshots) ? resultObj.trajectorySnapshots : [],
+        barPath: Array.isArray(resultObj.barPath) ? resultObj.barPath : []
       });
       if (ok) {
         hapticSuccess();
@@ -1284,6 +1437,65 @@ export const VideoVbtJumpAnalyzer = ({
                 </div>
               )}
 
+              {/* 3 Capturas Clave con Trayectoria Completa (Inicio · Vel. Peak · Recepción) */}
+              {Array.isArray(barbellResult.trajectorySnapshots) && barbellResult.trajectorySnapshots.length > 0 && (
+                <div className="space-y-2 pt-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-black uppercase tracking-wider text-sky-400 inline-flex items-center gap-1.5">
+                      <Camera className="w-3.5 h-3.5" />
+                      <span>Capturas de Trayectoria (se guardan en la ficha)</span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setPreviewModalOpen(true)}
+                      className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-300 hover:text-white"
+                    >
+                      <Maximize2 className="w-3 h-3" />
+                      <span>Ampliar</span>
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2">
+                    {barbellResult.trajectorySnapshots.map((snap, idx) => (
+                      <button
+                        key={snap.key || idx}
+                        type="button"
+                        onClick={() => setPreviewModalOpen(true)}
+                        className="group relative rounded-xl overflow-hidden bg-black border border-slate-800 hover:border-sky-500/60 text-left transition-all"
+                      >
+                        <img
+                          src={snap.imageDataUrl}
+                          alt={snap.label}
+                          className="w-full aspect-[3/4] object-contain group-hover:scale-[1.03] transition-transform"
+                        />
+                        <div className="px-2 py-1.5 bg-slate-900/95 border-t border-slate-800">
+                          <p className="text-[10px] font-black text-white truncate">
+                            {idx + 1}. {snap.shortLabel}
+                          </p>
+                          <p className="text-[10px] font-mono text-emerald-400 font-bold">
+                            {Number(snap.velocity || 0).toFixed(2)} m/s
+                          </p>
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Comentario técnico opcional antes de guardar */}
+              <div className="space-y-1">
+                <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
+                  <MessageSquare className="w-3.5 h-3.5 text-sky-400" />
+                  <span>Comentario técnico (opcional, se guarda junto a las 3 fotos)</span>
+                </label>
+                <textarea
+                  rows={2}
+                  value={techComment}
+                  onChange={e => setTechComment(e.target.value)}
+                  placeholder="Ej: Buen segundo tirón vertical, recepción sólida; corregir ligera apertura de barra en el primer tirón..."
+                  className="w-full bg-slate-900 border border-slate-800 focus:border-sky-500 rounded-xl px-3 py-2 text-xs text-white placeholder-slate-500 outline-none resize-none"
+                />
+              </div>
+
               <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
@@ -1471,6 +1683,26 @@ export const VideoVbtJumpAnalyzer = ({
             </div>
           )}
         </div>
+      )}
+      {/* Modal de vista previa de las 3 capturas */}
+      {previewModalOpen && barbellResult?.summary && (
+        <VbtTrajectoryModal
+          record={{
+            exercise: exerciseName || 'Levantamiento',
+            load: parseFloat(loadKg) || 0,
+            velocity: barbellResult.summary.primaryVelocity,
+            velocityMetric: barbellResult.model?.usesPeak ? 'VP' : 'VMP',
+            peakVelocity: barbellResult.summary.bestPeak,
+            meanVelocity: barbellResult.summary.bestMean,
+            romCm: barbellResult.summary.avgRomCm,
+            estimated1RMPct: barbellResult.summary.estPct1RM,
+            date: toLocalISODate(new Date()),
+            comment: techComment,
+            trajectorySnapshots: barbellResult.trajectorySnapshots || []
+          }}
+          athleteName={athlete?.name}
+          onClose={() => setPreviewModalOpen(false)}
+        />
       )}
     </div>
   );

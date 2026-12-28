@@ -1,8 +1,9 @@
 import React, { useState, useMemo } from 'react';
 import { useApp } from '../../context/AppContext';
-import { Filter, Download, Trash2, ArrowLeft, ArrowRight, Sparkles, Activity, HelpCircle, ChevronDown, ChevronUp } from 'lucide-react';
+import { Filter, Download, Trash2, ArrowLeft, ArrowRight, Sparkles, Activity, HelpCircle, ChevronDown, ChevronUp, Camera } from 'lucide-react';
 import { parseLocalDate, toLocalISODate } from '../../utils/dateUtils';
 import { getExerciseVbtModel } from '../../utils/videoVbtEngine';
+import { VbtTrajectoryModal } from '../power/VbtTrajectoryModal';
 
 export const HistoryView = () => {
   const {
@@ -28,6 +29,7 @@ export const HistoryView = () => {
   const [athleteFilter, setAthleteFilter] = useState('');
   const [exerciseFilter, setExerciseFilter] = useState('');
   const [showWellnessHelp, setShowWellnessHelp] = useState(false);
+  const [trajectoryModalItem, setTrajectoryModalItem] = useState(null);
   const [purging, setPurging] = useState(false);
   const [page, setPage] = useState(1);
   const itemsPerPage = 12;
@@ -108,10 +110,11 @@ export const HistoryView = () => {
           id: p.id,
           type: 'Potencia',
           exercise: p.exercise,
-          subtitle: p.notes || p.category || '',
+          subtitle: p.comment || p.notes || p.category || '',
           value: parts.join(' • ') || '-',
           userId: p.userId,
-          date: parseLocalDate(p.date)
+          date: parseLocalDate(p.date),
+          rawRecord: p
         };
       }),
       ...cleanWellnessRecords
@@ -425,15 +428,28 @@ export const HistoryView = () => {
                       {r.value}
                     </td>
                     <td className="py-3.5 px-5 text-right">
-                      {canEditRecord(r.userId) && (
-                        <button
-                          onClick={() => handleDelete(r)}
-                          className="p-1.5 text-slate-500 hover:text-red-400 rounded-lg hover:bg-slate-800 transition-colors"
-                          title="Eliminar registro"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      )}
+                      <div className="inline-flex items-center justify-end gap-1.5">
+                        {Array.isArray(r.rawRecord?.trajectorySnapshots) && r.rawRecord.trajectorySnapshots.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => setTrajectoryModalItem({ record: r.rawRecord, athleteName: getAthleteName(r.userId, r.fallbackName) })}
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-sky-600/20 hover:bg-sky-600/35 border border-sky-500/40 text-sky-300 text-[11px] font-bold transition-colors"
+                            title="Ver 3 capturas de trayectoria"
+                          >
+                            <Camera className="w-3.5 h-3.5" />
+                            <span className="hidden sm:inline">3 fotos</span>
+                          </button>
+                        )}
+                        {canEditRecord(r.userId) && (
+                          <button
+                            onClick={() => handleDelete(r)}
+                            className="p-1.5 text-slate-500 hover:text-red-400 rounded-lg hover:bg-slate-800 transition-colors"
+                            title="Eliminar registro"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 ))
@@ -465,6 +481,14 @@ export const HistoryView = () => {
           </div>
         )}
       </div>
+
+      {trajectoryModalItem && (
+        <VbtTrajectoryModal
+          record={trajectoryModalItem.record}
+          athleteName={trajectoryModalItem.athleteName}
+          onClose={() => setTrajectoryModalItem(null)}
+        />
+      )}
     </div>
   );
 };

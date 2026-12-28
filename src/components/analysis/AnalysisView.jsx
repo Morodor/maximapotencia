@@ -24,8 +24,10 @@ import {
   Calculator,
   Plus,
   X,
-  Dumbbell
+  Dumbbell,
+  Camera
 } from 'lucide-react';
+import { VbtTrajectoryModal } from '../power/VbtTrajectoryModal';
 import { VBTChart } from '../charts/VBTChart';
 import { ProgressLineChart, PROGRESS_SERIES_COLORS } from '../charts/ProgressLineChart';
 import { TeamLeaderboardChart } from '../charts/TeamLeaderboardChart';
@@ -74,6 +76,7 @@ export const AnalysisView = () => {
   const [vbtMetricOverride, setVbtMetricOverride] = useState('auto'); // 'auto' | 'vp' | 'vmp'
   const [leaderboardGroupFilter, setLeaderboardGroupFilter] = useState('all');
   const [showFormulas, setShowFormulas] = useState(false);
+  const [trajectoryModalRecord, setTrajectoryModalRecord] = useState(null);
 
   // Modo de comparación en Progresión 1RM ('single' | 'exercises' | 'athletes')
   const [rmCompareMode, setRmCompareMode] = useState('single');
@@ -287,7 +290,8 @@ export const AnalysisView = () => {
         id: p.id,
         load: parseFloat(p.load || p.weight),
         velocity: parseFloat(isUsingPeakVelocity ? (p.peakVelocity || p.velocity) : (p.meanVelocity || p.velocity)),
-        date: p.date
+        date: p.date,
+        rawRecord: p
       }))
       .sort((a, b) => a.load - b.load);
   }, [powerRecords, selectedAthleteId, selectedExercise, isUsingPeakVelocity]);
@@ -977,11 +981,13 @@ export const AnalysisView = () => {
                         </th>
                         <th className="py-2 px-3">Zona Estimada</th>
                         <th className="py-2 px-3">Fecha</th>
+                        <th className="py-2 px-3 text-right">Trayectoria</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-800/60">
                       {vbtPoints.map((p, idx) => {
                         const zone = getZoneFromTable(p.velocity, activeVelocityZones);
+                        const hasPhotos = Array.isArray(p.rawRecord?.trajectorySnapshots) && p.rawRecord.trajectorySnapshots.length > 0;
                         return (
                           <tr key={p.id} className="hover:bg-slate-800/40">
                             <td className="py-2 px-3 text-slate-500 font-mono">#{idx + 1}</td>
@@ -998,7 +1004,26 @@ export const AnalysisView = () => {
                               )}
                             </td>
                             <td className="py-2 px-3 text-slate-400">
-                              {p.date?.toDate ? p.date.toDate().toLocaleDateString('es-ES') : (p.date || '--')}
+                              <div>{p.date?.toDate ? p.date.toDate().toLocaleDateString('es-ES') : (p.date || '--')}</div>
+                              {p.rawRecord?.comment && (
+                                <div className="text-[10px] text-sky-300/90 italic truncate max-w-[180px]" title={p.rawRecord.comment}>
+                                  “{p.rawRecord.comment}”
+                                </div>
+                              )}
+                            </td>
+                            <td className="py-2 px-3 text-right">
+                              {hasPhotos ? (
+                                <button
+                                  type="button"
+                                  onClick={() => setTrajectoryModalRecord(p.rawRecord)}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-sky-600/20 hover:bg-sky-600/35 border border-sky-500/40 text-sky-300 text-[11px] font-bold transition-colors"
+                                >
+                                  <Camera className="w-3.5 h-3.5" />
+                                  <span>3 fotos</span>
+                                </button>
+                              ) : (
+                                <span className="text-[10px] text-slate-600">Solo datos</span>
+                              )}
                             </td>
                           </tr>
                         );
@@ -1744,6 +1769,15 @@ export const AnalysisView = () => {
         )}
 
       </div>
+
+      {/* Modal de 3 capturas de trayectoria VBT + comentario */}
+      {trajectoryModalRecord && (
+        <VbtTrajectoryModal
+          record={trajectoryModalRecord}
+          athleteName={athletes.find(a => a.id === trajectoryModalRecord.userId)?.name || selectedAthlete?.name}
+          onClose={() => setTrajectoryModalRecord(null)}
+        />
+      )}
     </div>
   );
 };

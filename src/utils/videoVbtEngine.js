@@ -456,8 +456,33 @@ export function analyzeBarbellTrajectory(points, metersPerPixel, exerciseName = 
     if (duration < 0.12) return;
 
     const meanVelocity = romMeters / duration;
-    const peakVelocity = Math.max(...ascent.map(a => a.vy), meanVelocity);
+    let peakVelocity = meanVelocity;
+    let peakRelIdx = 0;
+    ascent.forEach((a, idx) => {
+      if (a.vy > peakVelocity) {
+        peakVelocity = a.vy;
+        peakRelIdx = idx;
+      }
+    });
     if (meanVelocity < 0.08 || peakVelocity > 4.2) return;
+
+    const absApexIdx = sIdx + apexIdx;
+    // Detectar recepción / estabilización tras el ápice (hasta 0.75s después del punto más alto)
+    let absCatchIdx = absApexIdx;
+    const apexTime = samples[absApexIdx]?.t ?? ascent[ascent.length - 1].t;
+    let maxCatchY = samples[absApexIdx]?.y ?? minY;
+    for (let k = absApexIdx + 1; k < samples.length; k++) {
+      const dtAfter = samples[k].t - apexTime;
+      if (dtAfter > 0.75) break;
+      // En halterofilia (recepción) la barra cae tras el ápice y se frena en el punto más bajo de la recepción
+      if (samples[k].y >= maxCatchY) {
+        maxCatchY = samples[k].y;
+        absCatchIdx = k;
+      } else if (dtAfter > 0.15 && samples[k].vy > 0.15) {
+        // Ya comenzó a subir desde la recepción (recuperación de la sentadilla)
+        break;
+      }
+    }
 
     reps.push({
       repNumber: reps.length + 1,
@@ -466,7 +491,11 @@ export function analyzeBarbellTrajectory(points, metersPerPixel, exerciseName = 
       romCm: Math.round(romMeters * 100),
       durationSec: Math.round(duration * 100) / 100,
       startTime: ascent[0].t,
-      endTime: ascent[ascent.length - 1].t
+      endTime: ascent[ascent.length - 1].t,
+      startIdx: sIdx,
+      peakIdx: sIdx + peakRelIdx,
+      apexIdx: absApexIdx,
+      catchIdx: absCatchIdx
     });
   };
 
@@ -532,6 +561,15 @@ export function analyzeBarbellTrajectory(points, metersPerPixel, exerciseName = 
   const primaryVelocity = model.usesPeak ? bestPeak : bestMean;
   const estPct1RM = primaryVelocity > 0 ? Math.round(model.calcPct(bestPeak, bestMean)) : null;
 
+  // Mejor repetición para extraer los 3 cuadros clave (Inicio, Velocidad Peak, Recepción)
+  const bestRep = enrichedReps.length > 0
+    ? enrichedReps.reduce((best, r) => {
+        const bestVal = model.usesPeak ? best.peakVelocity : best.meanVelocity;
+        const curVal = model.usesPeak ? r.peakVelocity : r.meanVelocity;
+        return curVal > bestVal ? r : best;
+      }, enrichedReps[0])
+    : null;
+
   return {
     reps: enrichedReps,
     samples,
@@ -546,7 +584,14 @@ export function analyzeBarbellTrajectory(points, metersPerPixel, exerciseName = 
           bestPeak,
           avgRomCm,
           velocityLossPct: lastLossPct,
-          estPct1RM
+          estPct1RM,
+          keyframeIndices: bestRep
+            ? {
+                startIdx: bestRep.startIdx,
+                peakIdx: bestRep.peakIdx,
+                catchIdx: bestRep.catchIdx
+              }
+            : null
         }
       : null
   };
