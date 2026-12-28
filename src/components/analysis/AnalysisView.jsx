@@ -229,12 +229,18 @@ export const AnalysisView = () => {
   }, [rmRecords, selectedAthleteId, useTeamScopeForRm]);
 
   // Lista de ejercicios disponibles según la pestaña activa (solo con registros reales)
+  const extraRmExercisesForVbt = useMemo(() => {
+    return recordedRmExercises.filter(
+      rmEx => !athleteVbtExercises.some(vbtEx => isSameExercise(vbtEx.name, rmEx.name))
+    );
+  }, [recordedRmExercises, athleteVbtExercises]);
+
   const selectableExercises = useMemo(() => {
     if (selectedProfile === 'carga-velocidad') {
-      return athleteVbtExercises.length > 0 ? athleteVbtExercises : recordedRmExercises;
+      return [...athleteVbtExercises, ...extraRmExercisesForVbt];
     }
     return recordedRmExercises;
-  }, [selectedProfile, athleteVbtExercises, recordedRmExercises]);
+  }, [selectedProfile, athleteVbtExercises, extraRmExercisesForVbt, recordedRmExercises]);
 
   // Mantener selectedExercise sincronizado con un ejercicio que realmente tenga registros
   useEffect(() => {
@@ -460,8 +466,8 @@ export const AnalysisView = () => {
           {/* Selector de Pestaña Principal */}
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 p-1.5 bg-slate-950 rounded-2xl border border-slate-800 w-full xl:w-auto xl:min-w-[520px]">
             {[
-              { id: 'carga-velocidad', name: 'Perfil VBT (F-V)', icon: Activity },
-              { id: 'salto-potencia', name: 'Potencia & Salto (Bosco)', icon: Zap },
+              { id: 'carga-velocidad', name: 'Velocidad Barra (VBT)', icon: Activity },
+              { id: 'salto-potencia', name: 'Saltos & Pliometría', icon: Zap },
               { id: 'progreso-historico', name: 'Progresión 1RM', icon: TrendingUp },
               { id: 'carga-wellness-md', name: 'Carga · Wellness · MD', icon: Flame },
               { id: 'comparacion-records', name: 'Ranking de Equipo', icon: Users },
@@ -518,7 +524,7 @@ export const AnalysisView = () => {
                 <div>
                   <div className="flex items-center justify-between mb-1">
                     <label className="block text-[11px] font-bold text-slate-400 uppercase tracking-wider">
-                      {selectedProfile === 'carga-velocidad' ? 'Ejercicio con VBT' : 'Ejercicio con 1RM'}
+                      {selectedProfile === 'carga-velocidad' ? 'Ejercicio (VBT / 1RM)' : 'Ejercicio con 1RM'}
                     </label>
                     <span className="text-[10px] text-slate-500 font-mono">
                       {selectableExercises.length} con datos
@@ -533,15 +539,38 @@ export const AnalysisView = () => {
                       }}
                       className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3.5 py-2 text-white text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-red-500"
                     >
-                      {selectableExercises.map(ex => (
-                        <option key={ex.name} value={ex.name}>
-                          {ex.name} ({ex.count})
-                        </option>
-                      ))}
+                      {selectedProfile === 'carga-velocidad' ? (
+                        <>
+                          {athleteVbtExercises.length > 0 && (
+                            <optgroup label="Con datos de Velocidad (VBT)">
+                              {athleteVbtExercises.map(ex => (
+                                <option key={`vbt_${ex.name}`} value={ex.name}>
+                                  {ex.name} ({ex.count} VBT)
+                                </option>
+                              ))}
+                            </optgroup>
+                          )}
+                          {extraRmExercisesForVbt.length > 0 && (
+                            <optgroup label="Otros ejercicios con 1RM registrado">
+                              {extraRmExercisesForVbt.map(ex => (
+                                <option key={`rm_${ex.name}`} value={ex.name}>
+                                  {ex.name} ({ex.count} RM)
+                                </option>
+                              ))}
+                            </optgroup>
+                          )}
+                        </>
+                      ) : (
+                        selectableExercises.map(ex => (
+                          <option key={ex.name} value={ex.name}>
+                            {ex.name} ({ex.count})
+                          </option>
+                        ))
+                      )}
                     </select>
                   ) : (
                     <div className="w-full bg-slate-900/80 border border-slate-800 rounded-xl px-3.5 py-2 text-slate-500 text-xs italic">
-                      Sin registros de {selectedProfile === 'carga-velocidad' ? 'velocidad' : '1RM'} todavía
+                      Sin registros de {selectedProfile === 'carga-velocidad' ? 'velocidad ni 1RM' : '1RM'} todavía
                     </div>
                   )}
                 </div>
