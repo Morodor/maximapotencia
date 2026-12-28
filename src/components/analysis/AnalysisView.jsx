@@ -690,15 +690,17 @@ export const AnalysisView = () => {
                         <th className="py-1.5 pr-2">Fecha</th>
                         <th className="py-1.5 px-2">Ejercicio</th>
                         <th className="py-1.5 px-2">Carga</th>
-                        <th className="py-1.5 px-2 text-amber-300">VP (Pico)</th>
-                        <th className="py-1.5 px-2 text-sky-300">VMP (Media)</th>
-                        <th className="py-1.5 px-2">ROM</th>
-                        <th className="py-1.5 pl-2">%1RM</th>
+                        <th className="py-1.5 px-2 text-amber-300" title="Velocidad Pico (máxima instantánea)">VP (Pico)</th>
+                        <th className="py-1.5 px-2 text-sky-300" title="Velocidad Media Propulsiva">VMP (Media)</th>
+                        <th className="py-1.5 px-2" title="Range of Movement (recorrido vertical de la barra en cm)">ROM (Recorrido)</th>
+                        <th className="py-1.5 px-2">%1RM</th>
+                        <th className="py-1.5 pl-2 text-right">Detalle</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-800/70">
                       {athleteAllVelocityRecords.slice(0, 20).map(rec => {
                         const isCurEx = isSameExercise(rec.exercise, selectedExercise);
+                        const hasPhotos = Array.isArray(rec.trajectorySnapshots) && rec.trajectorySnapshots.length > 0;
                         return (
                           <tr
                             key={rec.id}
@@ -728,8 +730,26 @@ export const AnalysisView = () => {
                             <td className="py-1.5 px-2 font-mono text-slate-300 whitespace-nowrap">
                               {rec.romCm ? `${rec.romCm} cm` : '--'}
                             </td>
-                            <td className="py-1.5 pl-2 font-mono text-purple-300 whitespace-nowrap">
+                            <td className="py-1.5 px-2 font-mono text-purple-300 whitespace-nowrap">
                               {rec.estimated1RMPct ? `${rec.estimated1RMPct}%` : '--'}
+                            </td>
+                            <td className="py-1.5 pl-2 text-right whitespace-nowrap">
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setTrajectoryModalRecord(rec);
+                                }}
+                                className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-bold border transition-colors ${
+                                  hasPhotos
+                                    ? 'bg-sky-600/20 hover:bg-sky-600/35 border-sky-500/40 text-sky-300'
+                                    : 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-200'
+                                }`}
+                                title="Ver explicación detallada de VP, VMP, ROM, %1RM y trayectoria"
+                              >
+                                {hasPhotos ? <Camera className="w-3 h-3" /> : <Info className="w-3 h-3 text-sky-400" />}
+                                <span>{hasPhotos ? 'Detalle · 3 fotos' : 'Ver detalle'}</span>
+                              </button>
                             </td>
                           </tr>
                         );
@@ -1399,6 +1419,77 @@ export const AnalysisView = () => {
                 </div>
               )}
             </div>
+
+            {/* Historial de Saltos y Pruebas Balísticas registradas para el atleta */}
+            {(() => {
+              const jumpAndBallisticLogs = (powerRecords || [])
+                .filter(p => {
+                  const matchUser = !selectedAthleteId || p.userId === selectedAthleteId;
+                  if (!matchUser) return false;
+                  const isJumpOrBallistic =
+                    p.recordType === 'jump' ||
+                    Number(p.cmjCm) > 0 ||
+                    Number(p.sjCm) > 0 ||
+                    Number(p.abalakovCm) > 0 ||
+                    Number(p.dropJumpHeightCm) > 0 ||
+                    Number(p.distance) > 0;
+                  return isJumpOrBallistic;
+                })
+                .sort((a, b) => parseLocalDate(b.date) - parseLocalDate(a.date));
+
+              if (jumpAndBallisticLogs.length === 0) return null;
+
+              return (
+                <div className="bg-slate-950/70 border border-slate-800 rounded-2xl p-4 sm:p-5 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <h4 className="text-xs sm:text-sm font-black text-white flex items-center gap-2">
+                      <ArrowUpRight className="w-4 h-4 text-emerald-400 shrink-0" />
+                      <span>Ejercicios de Salto y Balísticos Registrados ({jumpAndBallisticLogs.length})</span>
+                    </h4>
+                  </div>
+                  <div className="overflow-x-auto max-h-64 custom-scrollbar">
+                    <table className="w-full text-xs text-left">
+                      <thead>
+                        <tr className="text-[10px] uppercase text-slate-400 border-b border-slate-800">
+                          <th className="py-1.5 pr-2">Fecha</th>
+                          <th className="py-1.5 px-2">Prueba / Ejercicio</th>
+                          <th className="py-1.5 px-2 text-emerald-400">Altura / Distancia</th>
+                          <th className="py-1.5 px-2">Detalle</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-800/70">
+                        {jumpAndBallisticLogs.slice(0, 25).map(j => {
+                          const extras = [];
+                          if (j.cmjCm) extras.push(`CMJ ${j.cmjCm} cm`);
+                          if (j.sjCm) extras.push(`SJ ${j.sjCm} cm`);
+                          if (j.abalakovCm) extras.push(`Abalakov ${j.abalakovCm} cm`);
+                          if (j.dropJumpHeightCm) extras.push(`DJ ${j.dropJumpHeightCm} cm`);
+                          if (j.rsi) extras.push(`RSI ${j.rsi}`);
+                          if (j.flightTimeMs) extras.push(`Vuelo ${j.flightTimeMs} ms`);
+                          if (j.peakPowerWatts) extras.push(`${j.peakPowerWatts} W`);
+                          if (j.load) extras.push(`Carga ${j.load} kg`);
+                          const mainVal = j.distance || j.cmjCm || j.sjCm || j.abalakovCm || j.dropJumpHeightCm || 0;
+                          return (
+                            <tr key={j.id} className="text-slate-300 hover:bg-slate-800/40">
+                              <td className="py-1.5 pr-2 font-mono text-[11px] text-slate-400 whitespace-nowrap">
+                                {parseLocalDate(j.date).toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit', year: '2-digit' })}
+                              </td>
+                              <td className="py-1.5 px-2 font-bold text-white">{j.exercise}</td>
+                              <td className="py-1.5 px-2 font-mono font-black text-emerald-400 whitespace-nowrap">
+                                {mainVal > 0 ? `${mainVal} cm` : '--'}
+                              </td>
+                              <td className="py-1.5 px-2 text-[11px] text-slate-400">
+                                {extras.join(' · ') || j.notes || '--'}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              );
+            })()}
           </div>
         )}
 
