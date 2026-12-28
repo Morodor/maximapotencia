@@ -48,6 +48,21 @@ import { getExerciseVbtModel } from '../../utils/videoVbtEngine';
 import { ProFeatureGate } from '../common/ProFeatureGate';
 import { ExerciseSearchSelect } from '../common/ExerciseSearchSelect';
 
+// Zonas científicas de Velocidad Pico (VP) para Derivados del Levantamiento Olímpico (DLP)
+const DLP_PEAK_VELOCITY_ZONES = [
+  { name: 'Fuerza Máxima / 1RM', min: 0.00, max: 1.70, color: '#ef4444', desc: '> 90% 1RM • Umbral 1RM en recepción' },
+  { name: 'Fuerza-Potencia', min: 1.70, max: 2.00, color: '#f97316', desc: '80% - 90% 1RM • Cargas altas competitivas DLP' },
+  { name: 'Potencia Máxima', min: 2.00, max: 2.35, color: '#eab308', desc: '70% - 80% 1RM • Pico de producción de potencia' },
+  { name: 'Velocidad-Fuerza', min: 2.35, max: 2.75, color: '#3b82f6', desc: '55% - 70% 1RM • Alta aceleración y técnica explosiva' },
+  { name: 'Velocidad / Balístico', min: 2.75, max: 4.00, color: '#10b981', desc: '< 55% 1RM • Máxima tasa de desarrollo de fuerza (RFD)' }
+];
+
+const getZoneFromTable = (vel, zones) => {
+  const v = parseFloat(vel);
+  if (Number.isNaN(v) || v <= 0) return null;
+  return zones.find(z => v >= z.min && v < z.max) || zones[zones.length - 1];
+};
+
 export const AnalysisView = () => {
   const { athletes, groups, getAthleteGroups, rmRecords, powerRecords, wellnessLogs = [], sessions = [], exercises, isFreeSoloPlan } = useApp();
 
@@ -56,6 +71,7 @@ export const AnalysisView = () => {
   const [selectedExercise, setSelectedExercise] = useState('Sentadilla (Squat)');
   const [customMVT, setCustomMVT] = useState('');
   const [targetVelocity, setTargetVelocity] = useState('0.80');
+  const [vbtMetricOverride, setVbtMetricOverride] = useState('auto'); // 'auto' | 'vp' | 'vmp'
   const [leaderboardGroupFilter, setLeaderboardGroupFilter] = useState('all');
   const [showFormulas, setShowFormulas] = useState(false);
 
@@ -112,13 +128,28 @@ export const AnalysisView = () => {
 
   // Modelo VBT científico (DLP -> Velocidad Pico VP; Ley de Hill -> Velocidad Media VMP)
   const selectedVbtModel = useMemo(() => getExerciseVbtModel(selectedExercise), [selectedExercise]);
+  const activeVbtMetric = vbtMetricOverride === 'auto'
+    ? (selectedVbtModel.usesPeak ? 'vp' : 'vmp')
+    : vbtMetricOverride;
+  const isUsingPeakVelocity = activeVbtMetric === 'vp';
+  const activeVelocityZones = isUsingPeakVelocity ? DLP_PEAK_VELOCITY_ZONES : VELOCITY_ZONES;
+
+  // Ajustar velocidad objetivo inicial del simulador al cambiar entre VP (DLP) y VMP (Hill)
+  useEffect(() => {
+    const cur = parseFloat(targetVelocity);
+    if (isUsingPeakVelocity && (!cur || cur < 1.4)) {
+      setTargetVelocity('2.15');
+    } else if (!isUsingPeakVelocity && (!cur || cur > 1.6)) {
+      setTargetVelocity('0.80');
+    }
+  }, [isUsingPeakVelocity]);
 
   // MVT científico recomendado o personalizado por el usuario (usa VP para DLP y VMP para Hill)
   const effectiveMVT = useMemo(() => {
     const custom = parseFloat(customMVT);
     if (!isNaN(custom) && custom > 0) return custom;
-    return selectedVbtModel.usesPeak ? selectedVbtModel.mvt : getMVTForExercise(selectedExercise);
-  }, [selectedExercise, customMVT, selectedVbtModel]);
+    return isUsingPeakVelocity ? selectedVbtModel.mvt : getMVTForExercise(selectedExercise);
+  }, [selectedExercise, customMVT, selectedVbtModel, isUsingPeakVelocity]);
 
   // Ejercicios con mediciones reales de Potencia/Velocidad (VBT) para el atleta seleccionado (incluye registros aunque tengan carga 0)
   const athleteVbtExercises = useMemo(() => {
@@ -242,25 +273,24 @@ export const AnalysisView = () => {
     return Math.max(...athleteHistory.map(h => h.weight || 0));
   }, [athleteHistory]);
 
-  // Puntos VBT medidos para el atleta y ejercicio (priorizando Velocidad Pico VP en DLP y VMP en Ley de Hill)
+  // Puntos VBT medidos para el atleta y ejercicio según métrica activa (VP o VMP)
   const vbtPoints = useMemo(() => {
-    const exModel = getExerciseVbtModel(selectedExercise);
     return powerRecords
       .filter(p => {
         const matchUser = !selectedAthleteId || p.userId === selectedAthleteId;
         const matchExercise = !selectedExercise || isSameExercise(p.exercise, selectedExercise);
-        const velVal = exModel.usesPeak ? (p.peakVelocity || p.velocity) : (p.meanVelocity || p.velocity);
+        const velVal = isUsingPeakVelocity ? (p.peakVelocity || p.velocity) : (p.meanVelocity || p.velocity);
         const hasLoadVel = (p.load || p.weight) && velVal;
         return matchUser && matchExercise && hasLoadVel;
       })
       .map(p => ({
         id: p.id,
         load: parseFloat(p.load || p.weight),
-        velocity: parseFloat(exModel.usesPeak ? (p.peakVelocity || p.velocity) : (p.meanVelocity || p.velocity)),
+        velocity: parseFloat(isUsingPeakVelocity ? (p.peakVelocity || p.velocity) : (p.meanVelocity || p.velocity)),
         date: p.date
       }))
       .sort((a, b) => a.load - b.load);
-  }, [powerRecords, selectedAthleteId, selectedExercise]);
+  }, [powerRecords, selectedAthleteId, selectedExercise, isUsingPeakVelocity]);
 
   // Cálculo de Regresión Lineal VBT
   const regression = useMemo(() => {
@@ -818,15 +848,46 @@ export const AnalysisView = () => {
                   </p>
 
                   <div className="space-y-3">
+                    {/* Selector explícito de tipo de velocidad: Pico (VP) vs Media Propulsiva (VMP) */}
+                    <div>
+                      <span className="block text-[10px] font-bold text-slate-400 mb-1 uppercase">
+                        Tipo de Velocidad
+                      </span>
+                      <div className="grid grid-cols-2 gap-1 bg-slate-900 p-1 rounded-xl border border-slate-800">
+                        <button
+                          type="button"
+                          onClick={() => setVbtMetricOverride('vp')}
+                          className={`py-1.5 px-2 rounded-lg text-[11px] font-black transition-all ${
+                            isUsingPeakVelocity
+                              ? 'bg-amber-500 text-slate-950 shadow'
+                              : 'text-slate-400 hover:text-white'
+                          }`}
+                        >
+                          VP (Pico · DLP)
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setVbtMetricOverride('vmp')}
+                          className={`py-1.5 px-2 rounded-lg text-[11px] font-black transition-all ${
+                            !isUsingPeakVelocity
+                              ? 'bg-sky-600 text-white shadow'
+                              : 'text-slate-400 hover:text-white'
+                          }`}
+                        >
+                          VMP (Media · Hill)
+                        </button>
+                      </div>
+                    </div>
+
                     <div>
                       <label className="block text-[11px] font-semibold text-slate-300 mb-1 uppercase">
-                        Velocidad Objetivo (m/s)
+                        {isUsingPeakVelocity ? 'Velocidad Pico Objetivo — VP (m/s)' : 'Velocidad Media Objetivo — VMP (m/s)'}
                       </label>
                       <input
                         type="number"
                         step="0.05"
                         min="0.2"
-                        max="1.5"
+                        max={isUsingPeakVelocity ? '4.0' : '2.5'}
                         value={targetVelocity}
                         onChange={e => setTargetVelocity(e.target.value)}
                         className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white font-mono font-bold text-sm focus:outline-none focus:ring-2 focus:ring-amber-500"
@@ -847,20 +908,32 @@ export const AnalysisView = () => {
                   </div>
                 </div>
 
-                <div className="mt-4 pt-3 border-t border-slate-800/80 text-[11px] text-slate-500 italic">
-                  💡 Autoregula el entrenamiento según el estado neuro-muscular del atleta hoy.
+                <div className="mt-4 pt-3 border-t border-slate-800/80 text-[11px] text-slate-500 italic flex items-center gap-1.5">
+                  <Sparkles className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                  <span>Autoregula el entrenamiento según el estado neuro-muscular del atleta hoy.</span>
                 </div>
               </div>
 
-              {/* Guía Científica de Zonas de Velocidad */}
+              {/* Guía Científica de Zonas de Velocidad (calibrada a VP o VMP según selección) */}
               <div className="lg:col-span-2 bg-slate-950/80 border border-slate-800 rounded-2xl p-5">
-                <h5 className="text-xs font-bold uppercase tracking-wider text-slate-300 mb-3 flex items-center gap-2">
-                  <Info className="w-3.5 h-3.5 text-blue-400" />
-                  <span>Zonas de Velocidad y Adaptación Biológica</span>
-                </h5>
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                  <h5 className="text-xs font-bold uppercase tracking-wider text-slate-300 flex items-center gap-2">
+                    <Info className="w-3.5 h-3.5 text-blue-400" />
+                    <span>
+                      Zonas de Velocidad ({isUsingPeakVelocity ? 'VP · Pico DLP' : 'VMP · Media Propulsiva'})
+                    </span>
+                  </h5>
+                  <span className={`text-[10px] font-black px-2 py-0.5 rounded-full border ${
+                    isUsingPeakVelocity
+                      ? 'bg-amber-500/15 border-amber-500/40 text-amber-300'
+                      : 'bg-sky-500/15 border-sky-500/40 text-sky-300'
+                  }`}>
+                    {isUsingPeakVelocity ? 'Escala DLP / Olímpico' : 'Escala Ley de Hill'}
+                  </span>
+                </div>
 
                 <div className="space-y-2">
-                  {VELOCITY_ZONES.map(z => {
+                  {activeVelocityZones.map(z => {
                     const isSelected = parseFloat(targetVelocity) >= z.min && parseFloat(targetVelocity) < z.max;
                     return (
                       <div
@@ -877,7 +950,7 @@ export const AnalysisView = () => {
                           <span className="font-bold text-white">{z.name}</span>
                           <span className="text-slate-400 text-[11px] hidden sm:inline">• {z.desc}</span>
                         </div>
-                        <span className="font-mono font-bold text-slate-300 ml-2">
+                        <span className="font-mono font-bold text-slate-300 ml-2 whitespace-nowrap">
                           {z.min.toFixed(2)} - {z.max.toFixed(2)} m/s
                         </span>
                       </div>
@@ -891,7 +964,7 @@ export const AnalysisView = () => {
             {vbtPoints.length > 0 && (
               <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5">
                 <h5 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-3">
-                  Series Registradas en el Perfil Actual
+                  Series Registradas en el Perfil Actual ({isUsingPeakVelocity ? 'Velocidad Pico — VP' : 'Velocidad Media Propulsiva — VMP'})
                 </h5>
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-xs">
@@ -899,14 +972,16 @@ export const AnalysisView = () => {
                       <tr className="border-b border-slate-800 text-slate-400 font-semibold">
                         <th className="py-2 px-3">#</th>
                         <th className="py-2 px-3">Carga (kg)</th>
-                        <th className="py-2 px-3">Velocidad (m/s)</th>
+                        <th className="py-2 px-3">
+                          {isUsingPeakVelocity ? 'Vel. Pico — VP (m/s)' : 'Vel. Media — VMP (m/s)'}
+                        </th>
                         <th className="py-2 px-3">Zona Estimada</th>
                         <th className="py-2 px-3">Fecha</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-800/60">
                       {vbtPoints.map((p, idx) => {
-                        const zone = getVelocityZone(p.velocity);
+                        const zone = getZoneFromTable(p.velocity, activeVelocityZones);
                         return (
                           <tr key={p.id} className="hover:bg-slate-800/40">
                             <td className="py-2 px-3 text-slate-500 font-mono">#{idx + 1}</td>
