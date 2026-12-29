@@ -29,6 +29,7 @@ import {
 } from 'lucide-react';
 import { VbtTrajectoryModal } from '../power/VbtTrajectoryModal';
 import { VBTChart } from '../charts/VBTChart';
+import { AthleteProfileSummary } from './AthleteProfileSummary';
 import { ProgressLineChart, PROGRESS_SERIES_COLORS } from '../charts/ProgressLineChart';
 import { TeamLeaderboardChart } from '../charts/TeamLeaderboardChart';
 import { LoadWellnessMDChart } from '../charts/LoadWellnessMDChart';
@@ -68,7 +69,7 @@ const getZoneFromTable = (vel, zones) => {
 export const AnalysisView = () => {
   const { athletes, groups, getAthleteGroups, rmRecords, powerRecords, wellnessLogs = [], sessions = [], exercises, isFreeSoloPlan } = useApp();
 
-  const [selectedProfile, setSelectedProfile] = useState('carga-velocidad'); // 'carga-velocidad' | 'salto-potencia' | 'progreso-historico' | 'comparacion-records'
+  const [selectedProfile, setSelectedProfile] = useState('resumen-atleta'); // 'resumen-atleta' | 'carga-velocidad' | 'salto-potencia' | 'progreso-historico' | 'carga-wellness-md' | 'comparacion-records'
   const [selectedAthleteId, setSelectedAthleteId] = useState(athletes[0]?.id || '');
   const [selectedExercise, setSelectedExercise] = useState('Sentadilla (Squat)');
   const [customMVT, setCustomMVT] = useState('');
@@ -463,9 +464,10 @@ export const AnalysisView = () => {
             </div>
           </div>
 
-          {/* Selector de Pestaña Principal */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 p-1.5 bg-slate-950 rounded-2xl border border-slate-800 w-full xl:w-auto xl:min-w-[520px]">
+          {/* Selector de Pestaña Principal (6 pestañas simétricas 2×3 / 3×2) */}
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 p-1.5 bg-slate-950 rounded-2xl border border-slate-800 w-full xl:w-auto xl:min-w-[560px]">
             {[
+              { id: 'resumen-atleta', name: 'Resumen del Atleta', icon: Award },
               { id: 'carga-velocidad', name: 'Velocidad Barra (VBT)', icon: Activity },
               { id: 'salto-potencia', name: 'Saltos & Pliometría', icon: Zap },
               { id: 'progreso-historico', name: 'Progresión 1RM', icon: TrendingUp },
@@ -496,7 +498,7 @@ export const AnalysisView = () => {
         {/* Barra de Filtros Simplificada y Contextual */}
         {(() => {
           const showAthleteSelect = selectedProfile !== 'comparacion-records' && !(selectedProfile === 'progreso-historico' && rmCompareMode === 'athletes');
-          const showExerciseSelect = selectedProfile !== 'salto-potencia' && !(selectedProfile === 'progreso-historico' && rmCompareMode === 'exercises');
+          const showExerciseSelect = selectedProfile !== 'resumen-atleta' && selectedProfile !== 'salto-potencia' && !(selectedProfile === 'progreso-historico' && rmCompareMode === 'exercises');
           const showMvtInput = selectedProfile === 'carga-velocidad';
           const colCount = [showAthleteSelect, showExerciseSelect, showMvtInput].filter(Boolean).length;
 
@@ -601,6 +603,18 @@ export const AnalysisView = () => {
             </div>
           );
         })()}
+
+        {/* ---------------- PESTAÑA 0: RESUMEN DEL ATLETA (RADAR, SEMÁFORO F-V, RATIOS, FICHA PNG) ---------------- */}
+        {selectedProfile === 'resumen-atleta' && (
+          <AthleteProfileSummary
+            athlete={activeAthleteForScience}
+            athletes={athletes}
+            rmRecords={rmRecords}
+            powerRecords={powerRecords}
+            wellnessLogs={wellnessLogs}
+            sessions={sessions}
+          />
+        )}
 
         {/* ---------------- PESTAÑA 1: VBT CIENTÍFICO ---------------- */}
         {selectedProfile === 'carga-velocidad' && (
