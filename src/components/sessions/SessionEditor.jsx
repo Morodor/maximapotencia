@@ -778,10 +778,34 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
           .filter(item => item.data.enabled)
       : [];
 
+    // Auto-marcar como cumplida para todos los atletas presentes seleccionados (preservando estados previos si ya existían)
+    const existingCompletedBy =
+      isEditing && sessionToEdit?.completedBy && typeof sessionToEdit.completedBy === 'object'
+        ? { ...sessionToEdit.completedBy }
+        : {};
+    const nowIso = new Date().toISOString();
+    const allBlockIds = sessionBlocks.map(b => b.id).filter(Boolean);
+    selectedAttendees.forEach(athId => {
+      const prev = existingCompletedBy[athId];
+      if (!prev || (!prev.completed && !prev.justified)) {
+        existingCompletedBy[athId] = {
+          ...(prev || {}),
+          status: 'completed',
+          completed: true,
+          justified: false,
+          completedDate: date,
+          completedAt: nowIso,
+          completedBlocks: prev?.completedBlocks?.length ? prev.completedBlocks : allBlockIds
+        };
+      }
+    });
+
     const payload = {
       title: sessionTitle.trim() || 'Sesión de Entrenamiento',
       date: date,
       attendees: selectedAttendees,
+      completedBy: existingCompletedBy,
+      completed: selectedAttendees.length > 0,
       blocks: sessionBlocks,
       exercises: sessionBlocks.flatMap(b => b.exercises)
     };

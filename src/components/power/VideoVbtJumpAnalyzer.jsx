@@ -41,12 +41,21 @@ import { toLocalISODate } from '../../utils/dateUtils';
 import { playBeep, hapticSuccess } from '../../utils/feedback';
 
 const JUMP_TYPES = [
-  { id: 'CMJ', label: 'CMJ Bilateral', exerciseName: 'Salto Vertical — CMJ (Contramovimiento)' },
-  { id: 'SJ', label: 'Squat Jump (SJ)', exerciseName: 'Salto Vertical — Squat Jump (SJ)' },
-  { id: 'ABALAKOV', label: 'Abalakov (Brazos)', exerciseName: 'Salto Vertical — Abalakov (con brazos)' },
-  { id: 'DROP_JUMP', label: 'Drop Jump (Contacto + RSI)', exerciseName: 'Salto Vertical — Drop Jump (RSI)' },
-  { id: 'CMJ_RIGHT', label: 'CMJ Pierna Derecha', exerciseName: 'Salto CMJ Pierna Derecha (Unilateral)' },
-  { id: 'CMJ_LEFT', label: 'CMJ Pierna Izquierda', exerciseName: 'Salto CMJ Pierna Izquierda (Unilateral)' }
+  { id: 'CMJ', group: 'vertical', label: 'CMJ Bilateral', exerciseName: 'Salto Vertical — CMJ (Contramovimiento)' },
+  { id: 'SJ', group: 'vertical', label: 'Squat Jump (SJ)', exerciseName: 'Salto Vertical — Squat Jump (SJ)' },
+  { id: 'ABALAKOV', group: 'vertical', label: 'Abalakov (Brazos)', exerciseName: 'Salto Vertical — Abalakov (con brazos)' },
+  { id: 'DROP_JUMP', group: 'vertical', label: 'Drop Jump (RSI)', exerciseName: 'Salto Vertical — Drop Jump (RSI)' },
+  { id: 'CMJ_RIGHT', group: 'unilateral', label: 'CMJ Pierna Derecha', exerciseName: 'Salto CMJ Pierna Derecha (Unilateral)' },
+  { id: 'CMJ_LEFT', group: 'unilateral', label: 'CMJ Pierna Izquierda', exerciseName: 'Salto CMJ Pierna Izquierda (Unilateral)' },
+  { id: 'SPIKE', group: 'technical', label: 'Salto de Remache', exerciseName: 'Salto Técnico — Remache (Ataque)' },
+  { id: 'BLOCK', group: 'technical', label: 'Salto de Bloqueo', exerciseName: 'Salto Técnico — Bloqueo' },
+  { id: 'BROAD_JUMP', group: 'technical', label: 'Salto Longitudinal', exerciseName: 'Salto Longitudinal (Horizontal)' }
+];
+
+const JUMP_GROUPS = [
+  { id: 'vertical', title: 'Verticales' },
+  { id: 'unilateral', title: 'Asimetría Unilateral' },
+  { id: 'technical', title: 'Técnicos & Longitudinal' }
 ];
 
 const PLATE_DIAMETERS_M = [
@@ -126,6 +135,8 @@ export const VideoVbtJumpAnalyzer = ({
   const [jumpResult, setJumpResult] = useState(null);
   const [jumpSnapshots, setJumpSnapshots] = useState([]);
   const [jumpComment, setJumpComment] = useState('');
+  const [horizontalDistCm, setHorizontalDistCm] = useState('');
+  const [technicalReachCm, setTechnicalReachCm] = useState('');
   const [sessionJumps, setSessionJumps] = useState({}); // { CMJ, SJ, CMJ_RIGHT, CMJ_LEFT }
   const [isCapturingJumpSnaps, setIsCapturingJumpSnaps] = useState(false);
 
@@ -1010,7 +1021,15 @@ export const VideoVbtJumpAnalyzer = ({
       const exerciseTitle = typeMeta?.exerciseName || `Salto Vertical — ${typeLabel}`;
       const snaps = jumpSnapshots.length > 0 ? jumpSnapshots : await captureJumpSnapshots(resObj);
       const cleanComment = (jumpComment || '').trim();
-      const baseNote = `Video Salto (${typeLabel} · Vuelo ${resObj.flightTimeMs} ms · ${resObj.heightCm} cm · ${resObj.peakPowerWatts} W${resObj.contactTimeMs ? ` · Contacto ${resObj.contactTimeMs} ms` : ''}${resObj.rsi ? ` · RSI ${resObj.rsi}` : ''})`;
+      const horizVal = resObj.jumpType === 'BROAD_JUMP' && parseFloat(horizontalDistCm) > 0 ? parseFloat(horizontalDistCm) : null;
+      const reachVal = (resObj.jumpType === 'SPIKE' || resObj.jumpType === 'BLOCK') && parseFloat(technicalReachCm) > 0 ? parseFloat(technicalReachCm) : null;
+      const mainDistance = horizVal || resObj.heightCm;
+      const extraMetricTxt = horizVal
+        ? ` · Alcance Horizontal ${horizVal} cm`
+        : reachVal
+          ? ` · Alcance ${resObj.jumpType === 'SPIKE' ? 'Ataque' : 'Bloqueo'} ${reachVal} cm`
+          : '';
+      const baseNote = `Video Salto (${typeLabel} · Vuelo ${resObj.flightTimeMs} ms · Altura ${resObj.heightCm} cm${extraMetricTxt} · ${resObj.peakPowerWatts} W${resObj.contactTimeMs ? ` · Contacto ${resObj.contactTimeMs} ms` : ''}${resObj.rsi ? ` · RSI ${resObj.rsi}` : ''})`;
 
       const ok = await addPowerRecord({
         recordType: 'jump',
@@ -1018,7 +1037,11 @@ export const VideoVbtJumpAnalyzer = ({
         exercise: exerciseTitle,
         category: 'Saltos & Vóleibol',
         date: toLocalISODate(new Date()),
-        distance: resObj.heightCm,
+        distance: mainDistance,
+        jumpHeightCm: resObj.heightCm,
+        horizontalDistanceCm: horizVal,
+        attackReachCm: resObj.jumpType === 'SPIKE' ? reachVal : null,
+        blockReachCm: resObj.jumpType === 'BLOCK' ? reachVal : null,
         cmjCm: resObj.jumpType === 'CMJ' ? resObj.heightCm : null,
         sjCm: resObj.jumpType === 'SJ' ? resObj.heightCm : null,
         abalakovCm: resObj.jumpType === 'ABALAKOV' ? resObj.heightCm : null,
@@ -1712,23 +1735,70 @@ export const VideoVbtJumpAnalyzer = ({
 
           {/* ==================== MODO SALTO (FRAME A FRAME) ==================== */}
           {mode === 'jump' && (
-            <div className="space-y-3">
-              <div className="flex flex-wrap items-center gap-1.5">
-                {JUMP_TYPES.map(jt => (
-                  <button
-                    key={jt.id}
-                    type="button"
-                    onClick={() => setJumpType(jt.id)}
-                    className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold border transition-colors ${
-                      jumpType === jt.id
-                        ? 'bg-emerald-600/20 border-emerald-500/50 text-emerald-300'
-                        : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-white'
-                    }`}
-                  >
-                    {jt.label}
-                  </button>
+            <div className="space-y-3.5">
+              {/* Selector ordenado por categorías */}
+              <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-3 space-y-2.5">
+                {JUMP_GROUPS.map(grp => (
+                  <div key={grp.id} className="space-y-1.5">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">
+                      {grp.title}
+                    </span>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                      {JUMP_TYPES.filter(jt => jt.group === grp.id).map(jt => (
+                        <button
+                          key={jt.id}
+                          type="button"
+                          onClick={() => setJumpType(jt.id)}
+                          className={`px-2.5 py-2 rounded-lg text-[11px] font-bold border text-center transition-all truncate ${
+                            jumpType === jt.id
+                              ? 'bg-emerald-600/20 border-emerald-500/60 text-emerald-300 shadow-sm'
+                              : 'bg-slate-900/90 border-slate-800 text-slate-400 hover:text-white hover:border-slate-700'
+                          }`}
+                        >
+                          {jt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                 ))}
               </div>
+
+              {/* Campo adicional para Salto Longitudinal o Alcance Técnico (Remache / Bloqueo) */}
+              {jumpType === 'BROAD_JUMP' && (
+                <div className="bg-slate-950/70 border border-sky-500/35 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div>
+                    <span className="text-xs font-bold text-sky-300 block">Distancia Horizontal Medida (cm)</span>
+                    <span className="text-[10px] text-slate-400">El video mide el tiempo de vuelo; ingresa la distancia en suelo (ej. 245 cm).</span>
+                  </div>
+                  <input
+                    type="number"
+                    step="0.5"
+                    placeholder="Ej: 245"
+                    value={horizontalDistCm}
+                    onChange={e => setHorizontalDistCm(e.target.value)}
+                    className="w-full sm:w-32 bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-sm font-mono font-bold text-white"
+                  />
+                </div>
+              )}
+
+              {(jumpType === 'SPIKE' || jumpType === 'BLOCK') && (
+                <div className="bg-slate-950/70 border border-amber-500/35 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div>
+                    <span className="text-xs font-bold text-amber-300 block">
+                      {jumpType === 'SPIKE' ? 'Alcance de Remache / Ataque (cm, opcional)' : 'Alcance de Bloqueo (cm, opcional)'}
+                    </span>
+                    <span className="text-[10px] text-slate-400">Se guarda junto a la altura de vuelo medida en el video.</span>
+                  </div>
+                  <input
+                    type="number"
+                    step="0.5"
+                    placeholder={jumpType === 'SPIKE' ? 'Ej: 325' : 'Ej: 310'}
+                    value={technicalReachCm}
+                    onChange={e => setTechnicalReachCm(e.target.value)}
+                    className="w-full sm:w-32 bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-sm font-mono font-bold text-white"
+                  />
+                </div>
+              )}
 
               <div className={`grid grid-cols-1 ${jumpType === 'DROP_JUMP' ? 'sm:grid-cols-3' : 'sm:grid-cols-2'} gap-2.5`}>
                 {jumpType === 'DROP_JUMP' && (
