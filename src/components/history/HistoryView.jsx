@@ -1,6 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { useApp } from '../../context/AppContext';
-import { Filter, Download, Trash2, ArrowLeft, ArrowRight, Sparkles, Activity, HelpCircle, ChevronDown, ChevronUp, Camera } from 'lucide-react';
+import { Filter, Download, Trash2, ArrowLeft, ArrowRight, Activity, HelpCircle, ChevronDown, ChevronUp, Camera, Edit3, X, Save, Layers } from 'lucide-react';
 import { parseLocalDate, toLocalISODate } from '../../utils/dateUtils';
 import { getExerciseVbtModel } from '../../utils/videoVbtEngine';
 import { VbtTrajectoryModal } from '../power/VbtTrajectoryModal';
@@ -12,8 +12,11 @@ export const HistoryView = () => {
     powerRecords,
     wellnessLogs,
     deleteRMRecord,
+    updateRMRecord,
     deletePowerRecord,
+    updatePowerRecord,
     deleteWellnessLog,
+    updateWellnessLog,
     duplicateRecordsCount,
     purgeDuplicateRecords,
     isSuperAdmin,
@@ -30,13 +33,16 @@ export const HistoryView = () => {
   const [exerciseFilter, setExerciseFilter] = useState('');
   const [showWellnessHelp, setShowWellnessHelp] = useState(false);
   const [trajectoryModalItem, setTrajectoryModalItem] = useState(null);
+  const [editingRecord, setEditingRecord] = useState(null);
+  const [editForm, setEditForm] = useState({});
+  const [savingEdit, setSavingEdit] = useState(false);
   const [purging, setPurging] = useState(false);
   const [page, setPage] = useState(1);
   const itemsPerPage = 12;
 
-  // Deduplicar también logs de Wellness exactos (mismo atleta, fecha, readiness y carga AU)
+  // Deduplicar logs de Wellness exactos, guardando todos los duplicateIds para que al eliminar se borren todas las copias
   const cleanWellnessRecords = useMemo(() => {
-    const seen = new Set();
+    const bySig = new Map();
     const list = [];
     for (const w of (wellnessLogs || [])) {
       const athId = w.athleteId || w.userId || '';
@@ -57,8 +63,10 @@ export const HistoryView = () => {
       const shoulder = Number(w.shoulderPain ?? 0);
 
       const sig = `${athId}|${dStr}|${readinessPct}|${loadAU}|${knee}|${shoulder}`;
-      if (seen.has(sig)) continue;
-      seen.add(sig);
+      if (bySig.has(sig)) {
+        bySig.get(sig).duplicateIds.push(w.id);
+        continue;
+      }
 
       const readinessLabel = readinessPct >= 75 ? 'Óptimo' : readinessPct >= 55 ? 'Moderado' : 'Fatiga alta';
       const loadLabel = loadAU >= 850 ? 'Muy exigente' : loadAU >= 600 ? 'Alta' : loadAU >= 300 ? 'Moderada' : 'Ligera';
@@ -71,16 +79,20 @@ export const HistoryView = () => {
       const tagsStr = Array.isArray(w.tags) && w.tags.length > 0 ? ` • ${w.tags.join(', ')}` : '';
       const subConcept = `Sueño ${sleep}/5 · Energía ${fatigue}/5 · Calma ${stress}/5 · DOMS ${doms}/5${mood !== null ? ` · Ánimo ${mood}/5` : ''}${hydration !== null ? ` · Hidratación ${hydration}/5` : ''}${tagsStr}`;
 
-      list.push({
+      const item = {
         id: w.id,
+        duplicateIds: [w.id],
         type: 'Wellness',
         exercise: 'Check-in Wellness & Carga Interna',
         subtitle: subConcept,
         value: detailParts.join(' • '),
         userId: athId,
         fallbackName: w.athleteName || '',
-        date: parseLocalDate(w.date)
-      });
+        date: parseLocalDate(w.date),
+        rawRecord: w
+      };
+      bySig.set(sig, item);
+      list.push(item);
     }
     return list;
   }, [wellnessLogs]);
@@ -95,7 +107,8 @@ export const HistoryView = () => {
         subtitle: r.notes || '',
         value: `${r.weight} kg`,
         userId: r.userId,
-        date: parseLocalDate(r.date)
+        date: parseLocalDate(r.date),
+        rawRecord: r
       })),
       ...(powerRecords || []).map(p => {
         const model = getExerciseVbtModel(p.exercise);
@@ -169,8 +182,62 @@ export const HistoryView = () => {
       } else if (record.type === 'Potencia') {
         await deletePowerRecord(record.id);
       } else if (record.type === 'Wellness') {
-        await deleteWellnessLog(record.id);
+        await deleteWellnessLog(record.duplicateIds?.length ? record.duplicateIds : record.id);
       }
+    }
+  };
+
+  const openEditRecord = (record) => {
+    const raw = record.rawRecord || {};
+    const isoDate = toLocalISODate(record.date);
+    setEditingRecord(record);
+    if (record.type === '1RM') {
+      setEditForm({
+        weight: raw.weight ?? '',
+        date: isoDate,
+        notes: raw.notes || ''
+      });
+    } else if (record.type === 'Potencia') {
+      setEditForm({
+        load: raw.load ?? '',
+        velocity: raw.velocity ?? '',
+        peakVelocity: raw.peakVelocity ?? '',
+        meanVelocity: raw.meanVelocity ?? '',
+        distance: raw.distance ?? '',
+        date: isoDate,
+        comment: raw.comment || raw.notes || ''
+      });
+    } else if (record.type === 'Wellness') {
+      setEditForm({
+        date: isoDate,
+        sleep: raw.sleep ?? 4,
+        fatigue: raw.fatigue ?? raw.energy ?? 4,
+        stress: raw.stress ?? 4,
+        doms: raw.doms ?? raw.soreness ?? 4,
+        sRpe: raw.sRpe ?? raw.srpe ?? 0,
+        durationMin: raw.durationMin ?? 0,
+        patellarPain: raw.patellarPain ?? raw.kneePain ?? 0,
+        shoulderPain: raw.shoulderPain ?? 0
+      });
+    }
+  };
+
+  const handleSaveEditRecord = async (e) => {
+    e.preventDefault();
+    if (!editingRecord) return;
+    setSavingEdit(true);
+    try {
+      let ok = false;
+      if (editingRecord.type === '1RM') {
+        ok = await updateRMRecord(editingRecord.id, editForm);
+      } else if (editingRecord.type === 'Potencia') {
+        ok = await updatePowerRecord(editingRecord.id, { ...editForm, notes: editForm.comment });
+      } else if (editingRecord.type === 'Wellness') {
+        ok = await updateWellnessLog(editingRecord.id, editForm);
+      }
+      if (ok) setEditingRecord(null);
+    } finally {
+      setSavingEdit(false);
     }
   };
 
@@ -251,7 +318,7 @@ export const HistoryView = () => {
               className="flex items-center gap-2 bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 text-xs font-bold px-3.5 py-2 rounded-xl transition-colors disabled:opacity-50"
               title="Se ocultaron copias duplicadas exactas de la vista; pulsa para borrarlas definitivamente de la nube"
             >
-              <Sparkles className="w-4 h-4 text-amber-400" />
+              <Layers className="w-4 h-4 text-amber-400" />
               <span>{purging ? 'Limpiando...' : `Limpiar ${duplicateRecordsCount} duplicados en nube`}</span>
             </button>
           )}
@@ -441,13 +508,24 @@ export const HistoryView = () => {
                           </button>
                         )}
                         {canEditRecord(r.userId) && (
-                          <button
-                            onClick={() => handleDelete(r)}
-                            className="p-1.5 text-slate-500 hover:text-red-400 rounded-lg hover:bg-slate-800 transition-colors"
-                            title="Eliminar registro"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => openEditRecord(r)}
+                              className="p-1.5 text-slate-400 hover:text-sky-400 rounded-lg hover:bg-slate-800 transition-colors"
+                              title="Editar registro"
+                            >
+                              <Edit3 className="w-4 h-4" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDelete(r)}
+                              className="p-1.5 text-slate-500 hover:text-red-400 rounded-lg hover:bg-slate-800 transition-colors"
+                              title="Eliminar registro"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </>
                         )}
                       </div>
                     </td>
@@ -488,6 +566,177 @@ export const HistoryView = () => {
           athleteName={trajectoryModalItem.athleteName}
           onClose={() => setTrajectoryModalItem(null)}
         />
+      )}
+
+      {/* Modal fijo para editar cualquier registro (1RM, Potencia/VBT o Wellness) */}
+      {editingRecord && (
+        <div
+          className="fixed inset-0 z-[90] bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4"
+          onClick={() => setEditingRecord(null)}
+        >
+          <form
+            onSubmit={handleSaveEditRecord}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-lg h-[82dvh] sm:h-[540px] max-h-[90dvh] flex flex-col overflow-hidden bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl"
+          >
+            <div className="shrink-0 px-5 py-3.5 border-b border-slate-800 bg-slate-950/80 flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <h3 className="text-sm sm:text-base font-black text-white truncate">
+                  Editar {editingRecord.type} · {editingRecord.exercise}
+                </h3>
+                <p className="text-[11px] text-slate-400 truncate">
+                  {getAthleteName(editingRecord.userId, editingRecord.fallbackName)}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingRecord(null)}
+                className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto custom-scrollbar p-5 space-y-3.5 text-xs">
+              <div>
+                <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">Fecha</label>
+                <input
+                  type="date"
+                  required
+                  value={editForm.date || ''}
+                  onChange={e => setEditForm(prev => ({ ...prev, date: e.target.value }))}
+                  className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white font-mono"
+                />
+              </div>
+
+              {editingRecord.type === '1RM' && (
+                <>
+                  <div>
+                    <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">Peso 1RM (kg)</label>
+                    <input
+                      type="number"
+                      step="0.5"
+                      required
+                      value={editForm.weight ?? ''}
+                      onChange={e => setEditForm(prev => ({ ...prev, weight: e.target.value }))}
+                      className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white font-mono font-bold text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">Notas</label>
+                    <textarea
+                      rows={3}
+                      value={editForm.notes || ''}
+                      onChange={e => setEditForm(prev => ({ ...prev, notes: e.target.value }))}
+                      className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white resize-none"
+                    />
+                  </div>
+                </>
+              )}
+
+              {editingRecord.type === 'Potencia' && (
+                <>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">Carga (kg)</label>
+                      <input
+                        type="number"
+                        step="0.5"
+                        value={editForm.load ?? ''}
+                        onChange={e => setEditForm(prev => ({ ...prev, load: e.target.value }))}
+                        className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white font-mono"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">Altura / Dist. (cm)</label>
+                      <input
+                        type="number"
+                        step="0.1"
+                        value={editForm.distance ?? ''}
+                        onChange={e => setEditForm(prev => ({ ...prev, distance: e.target.value }))}
+                        className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white font-mono"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-bold uppercase text-amber-400 mb-1">Vel. Pico VP (m/s)</label>
+                      <input
+                        type="number"
+                        step="0.01"
+                        value={editForm.peakVelocity ?? ''}
+                        onChange={e => setEditForm(prev => ({ ...prev, peakVelocity: e.target.value, velocity: e.target.value || prev.velocity }))}
+                        className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white font-mono"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-bold uppercase text-sky-400 mb-1">Vel. Media VMP (m/s)</label>
+                      <input
+                        type="number"
+                        step="0.01"
+                        value={editForm.meanVelocity ?? ''}
+                        onChange={e => setEditForm(prev => ({ ...prev, meanVelocity: e.target.value }))}
+                        className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white font-mono"
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">Comentario Técnico</label>
+                    <textarea
+                      rows={3}
+                      value={editForm.comment || ''}
+                      onChange={e => setEditForm(prev => ({ ...prev, comment: e.target.value }))}
+                      className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white resize-none"
+                    />
+                  </div>
+                </>
+              )}
+
+              {editingRecord.type === 'Wellness' && (
+                <div className="grid grid-cols-2 gap-3">
+                  {[
+                    { key: 'sleep', label: 'Sueño (1–5)', min: 1, max: 5 },
+                    { key: 'fatigue', label: 'Energía (1–5)', min: 1, max: 5 },
+                    { key: 'stress', label: 'Calma (1–5)', min: 1, max: 5 },
+                    { key: 'doms', label: 'DOMS / Músculo (1–5)', min: 1, max: 5 },
+                    { key: 'sRpe', label: 'sRPE (0–10)', min: 0, max: 10 },
+                    { key: 'durationMin', label: 'Duración (min)', min: 0, max: 360 },
+                    { key: 'patellarPain', label: 'Dolor Rodilla (0–10)', min: 0, max: 10 },
+                    { key: 'shoulderPain', label: 'Dolor Hombro (0–10)', min: 0, max: 10 }
+                  ].map(f => (
+                    <div key={f.key}>
+                      <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">{f.label}</label>
+                      <input
+                        type="number"
+                        min={f.min}
+                        max={f.max}
+                        value={editForm[f.key] ?? 0}
+                        onChange={e => setEditForm(prev => ({ ...prev, [f.key]: e.target.value }))}
+                        className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-white font-mono"
+                      />
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="shrink-0 px-5 py-3 border-t border-slate-800 bg-slate-950/80 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setEditingRecord(null)}
+                className="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                disabled={savingEdit}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-red-600 hover:bg-red-500 disabled:opacity-50 text-white text-xs font-black"
+              >
+                <Save className="w-3.5 h-3.5" />
+                <span>{savingEdit ? 'Guardando...' : 'Guardar Cambios'}</span>
+              </button>
+            </div>
+          </form>
+        </div>
       )}
     </div>
   );

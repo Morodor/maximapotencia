@@ -26,7 +26,7 @@ import {
   CheckCircle2,
   Building2,
   Crown,
-  Sparkles
+  Film
 } from 'lucide-react';
 import { VolumeBarChart } from '../charts/VolumeBarChart';
 import { RadarChart } from '../reports/RadarChart';
@@ -378,9 +378,8 @@ export const DashboardView = () => {
 
     return mapped
       .filter(item => item.val > 0)
-      .sort((a, b) => b.val - a.val)
-      .slice(0, 6);
-  }, [teamStats.athleteMetricsList, leaderboardMetric]);
+      .sort((a, b) => b.val - a.val);
+  }, [rankingStats, teamStats.athleteMetricsList, leaderboardMetric, rankingPeriod]);
 
   // Última sesión (Pizarra Workout Preview estilo TrainHeroic)
   const latestSession = useMemo(() => {
@@ -526,8 +525,8 @@ export const DashboardView = () => {
         {yearEndSeason.isActive && accessibleAthletes.length > 0 && (
           <div className="p-3.5 sm:p-4 rounded-2xl bg-gradient-to-r from-amber-500/15 via-slate-900 to-sky-500/15 border border-amber-500/45 flex flex-wrap items-center justify-between gap-3 shadow-lg">
             <div className="flex items-center gap-3 min-w-0">
-              <div className="w-10 h-10 rounded-xl bg-amber-500/20 border border-amber-500/40 text-amber-400 flex items-center justify-center shrink-0">
-                <Sparkles className="w-5 h-5" />
+              <div className="w-10 h-10 rounded-lg bg-red-600/20 border border-red-500/40 text-red-400 flex items-center justify-center shrink-0">
+                <Film className="w-5 h-5" />
               </div>
               <div className="min-w-0">
                 <p className="text-xs sm:text-sm font-black text-white">
@@ -543,7 +542,7 @@ export const DashboardView = () => {
               onClick={() => setIsYearEndModalOpen(true)}
               className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs shadow-lg transition-all active:scale-95 shrink-0"
             >
-              <Sparkles className="w-4 h-4 shrink-0" />
+              <Film className="w-4 h-4 shrink-0" />
               <span>Descarga tu Resumen del AÑO</span>
             </button>
           </div>
@@ -815,8 +814,8 @@ export const DashboardView = () => {
                 </p>
               </div>
 
-              {/* Selector de Ventana: Vigente (90d) vs Este Año vs Histórico */}
-              <div className="inline-flex items-center bg-slate-950 border border-slate-800 rounded-xl p-1 gap-1">
+              {/* Selector de Ventana: Vigente (90d) vs Este Año vs Histórico (ancho uniforme) */}
+              <div className="grid grid-cols-3 bg-slate-950 border border-slate-800 rounded-xl p-1 gap-1 w-full sm:w-[270px] shrink-0">
                 {[
                   { id: '90d', label: 'Vigente (90d)' },
                   { id: 'year', label: 'Este Año' },
@@ -826,11 +825,11 @@ export const DashboardView = () => {
                     key={opt.id}
                     type="button"
                     onClick={() => setRankingPeriod(opt.id)}
-                    className={`px-2.5 py-1 rounded-lg text-[10px] font-black transition-all ${
+                    className={`h-7 px-2 rounded-lg text-[10px] font-black text-center truncate transition-all ${
                       rankingPeriod === opt.id
                         ? opt.id === 'all'
                           ? 'bg-amber-500 text-slate-950 shadow'
-                          : 'bg-sky-600 text-white shadow'
+                          : 'bg-red-600 text-white shadow'
                         : 'text-slate-400 hover:text-white'
                     }`}
                   >
@@ -840,17 +839,17 @@ export const DashboardView = () => {
               </div>
             </div>
 
-            {/* Selector de prueba del Leaderboard */}
-            <div className="flex items-center gap-1.5 overflow-x-auto custom-scrollbar py-3">
+            {/* Selector de prueba del Leaderboard (grilla uniforme 3×3 sin scroll horizontal ni saltos) */}
+            <div className="grid grid-cols-3 gap-1.5 py-3">
               {LEADERBOARD_TABS.map(tab => (
                 <button
                   key={tab.id}
                   type="button"
                   onClick={() => setLeaderboardMetric(tab.id)}
-                  className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold shrink-0 border transition-all ${
+                  className={`h-8 px-2 rounded-lg text-[11px] font-bold text-center truncate border transition-all ${
                     leaderboardMetric === tab.id
                       ? 'bg-amber-500 text-slate-950 border-amber-400 shadow'
-                      : 'bg-slate-800/70 text-slate-300 border-slate-700/70 hover:text-white'
+                      : 'bg-slate-800/70 text-slate-300 border-slate-700/70 hover:text-white hover:border-slate-600'
                   }`}
                 >
                   {tab.label}
@@ -858,10 +857,10 @@ export const DashboardView = () => {
               ))}
             </div>
 
-            {/* Lista Top 6 */}
-            <div className="space-y-2 mt-1">
+            {/* Lista de altura fija para evitar saltos/parpadeos al cambiar de categoría */}
+            <div className="h-[340px] overflow-y-auto custom-scrollbar pr-1 space-y-2 mt-1">
               {leaderboardEntries.length === 0 ? (
-                <div className="text-center py-12 text-xs text-slate-500">
+                <div className="h-full flex items-center justify-center text-xs text-slate-500">
                   Sin marcas registradas en esta categoría todavía.
                 </div>
               ) : (
@@ -869,11 +868,21 @@ export const DashboardView = () => {
                   <div
                     key={entry.athlete.id}
                     onClick={() => setProfileAthlete(entry.athlete)}
-                    className="group p-3 rounded-2xl bg-slate-800/50 hover:bg-slate-800 border border-slate-700/40 hover:border-slate-600 transition-all flex items-center justify-between gap-3 cursor-pointer"
+                    className="group min-h-[64px] px-3 py-2.5 rounded-xl bg-slate-800/50 hover:bg-slate-800 border border-slate-700/40 hover:border-slate-600 transition-all flex items-center justify-between gap-3 cursor-pointer"
                   >
                     <div className="flex items-center gap-3 min-w-0">
-                      <span className="w-6 text-center font-black font-mono text-sm shrink-0">
-                        {idx < 3 ? ['🥇', '🥈', '🥉'][idx] : <span className="text-slate-500">#{idx + 1}</span>}
+                      <span
+                        className={`w-6 h-6 rounded-full flex items-center justify-center font-black font-mono text-[11px] shrink-0 ${
+                          idx === 0
+                            ? 'bg-amber-500/20 text-amber-400 border border-amber-500/50'
+                            : idx === 1
+                            ? 'bg-slate-400/20 text-slate-200 border border-slate-400/40'
+                            : idx === 2
+                            ? 'bg-orange-500/20 text-orange-400 border border-orange-500/40'
+                            : 'text-slate-500'
+                        }`}
+                      >
+                        {idx + 1}
                       </span>
                       <UserAvatar profile={entry.athlete} size="sm" className="rounded-full" />
                       <div className="min-w-0">

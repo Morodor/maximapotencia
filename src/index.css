@@ -1,5 +1,55 @@
 @import "tailwindcss";
 
+/* ========================================================
+   IDENTIDAD VISUAL COMERCIAL 3.0 — MÁXIMA POTENCIA
+   - Marca: Disco Olímpico Rojo (#DC2626) + Tipografía Blanca
+   - Tipografía: Barlow Condensed (Títulos) + Space Grotesk / Inter (UI) + JetBrains Mono (Telemetría)
+   - Superficies: Carbon Graphite neutro + líneas finas de precisión
+   - Geometría: Radios arquitectónicos firmes (sin aspecto burbuja)
+   ======================================================== */
+/* Tipografía y geometría arquitectónica 3.0 aplicada a TODOS los temas (claros y oscuros) */
+:root,
+html,
+[data-theme] {
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-heading: 'Space Grotesk', 'Inter', sans-serif;
+  --font-display: 'Barlow Condensed', 'Space Grotesk', sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+
+  /* Radios firmes de software profesional deportivo */
+  --radius-3xl: 0.875rem;
+  --radius-2xl: 0.625rem;
+  --radius-xl: 0.5rem;
+  --radius-lg: 0.375rem;
+}
+
+/* Tema por defecto: Carbon Graphite + Rojo Olímpico Oficial */
+:root,
+html[data-theme="red"],
+[data-theme="red"] {
+  /* Superficies Carbon Graphite (negro técnico sin tinte azulado) */
+  --color-slate-950: #08090b;
+  --color-slate-900: #111215;
+  --color-slate-800: #191b20;
+  --color-slate-700: #262932;
+  --color-slate-600: #3c404d;
+  --color-slate-500: #6f7585;
+  --color-slate-400: #9da3b2;
+  --color-slate-300: #d1d5df;
+  --color-slate-200: #e7e9ef;
+  --color-slate-100: #f5f6f9;
+  --color-slate-50: #ffffff;
+
+  /* Rojo Olímpico Oficial (Disco 25 kg Máxima Potencia) */
+  --color-red-400: #f87171;
+  --color-red-500: #ef4444;
+  --color-red-600: #dc2626;
+  --color-red-700: #b91c1c;
+  --color-red-800: #991b1b;
+  --color-red-900: #7f1d1d;
+  --color-red-950: #3b0a0a;
+}
+
 @layer base {
   html, body, #root {
     width: 100%;
@@ -7,11 +57,39 @@
     overflow-x: hidden;
     position: relative;
     touch-action: pan-y;
-    font-family: 'Inter', sans-serif;
-    background-color: var(--color-slate-950, #09090b);
-    color: var(--color-slate-100, #f8fafc);
-    transition: background-color 0.25s ease, border-color 0.25s ease;
+    font-family: var(--font-sans, 'Inter', sans-serif);
+    background-color: var(--color-slate-950, #08090b);
+    color: var(--color-slate-100, #f5f6f9);
+    transition: background-color 0.2s ease, border-color 0.2s ease;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
+
+  h1, h2 {
+    font-family: var(--font-display, 'Barlow Condensed', sans-serif);
+    letter-spacing: 0.025em;
+    text-transform: uppercase;
+  }
+
+  h3, h4 {
+    font-family: var(--font-heading, 'Space Grotesk', sans-serif);
+    letter-spacing: -0.015em;
+  }
+
+  .font-mono {
+    font-family: var(--font-mono, 'JetBrains Mono', monospace);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Controles y tablas con precisión visual */
+  input, select, textarea {
+    transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+  }
+}
+
+/* Pulido global de tarjetas en modo oscuro para look comercial (menos sombra difusa, borde más fino) */
+html:not([data-theme^="light"]):not([data-color-mode="light"]) .bg-slate-900.border {
+  box-shadow: 0 1px 0 0 rgba(255, 255, 255, 0.03) inset, 0 8px 24px -16px rgba(0, 0, 0, 0.75);
 }
 
 /* Custom scrollbars */

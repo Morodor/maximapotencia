@@ -1200,8 +1200,9 @@ export const AnalysisView = () => {
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
                 {/* Evaluación CEA */}
                 <div className="p-4 rounded-2xl bg-slate-900/80 border border-slate-800">
-                  <span className="text-xs font-bold text-slate-200 block mb-1">
-                    🔄 Ciclo Estiramiento-Acortamiento (CEA):
+                  <span className="text-xs font-bold text-slate-200 flex items-center gap-1.5 mb-1">
+                    <Activity className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                    <span>Ciclo Estiramiento-Acortamiento (CEA):</span>
                   </span>
                   {elasticityIndex !== null ? (
                     <p className="text-slate-300 leading-relaxed">
@@ -1228,8 +1229,9 @@ export const AnalysisView = () => {
 
                 {/* Comparativa de Modelos de Potencia */}
                 <div className="p-4 rounded-2xl bg-slate-900/80 border border-slate-800">
-                  <span className="text-xs font-bold text-slate-200 block mb-1">
-                    ⚡ Comparativa Sayers vs. Harman (Watts):
+                  <span className="text-xs font-bold text-slate-200 flex items-center gap-1.5 mb-1">
+                    <Zap className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                    <span>Comparativa Sayers vs. Harman (Watts):</span>
                   </span>
                   <div className="space-y-1.5 text-[11px] text-slate-300">
                     <p>• Sayers (1999): <strong className="text-white">{sayersPower} W</strong> ({relSayersPower} W/kg)</p>

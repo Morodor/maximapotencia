@@ -44,28 +44,37 @@ export const Sidebar = () => {
   const apkDownloadUrl = appUpdateInfo?.downloadUrl || appUpdateInfo?.apkUrl || DEFAULT_APK_URL;
 
   return (
-    <aside className="no-print w-60 bg-slate-900 border-r border-slate-800 flex-shrink-0 hidden lg:flex flex-col p-2.5">
-      <div className="flex-1 flex flex-col w-full bg-slate-800/80 backdrop-blur rounded-2xl border border-slate-700/50 shadow-xl overflow-hidden">
-        {/* Brand Compacto */}
-        <div className="px-3 py-2.5 border-b border-slate-700/50 shrink-0">
-          <div className="flex items-center gap-2.5">
-            <img
-              src="/favicon.png"
-              alt="Máxima Potencia"
-              className="w-9 h-9 rounded-full object-cover shadow-md shadow-black/50 ring-1 ring-white/15 shrink-0"
-            />
+    <aside className="no-print w-60 bg-slate-900 border-r border-slate-800/90 flex-shrink-0 hidden lg:flex flex-col">
+      <div className="flex-1 flex flex-col w-full overflow-hidden">
+        {/* Identidad de Marca: Disco Olímpico Rojo + Letras Blancas */}
+        <div className="px-4 py-4 border-b border-slate-800/90 shrink-0 bg-slate-950/50">
+          <div className="flex items-center gap-3">
+            <div className="relative shrink-0">
+              <img
+                src="/icon-512.png"
+                alt="Máxima Potencia"
+                className="w-10 h-10 rounded-full object-cover shadow-md shadow-red-950/60 ring-2 ring-red-600/80"
+              />
+            </div>
             <div className="min-w-0">
-              <h1 className="text-sm font-extrabold text-white tracking-tight leading-tight truncate">Máxima Potencia</h1>
-              <span className="text-[10px] font-mono text-red-400 font-semibold block leading-tight">v{currentAppVersion || '2.6.1'} Pro</span>
+              <h1 className="text-lg font-extrabold text-white tracking-wider leading-none truncate">
+                MÁXIMA POTENCIA
+              </h1>
+              <div className="flex items-center gap-1.5 mt-1">
+                <span className="w-1.5 h-1.5 rounded-full bg-red-600 shrink-0" />
+                <span className="text-[10px] font-mono uppercase tracking-widest text-slate-400 font-semibold truncate">
+                  Performance Lab · v{currentAppVersion || '2.7.13'}
+                </span>
+              </div>
             </div>
           </div>
         </div>
 
         {/* Acceso Rápido a Cuenta / Perfil */}
-        <div className="px-2 py-1.5 border-b border-slate-700/50 shrink-0">
+        <div className="px-3 py-2.5 border-b border-slate-800/80 shrink-0">
           <button
             onClick={() => setIsAuthModalOpen(true)}
-            className="w-full flex items-center justify-between p-1.5 rounded-xl bg-slate-900/60 hover:bg-slate-900 border border-slate-700/60 hover:border-slate-600 transition-all text-left group"
+            className="w-full flex items-center justify-between p-2 rounded-lg bg-slate-950/70 hover:bg-slate-800/80 border border-slate-800 hover:border-slate-700 transition-all text-left group"
           >
             <div className="flex items-center gap-2 min-w-0 flex-1">
               {currentUser ? (
@@ -147,13 +156,16 @@ export const Sidebar = () => {
               <button
                 key={item.id}
                 onClick={() => setCurrentPanel(item.id)}
-                className={`w-full flex-1 min-h-[30px] flex items-center gap-2.5 px-3 py-1 rounded-xl font-medium text-[13px] transition-all duration-150 ${
+                className={`relative w-full flex-1 min-h-[32px] flex items-center gap-2.5 px-3 py-1.5 rounded-lg font-medium text-[13px] transition-all duration-150 ${
                   isActive
-                    ? 'bg-red-600 text-white shadow-md shadow-red-900/30 font-semibold'
-                    : 'text-slate-400 hover:text-white hover:bg-slate-700/60'
+                    ? 'bg-red-600/15 text-white border border-red-600/35 font-bold'
+                    : 'text-slate-400 hover:text-white hover:bg-slate-800/70 border border-transparent'
                 }`}
               >
-                <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-white' : 'text-slate-400'}`} />
+                {isActive && (
+                  <span className="absolute left-0 top-1.5 bottom-1.5 w-1 rounded-r bg-red-600" />
+                )}
+                <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-red-500' : 'text-slate-500'}`} />
                 <span className="truncate">{item.name}</span>
               </button>
             );

@@ -4556,13 +4556,110 @@ export const AppProvider = ({ children }) => {
     }
   };
 
-  const deleteWellnessLog = async (id) => {
+  const deleteWellnessLog = async (idOrIds) => {
+    const ids = Array.isArray(idOrIds) ? idOrIds.filter(Boolean) : [idOrIds].filter(Boolean);
+    if (ids.length === 0) return false;
+    if (!currentUser && isGuestMode) {
+      setWellnessLogs(prev => prev.filter(w => !ids.includes(w.id)));
+      showNotification('Registro Wellness eliminado localmente.');
+      return true;
+    }
     try {
-      await deleteDoc(doc(wellnessLogsRef, id));
+      await Promise.all(ids.map(docId => deleteDoc(doc(wellnessLogsRef, docId))));
+      setWellnessLogs(prev => prev.filter(w => !ids.includes(w.id)));
       showNotification('Registro Wellness eliminado.');
       return true;
     } catch (e) {
       console.error('Error eliminando wellness:', e);
+      showNotification('Error al eliminar registro Wellness: ' + e.message, true);
+      return false;
+    }
+  };
+
+  const updateRMRecord = async (id, updates) => {
+    if (!id) return false;
+    const clean = {
+      ...(updates.weight !== undefined ? { weight: parseFloat(updates.weight) || 0 } : {}),
+      ...(updates.date !== undefined ? { date: updates.date } : {}),
+      ...(updates.notes !== undefined ? { notes: updates.notes } : {}),
+      ...(updates.exercise !== undefined ? { exercise: updates.exercise } : {})
+    };
+    if (!currentUser && isGuestMode) {
+      const updated = rmRecords.map(r => (r.id === id ? { ...r, ...clean } : r));
+      setGuestStorage(GUEST_STORAGE_KEYS.RM, updated);
+      setRmRecords(updated);
+      showNotification('Registro 1RM actualizado.');
+      return true;
+    }
+    try {
+      await updateDoc(doc(rmRecordsRef, id), { ...clean, updatedAt: serverTimestamp() });
+      showNotification('Registro 1RM actualizado.');
+      return true;
+    } catch (e) {
+      console.error('Error actualizando 1RM:', e);
+      showNotification('Error al actualizar 1RM: ' + e.message, true);
+      return false;
+    }
+  };
+
+  const updatePowerRecord = async (id, updates) => {
+    if (!id) return false;
+    const clean = {
+      ...(updates.load !== undefined ? { load: updates.load === '' ? 0 : parseFloat(updates.load) || 0 } : {}),
+      ...(updates.velocity !== undefined ? { velocity: updates.velocity === '' ? 0 : parseFloat(updates.velocity) || 0 } : {}),
+      ...(updates.peakVelocity !== undefined ? { peakVelocity: updates.peakVelocity === '' ? 0 : parseFloat(updates.peakVelocity) || 0 } : {}),
+      ...(updates.meanVelocity !== undefined ? { meanVelocity: updates.meanVelocity === '' ? 0 : parseFloat(updates.meanVelocity) || 0 } : {}),
+      ...(updates.distance !== undefined ? { distance: updates.distance === '' ? 0 : parseFloat(updates.distance) || 0 } : {}),
+      ...(updates.date !== undefined ? { date: updates.date } : {}),
+      ...(updates.comment !== undefined ? { comment: updates.comment } : {}),
+      ...(updates.notes !== undefined ? { notes: updates.notes } : {})
+    };
+    if (!currentUser && isGuestMode) {
+      const updated = powerRecords.map(p => (p.id === id ? { ...p, ...clean } : p));
+      setGuestStorage(GUEST_STORAGE_KEYS.POWER, updated);
+      setPowerRecords(updated);
+      showNotification('Registro de Potencia actualizado.');
+      return true;
+    }
+    try {
+      await updateDoc(doc(powerRecordsRef, id), { ...clean, updatedAt: serverTimestamp() });
+      showNotification('Registro de Potencia actualizado.');
+      return true;
+    } catch (e) {
+      console.error('Error actualizando potencia:', e);
+      showNotification('Error al actualizar potencia: ' + e.message, true);
+      return false;
+    }
+  };
+
+  const updateWellnessLog = async (id, updates) => {
+    if (!id) return false;
+    const sRpe = Number(updates.sRpe ?? 0);
+    const durationMin = Number(updates.durationMin ?? 0);
+    const clean = {
+      ...(updates.date !== undefined ? { date: updates.date } : {}),
+      ...(updates.sleep !== undefined ? { sleep: Number(updates.sleep) } : {}),
+      ...(updates.fatigue !== undefined ? { fatigue: Number(updates.fatigue) } : {}),
+      ...(updates.stress !== undefined ? { stress: Number(updates.stress) } : {}),
+      ...(updates.doms !== undefined ? { doms: Number(updates.doms) } : {}),
+      ...(updates.sRpe !== undefined ? { sRpe } : {}),
+      ...(updates.durationMin !== undefined ? { durationMin } : {}),
+      ...(updates.sRpe !== undefined || updates.durationMin !== undefined ? { sessionLoad: sRpe * durationMin } : {}),
+      ...(updates.patellarPain !== undefined ? { patellarPain: Number(updates.patellarPain) } : {}),
+      ...(updates.shoulderPain !== undefined ? { shoulderPain: Number(updates.shoulderPain) } : {})
+    };
+    if (!currentUser && isGuestMode) {
+      setWellnessLogs(prev => prev.map(w => (w.id === id ? { ...w, ...clean } : w)));
+      showNotification('Registro Wellness actualizado.');
+      return true;
+    }
+    try {
+      await updateDoc(doc(wellnessLogsRef, id), { ...clean, updatedAt: serverTimestamp() });
+      showNotification('Registro Wellness actualizado.');
+      return true;
+    } catch (e) {
+      console.error('Error actualizando wellness:', e);
+      showNotification('Error al actualizar Wellness: ' + e.message, true);
       return false;
     }
   };
@@ -5174,6 +5271,7 @@ export const AppProvider = ({ children }) => {
       wellnessLogs: scopedWellnessLogs,
       mesocycles,
       addWellnessLog,
+      updateWellnessLog,
       deleteWellnessLog,
       updateAthleteClinical,
       addMesocycle,
@@ -5205,8 +5303,10 @@ export const AppProvider = ({ children }) => {
       switchCoach,
       verifyCoachPin,
       addRMRecord,
+      updateRMRecord,
       deleteRMRecord,
       addPowerRecord,
+      updatePowerRecord,
       deletePowerRecord,
       addSession,
       updateSession,

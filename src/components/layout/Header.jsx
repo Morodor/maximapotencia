@@ -71,11 +71,16 @@ export const Header = () => {
         </div>
       )}
 
-      <header className="no-print flex flex-col gap-3 md:flex-row md:items-center md:justify-between mb-6 sm:mb-8 pb-4 border-b border-slate-800/80">
-        <div className="flex flex-col sm:flex-row sm:items-center gap-3 md:gap-4 min-w-0">
+      <header className="no-print flex flex-col gap-3 md:flex-row md:items-center md:justify-between mb-5 sm:mb-7 pb-4 border-b border-slate-800">
+        <div className="flex items-center gap-3 min-w-0">
+          <img
+            src="/icon-512.png"
+            alt="Máxima Potencia"
+            className="w-9 h-9 rounded-full object-cover ring-2 ring-red-600/80 shadow-md lg:hidden shrink-0"
+          />
           <div className="min-w-0">
             <div className="flex items-center gap-2.5 flex-wrap">
-              <h2 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
+              <h2 className="text-2xl sm:text-3xl font-extrabold text-white tracking-wide leading-none">
                 {currentItem.name}
               </h2>
               {/* Live Sync Status Pill */}
