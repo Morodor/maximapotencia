@@ -537,37 +537,39 @@ export const UtilitiesView = () => {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-stretch">
             {/* Sinclair Halterofilia */}
-            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl space-y-4">
-              <div className="flex items-center gap-2 text-amber-400 font-bold">
-                <Trophy className="w-5 h-5" />
-                <h4 className="text-white text-base">Puntuación Sinclair (Halterofilia IWF)</h4>
-              </div>
-              <p className="text-xs text-slate-400">
-                Compara el Total Olímpico (Arranque + Envión) ajustado por peso corporal con los coeficientes oficiales IWF.
-              </p>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Arranque (kg)</label>
-                  <input
-                    type="number"
-                    value={olySnatch}
-                    onChange={e => setOlySnatch(e.target.value)}
-                    className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-white font-mono font-bold"
-                  />
+            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl flex flex-col justify-between gap-4">
+              <div className="space-y-4">
+                <div className="flex items-center gap-2 text-amber-400 font-bold">
+                  <Trophy className="w-5 h-5" />
+                  <h4 className="text-white text-base">Puntuación Sinclair (Halterofilia IWF)</h4>
                 </div>
-                <div>
-                  <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Envión (kg)</label>
-                  <input
-                    type="number"
-                    value={olyCleanJerk}
-                    onChange={e => setOlyCleanJerk(e.target.value)}
-                    className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-white font-mono font-bold"
-                  />
+                <p className="text-xs text-slate-400 min-h-[32px]">
+                  Compara el Total Olímpico (Arranque + Envión) ajustado por peso corporal con los coeficientes oficiales IWF.
+                </p>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Arranque (kg)</label>
+                    <input
+                      type="number"
+                      value={olySnatch}
+                      onChange={e => setOlySnatch(e.target.value)}
+                      className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-white font-mono font-bold text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Envión (kg)</label>
+                    <input
+                      type="number"
+                      value={olyCleanJerk}
+                      onChange={e => setOlyCleanJerk(e.target.value)}
+                      className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-white font-mono font-bold text-sm"
+                    />
+                  </div>
                 </div>
               </div>
-              <div className="p-4 rounded-xl bg-amber-950/30 border border-amber-500/40 flex items-center justify-between">
+              <div className="p-4 rounded-xl bg-amber-950/30 border border-amber-500/40 flex items-center justify-between mt-auto">
                 <div>
                   <span className="text-[10px] uppercase font-bold text-slate-400 block">Total Olímpico</span>
                   <span className="text-xl font-mono font-black text-white">{olyTotal} kg</span>
@@ -580,44 +582,46 @@ export const UtilitiesView = () => {
             </div>
 
             {/* DOTS Powerlifting */}
-            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl space-y-4">
-              <div className="flex items-center gap-2 text-sky-400 font-bold">
-                <Trophy className="w-5 h-5" />
-                <h4 className="text-white text-base">Puntuación DOTS (Powerlifting)</h4>
+            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl flex flex-col justify-between gap-4">
+              <div className="space-y-4">
+                <div className="flex items-center gap-2 text-sky-400 font-bold">
+                  <Trophy className="w-5 h-5" />
+                  <h4 className="text-white text-base">Puntuación DOTS (Powerlifting)</h4>
+                </div>
+                <p className="text-xs text-slate-400 min-h-[32px]">
+                  Índice internacional de fuerza relativa para Sentadilla + Press Banca + Peso Muerto.
+                </p>
+                <div className="grid grid-cols-3 gap-2.5">
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Sentadilla</label>
+                    <input
+                      type="number"
+                      value={plSquat}
+                      onChange={e => setPlSquat(e.target.value)}
+                      className="w-full bg-slate-800 border border-slate-700 rounded-xl px-2.5 py-2 text-white font-mono font-bold text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Banca</label>
+                    <input
+                      type="number"
+                      value={plBench}
+                      onChange={e => setPlBench(e.target.value)}
+                      className="w-full bg-slate-800 border border-slate-700 rounded-xl px-2.5 py-2 text-white font-mono font-bold text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Peso Muerto</label>
+                    <input
+                      type="number"
+                      value={plDeadlift}
+                      onChange={e => setPlDeadlift(e.target.value)}
+                      className="w-full bg-slate-800 border border-slate-700 rounded-xl px-2.5 py-2 text-white font-mono font-bold text-sm"
+                    />
+                  </div>
+                </div>
               </div>
-              <p className="text-xs text-slate-400">
-                Índice internacional de fuerza relativa para Sentadilla + Press Banca + Peso Muerto.
-              </p>
-              <div className="grid grid-cols-3 gap-2.5">
-                <div>
-                  <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Sentadilla</label>
-                  <input
-                    type="number"
-                    value={plSquat}
-                    onChange={e => setPlSquat(e.target.value)}
-                    className="w-full bg-slate-800 border border-slate-700 rounded-xl px-2.5 py-2 text-white font-mono font-bold text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Banca</label>
-                  <input
-                    type="number"
-                    value={plBench}
-                    onChange={e => setPlBench(e.target.value)}
-                    className="w-full bg-slate-800 border border-slate-700 rounded-xl px-2.5 py-2 text-white font-mono font-bold text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Peso Muerto</label>
-                  <input
-                    type="number"
-                    value={plDeadlift}
-                    onChange={e => setPlDeadlift(e.target.value)}
-                    className="w-full bg-slate-800 border border-slate-700 rounded-xl px-2.5 py-2 text-white font-mono font-bold text-sm"
-                  />
-                </div>
-              </div>
-              <div className="p-4 rounded-xl bg-sky-950/30 border border-sky-500/40 flex items-center justify-between">
+              <div className="p-4 rounded-xl bg-sky-950/30 border border-sky-500/40 flex items-center justify-between mt-auto">
                 <div>
                   <span className="text-[10px] uppercase font-bold text-slate-400 block">Total 3 Básicos</span>
                   <span className="text-xl font-mono font-black text-white">{plTotal} kg</span>
