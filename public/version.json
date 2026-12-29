@@ -1,8 +1,8 @@
 {
-  "latestVersion": "2.7.13",
-  "releaseDate": "2026-12-28",
+  "latestVersion": "3.0.0",
+  "releaseDate": "2026-12-29",
   "downloadUrl": "https://maximapotencia.web.app/descargar",
   "apkUrl": "https://maximapotencia.web.app/descargar",
   "mandatory": false,
-  "releaseNotes": "• Módulo de Video VBT renovado al flujo completo de 3 pasos estilo VBT Lab: 1) Recortar inicio/fin del levantamiento, 2) Retícula circular Kinovea con tirador amarillo y mapeo exacto de coordenadas en videos verticales/horizontales, 3) HUD en vivo de velocidad y guardado directo a la ficha del atleta."
+  "releaseNotes": "• Rediseño Visual 3.0 (Carbon Graphite + Disco Rojo Olímpico + nueva tipografía deportiva).\n• Video VBT 3 pasos + guardado automático de 3 fotos de trayectoria (Inicio, Vel. Peak, Recepción) con comentario.\n• Jump Tracker Pro: Drop Jump (Tiempo de Contacto + RSI), Asimetría Unilateral (Der/Izq), Índice CMJ vs SJ, Saltos Técnicos (Remache/Bloqueo) y Salto Longitudinal.\n• Radiografía 8D en Análisis (Equipo y Atleta) con Radar Octagonal, Semáforo Fuerza-Velocidad, Conclusiones Cruzadas y Ficha PNG.\n• Cronómetro Pro (Descanso, EMOM, Tabata, Stopwatch + sonidos arcade fuertes), nuevas Utilidades (Warm-up, 1RM, RPE, kg/lb, Sinclair, DOTS), Modo Vista Atleta y edición/borrado completo en Historial."
 }

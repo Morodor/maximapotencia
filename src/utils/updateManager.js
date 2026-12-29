@@ -1,7 +1,7 @@
 import { Browser } from '@capacitor/browser';
 import { Capacitor, registerPlugin } from '@capacitor/core';
 
-export const CURRENT_APP_VERSION = "2.7.13";
+export const CURRENT_APP_VERSION = "3.0.0";
 export const APP_BUILD_DATE = "2026-12-28";
 export const DEFAULT_APK_URL = "https://maximapotencia.web.app/descargar";
 

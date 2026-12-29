@@ -47,8 +47,8 @@ export const Sidebar = () => {
     <aside className="no-print w-60 bg-slate-900 border-r border-slate-800/90 flex-shrink-0 hidden lg:flex flex-col">
       <div className="flex-1 flex flex-col w-full overflow-hidden">
         {/* Identidad de Marca: Disco Olímpico Rojo + Letras Blancas */}
-        <div className="px-4 py-4 border-b border-slate-800/90 shrink-0 bg-slate-950/50">
-          <div className="flex items-center gap-3">
+        <div className="px-3.5 py-3.5 border-b border-slate-800/90 shrink-0 bg-slate-950/50">
+          <div className="flex items-center gap-2.5">
             <div className="relative shrink-0">
               <img
                 src="/icon-512.png"
@@ -56,14 +56,14 @@ export const Sidebar = () => {
                 className="w-10 h-10 rounded-full object-cover shadow-md shadow-red-950/60 ring-2 ring-red-600/80"
               />
             </div>
-            <div className="min-w-0">
-              <h1 className="text-lg font-extrabold text-white tracking-wider leading-none truncate">
+            <div className="min-w-0 flex-1">
+              <h1 className="text-[18px] font-extrabold text-white tracking-wide leading-tight whitespace-nowrap">
                 MÁXIMA POTENCIA
               </h1>
-              <div className="flex items-center gap-1.5 mt-1">
+              <div className="flex items-center gap-1.5 mt-0.5">
                 <span className="w-1.5 h-1.5 rounded-full bg-red-600 shrink-0" />
-                <span className="text-[10px] font-mono uppercase tracking-widest text-slate-400 font-semibold truncate">
-                  Performance Lab · v{currentAppVersion || '2.7.13'}
+                <span className="text-[10px] font-mono tracking-normal text-slate-400 font-semibold whitespace-nowrap">
+                  v{currentAppVersion || '3.0.0'} · Pro Lab
                 </span>
               </div>
             </div>
