@@ -381,6 +381,144 @@ function computeIntegratedProfile(athlete, rmRecords, powerRecords, wellnessLogs
   };
 }
 
+function computeTeamIntegratedProfile(athletes = [], rmRecords = [], powerRecords = [], wellnessLogs = [], sessions = []) {
+  if (!athletes || athletes.length === 0) return null;
+  const profiles = athletes
+    .map(a => computeIntegratedProfile(a, rmRecords, powerRecords, wellnessLogs, sessions))
+    .filter(p => p && p.axes8D?.length === 8);
+  if (profiles.length === 0) return null;
+
+  const avgNum = (arr) => {
+    const valid = arr.filter(v => v != null && !Number.isNaN(v));
+    if (valid.length === 0) return null;
+    return Math.round((valid.reduce((s, v) => s + v, 0) / valid.length) * 10) / 10;
+  };
+
+  const axes8D = Array.from({ length: 8 }, (_, idx) => {
+    const baseAxis = profiles[0].axes8D[idx];
+    const scores = profiles.map(p => p.axes8D[idx]?.score || 0);
+    const avgScore = Math.round(scores.reduce((s, v) => s + v, 0) / scores.length);
+    const activeCount = profiles.filter(p => {
+      const r = p.axes8D[idx]?.raw;
+      return r && r !== 'N/R' && r !== '0 kg' && r !== '-';
+    }).length;
+    return {
+      ...baseAxis,
+      score: avgScore,
+      raw: `${activeCount}/${profiles.length} atl.`
+    };
+  });
+
+  const overallScore = Math.round(profiles.reduce((s, p) => s + (p.overallScore || 0), 0) / profiles.length);
+  const sortedAxes = [...axes8D].sort((a, b) => b.score - a.score);
+  const topStrengths = sortedAxes.slice(0, 2);
+  const topOpportunities = [...axes8D].sort((a, b) => a.score - b.score).slice(0, 2);
+
+  const strengthAvg = Math.round(((axes8D[0]?.score || 20) + (axes8D[1]?.score || 20) + (axes8D[6]?.score || 20)) / 3);
+  const speedPowerAvg = Math.round(((axes8D[3]?.score || 20) + (axes8D[4]?.score || 20) + (axes8D[5]?.score || 20) + (axes8D[7]?.score || 20)) / 4);
+  const fvBalance = clamp(Math.round((strengthAvg - speedPowerAvg) * 1.6), -100, 100);
+
+  let fvProfile = {
+    label: 'Equipo Equilibrado',
+    tone: 'emerald',
+    needlePct: 50,
+    summary: `Promedio del equipo (${profiles.length} atletas): balance armónico entre Fuerza Base (${strengthAvg} pts) y bloque Explosivo/DLP (${speedPowerAvg} pts).`,
+    actions: [
+      'Mantener microciclos balanceados combinando fuerza base (80–90%) y bloques DLP/VBT.',
+      'Individualizar prescripciones revisando la ficha de cada atleta por separado.'
+    ]
+  };
+  if (fvBalance <= -14) {
+    fvProfile = {
+      label: 'Equipo con Déficit de Fuerza Base',
+      tone: 'amber',
+      needlePct: clamp(50 + fvBalance * 0.45, 8, 42),
+      summary: `El grupo destaca en explosividad/salto (${speedPowerAvg} pts) por sobre su fuerza base (${strengthAvg} pts). Priorizar un bloque grupal de fuerza máxima.`,
+      actions: [
+        'Programar bloque de 4–6 semanas con foco en Sentadilla Posterior/Anterior (80–90% 1RM).',
+        'Mantener dosis mínima efectiva de pliometría y DLP para preservar velocidad.'
+      ]
+    };
+  } else if (fvBalance >= 14) {
+    fvProfile = {
+      label: 'Equipo con Déficit de Velocidad / DLP',
+      tone: 'sky',
+      needlePct: clamp(50 + fvBalance * 0.45, 58, 92),
+      summary: `El grupo tiene buena base de fuerza (${strengthAvg} pts) pero margen alto para transferirla a velocidad DLP y salto (${speedPowerAvg} pts).`,
+      actions: [
+        'Priorizar derivados olímpicos al 65–75% midiendo Velocidad Pico (VP > 2.2 m/s).',
+        'Integrar Drop Jumps de contacto corto (<200 ms) y saltos balísticos.'
+      ]
+    };
+  }
+
+  // Promedio de los 6 ratios estructurales across athletes
+  const ratios = profiles[0].ratios.map((template, idx) => {
+    const vals = profiles.map(p => p.ratios[idx]?.value).filter(v => v != null);
+    const avgVal = vals.length > 0 ? Math.round((vals.reduce((s, v) => s + v, 0) / vals.length) * 10) / 10 : null;
+    return {
+      ...template,
+      value: avgVal,
+      detail: vals.length > 0 ? `Promedio de ${vals.length} atleta${vals.length > 1 ? 's' : ''} con datos` : template.detail
+    };
+  });
+
+  const avgReadiness7d = avgNum(profiles.map(p => p.avgReadiness7d));
+  const acwr = avgNum(profiles.map(p => p.acwr));
+  const plateauCount = profiles.filter(p => p.perf.plateauInfo?.isPlateaued).length;
+  const bestOverall = [...profiles].sort((a, b) => b.overallScore - a.overallScore)[0];
+  const bestAthName = athletes.find(a => a.id === bestOverall?.perf?.athleteId)?.name || '';
+
+  const crossConclusions = [
+    {
+      category: `Panorama 8D del Equipo (${profiles.length} atletas)`,
+      tone: 'red',
+      text: `Índice Integral 8D promedio del grupo: ${overallScore}/100 pts.${bestAthName ? ` Líder actual del equipo: ${bestAthName} (${bestOverall.overallScore} pts).` : ''}`
+    },
+    {
+      category: 'Fortaleza vs. Brecha Grupal',
+      tone: 'sky',
+      text: `El equipo destaca en ${topStrengths.map(s => `${s.label} (${s.score} pts)`).join(' y ')}, mientras que el mayor margen colectivo está en ${topOpportunities.map(o => `${o.label} (${o.score} pts)`).join(' y ')}.`
+    },
+    {
+      category: 'Estado de Evaluaciones & Meseta',
+      tone: plateauCount > 0 ? 'amber' : 'emerald',
+      text: plateauCount > 0
+        ? `${plateauCount} de ${profiles.length} atletas llevan más de 45 días sin intentos ≥90% 1RM. Sugerido programar semana de Máximo Diario (MD) o test VBT.`
+        : 'Todo el plantel mantiene evaluaciones pesadas recientes (<45 días).'
+    },
+    {
+      category: 'Carga Interna & Readiness Grupal',
+      tone: (acwr != null && acwr >= 1.5) || (avgReadiness7d != null && avgReadiness7d < 60) ? 'red' : 'emerald',
+      text: `Readiness promedio 7d: ${avgReadiness7d != null ? `${Math.round(avgReadiness7d)}%` : '--'} · ACWR medio del grupo: ${acwr ?? '--'}.`
+    }
+  ];
+
+  return {
+    isTeamMode: true,
+    bw: Math.round(avgNum(profiles.map(p => p.bw)) || 75),
+    perf: { overallScore, iwfCategory: `${profiles.length} atletas`, ageInfo: null, radarSnapshots: {}, progressions: [] },
+    axes8D,
+    overallScore,
+    topStrengths,
+    topOpportunities,
+    strengthAvg,
+    speedPowerAvg,
+    fvProfile,
+    ratios,
+    crossConclusions,
+    statusBanner: {
+      type: plateauCount > Math.ceil(profiles.length / 2) ? 'plateau' : 'peak',
+      title: `Radiografía 8D del Equipo Completo (${profiles.length} atletas)`,
+      badge: `Promedio 8D: ${overallScore}/100`,
+      desc: 'Vista agregada de todos los atletas del gimnasio. Selecciona un atleta específico arriba para ver su diagnóstico individual y evolución histórica.',
+      tone: 'sky'
+    },
+    avgReadiness7d: avgReadiness7d != null ? Math.round(avgReadiness7d) : null,
+    acwr
+  };
+}
+
 export const AthleteProfileSummary = ({
   athlete,
   athletes = [],
@@ -392,14 +530,20 @@ export const AthleteProfileSummary = ({
   const [overlayMode, setOverlayMode] = useState('team'); // 'team' | 'd90' | 'initial' | 'none'
   const [exporting, setExporting] = useState(false);
 
+  const isTeamMode = !athlete;
+  const displayName = isTeamMode ? `Equipo Completo (${athletes.length} atletas)` : athlete.name;
+
   const profile = useMemo(
-    () => computeIntegratedProfile(athlete, rmRecords, powerRecords, wellnessLogs, sessions),
-    [athlete, rmRecords, powerRecords, wellnessLogs, sessions]
+    () =>
+      isTeamMode
+        ? computeTeamIntegratedProfile(athletes, rmRecords, powerRecords, wellnessLogs, sessions)
+        : computeIntegratedProfile(athlete, rmRecords, powerRecords, wellnessLogs, sessions),
+    [isTeamMode, athlete, athletes, rmRecords, powerRecords, wellnessLogs, sessions]
   );
 
-  // Promedio 8D del equipo para comparar en el Radar Octagonal
+  // Promedio 8D del equipo para comparar en el Radar Octagonal (solo en modo individual)
   const teamAvg8D = useMemo(() => {
-    if (!athletes || athletes.length < 2) return null;
+    if (isTeamMode || !athletes || athletes.length < 2) return null;
     const list = athletes
       .map(a => computeAthletePerformance(a, rmRecords, powerRecords))
       .filter(p => p?.radarData?.axes?.length === 8);
@@ -407,12 +551,12 @@ export const AthleteProfileSummary = ({
     return Array.from({ length: 8 }, (_, idx) =>
       Math.round(list.reduce((s, p) => s + (p.radarData.axes[idx]?.score || 0), 0) / list.length)
     );
-  }, [athletes, rmRecords, powerRecords]);
+  }, [isTeamMode, athletes, rmRecords, powerRecords]);
 
-  if (!athlete || !profile || profile.axes8D.length < 8) {
+  if (!profile || profile.axes8D.length < 8) {
     return (
       <div className="bg-slate-900 border border-slate-800 rounded-2xl p-8 text-center text-xs text-slate-400">
-        Selecciona un atleta arriba para ver su Radiografía 8D y conclusiones integradas.
+        No hay suficientes registros todavía para generar la Radiografía 8D.
       </div>
     );
   }
@@ -470,7 +614,7 @@ export const AthleteProfileSummary = ({
 
       ctx.fillStyle = '#ffffff';
       ctx.font = 'bold 50px sans-serif';
-      ctx.fillText(athlete.name || 'Atleta', 60, 134);
+      ctx.fillText(displayName || 'Atleta', 60, 134);
 
       ctx.fillStyle = '#94a3b8';
       ctx.font = '22px sans-serif';
@@ -602,7 +746,7 @@ export const AthleteProfileSummary = ({
       const url = canvas.toDataURL('image/png');
       const a = document.createElement('a');
       a.href = url;
-      a.download = `Ficha_8D_${String(athlete.name || 'Atleta').replace(/\s+/g, '_')}.png`;
+      a.download = `Ficha_8D_${String(displayName || 'Equipo').replace(/\s+/g, '_')}.png`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
@@ -800,7 +944,7 @@ export const AthleteProfileSummary = ({
           <div className="flex flex-wrap items-center justify-center gap-4 text-[10px] text-slate-400">
             <span className="inline-flex items-center gap-1.5">
               <span className="w-2.5 h-2.5 rounded-full bg-red-500" />
-              <span>{athlete.name} ({profile.overallScore} pts)</span>
+              <span>{displayName} ({profile.overallScore} pts)</span>
             </span>
             {comparisonLayer && (
               <span className="inline-flex items-center gap-1.5">

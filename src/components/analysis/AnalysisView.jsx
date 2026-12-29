@@ -604,10 +604,10 @@ export const AnalysisView = () => {
           );
         })()}
 
-        {/* ---------------- PESTAÑA 0: RESUMEN DEL ATLETA (RADAR, SEMÁFORO F-V, RATIOS, FICHA PNG) ---------------- */}
+        {/* ---------------- PESTAÑA 0: RESUMEN DEL ATLETA / EQUIPO (RADAR 8D, SEMÁFORO F-V, RATIOS, FICHA PNG) ---------------- */}
         {selectedProfile === 'resumen-atleta' && (
           <AthleteProfileSummary
-            athlete={activeAthleteForScience}
+            athlete={selectedAthlete || null}
             athletes={athletes}
             rmRecords={rmRecords}
             powerRecords={powerRecords}
@@ -1929,7 +1929,7 @@ export const AnalysisView = () => {
 
         {selectedProfile === 'carga-wellness-md' && (
           <LoadWellnessMDChart
-            athlete={activeAthleteForScience}
+            athlete={selectedAthlete || null}
             exerciseName={selectedExercise}
             rmRecords={rmRecords}
             wellnessLogs={wellnessLogs}
