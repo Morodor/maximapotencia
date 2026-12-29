@@ -482,20 +482,37 @@ export const UtilitiesView = () => {
               </div>
             </div>
 
-            <div className="grid grid-cols-4 gap-1.5 pt-1">
-              {[45, 135, 225, 315].map(lb => (
-                <button
-                  key={lb}
-                  type="button"
-                  onClick={() => {
-                    setConvLb(String(lb));
-                    setConvKg((lb / 2.20462).toFixed(1));
-                  }}
-                  className="py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] font-mono font-bold text-slate-300 hover:text-white"
-                >
-                  {lb} lb
-                </button>
-              ))}
+            <div className="space-y-2 pt-1">
+              <div className="grid grid-cols-4 gap-1.5">
+                {[45, 135, 225, 315].map(lb => (
+                  <button
+                    key={lb}
+                    type="button"
+                    onClick={() => {
+                      setConvLb(String(lb));
+                      setConvKg((lb / 2.20462).toFixed(1));
+                    }}
+                    className="py-1.5 rounded-lg bg-slate-800 hover:bg-emerald-600/25 border border-slate-700/70 hover:border-emerald-500/40 text-[11px] font-mono font-bold text-emerald-300 hover:text-white transition-colors"
+                  >
+                    {lb} lb
+                  </button>
+                ))}
+              </div>
+              <div className="grid grid-cols-4 gap-1.5">
+                {[20, 60, 100, 140].map(kg => (
+                  <button
+                    key={kg}
+                    type="button"
+                    onClick={() => {
+                      setConvKg(String(kg));
+                      setConvLb((kg * 2.20462).toFixed(1));
+                    }}
+                    className="py-1.5 rounded-lg bg-slate-800 hover:bg-sky-600/25 border border-slate-700/70 hover:border-sky-500/40 text-[11px] font-mono font-bold text-sky-300 hover:text-white transition-colors"
+                  >
+                    {kg} kg
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
         </div>
