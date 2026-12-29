@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { navItems } from './Sidebar';
-import { ShieldCheck, Wifi, Activity, Crown, ChevronDown, Users, Rocket, User, LogIn } from 'lucide-react';
+import { ShieldCheck, Wifi, Activity, Crown, ChevronDown, Users, Rocket, User, LogIn, Eye, EyeOff } from 'lucide-react';
 import { CoachSwitcherModal } from '../coaches/CoachSwitcherModal';
 import { CoachManagementModal } from '../coaches/CoachManagementModal';
 import { AuthModal } from '../auth/AuthModal';
@@ -22,7 +22,12 @@ export const Header = () => {
     currentUserProfile,
     isAuthModalOpen,
     setIsAuthModalOpen,
-    isGuestMode
+    isGuestMode,
+    canUseAthletePreview,
+    isViewingAsAthlete,
+    impersonateAthleteId,
+    enterAthletePreview,
+    exitAthletePreview
   } = useApp();
   const currentItem = navItems.find(i => i.id === currentPanel) || navItems[0];
 
@@ -36,6 +41,36 @@ export const Header = () => {
 
   return (
     <>
+      {/* Banner permanente cuando el Admin/Coach está probando la app en Modo Vista Atleta */}
+      {isViewingAsAthlete && (
+        <div className="no-print mb-4 px-3.5 py-2.5 rounded-2xl bg-amber-500/15 border border-amber-500/45 flex flex-wrap items-center justify-between gap-2.5 shadow-lg">
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-500 text-slate-950 font-black uppercase text-[10px]">
+              <Eye className="w-3.5 h-3.5" />
+              <span>Vista Atleta</span>
+            </span>
+            <span className="text-amber-200 font-semibold">Viendo exactamente como:</span>
+            <select
+              value={impersonateAthleteId}
+              onChange={(e) => enterAthletePreview(e.target.value)}
+              className="bg-slate-950 border border-amber-500/40 rounded-lg px-2.5 py-1 text-white text-xs font-bold focus:outline-none focus:ring-2 focus:ring-amber-400"
+            >
+              {athletes.map(a => (
+                <option key={a.id} value={a.id}>{a.name}</option>
+              ))}
+            </select>
+          </div>
+          <button
+            type="button"
+            onClick={exitAthletePreview}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-950 hover:bg-slate-900 border border-amber-400/50 text-amber-300 hover:text-white text-xs font-black transition-all"
+          >
+            <EyeOff className="w-3.5 h-3.5" />
+            <span>Volver a Modo Admin</span>
+          </button>
+        </div>
+      )}
+
       <header className="no-print flex flex-col gap-3 md:flex-row md:items-center md:justify-between mb-6 sm:mb-8 pb-4 border-b border-slate-800/80">
         <div className="flex flex-col sm:flex-row sm:items-center gap-3 md:gap-4 min-w-0">
           <div className="min-w-0">
@@ -70,6 +105,18 @@ export const Header = () => {
         </div>
 
         <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 shrink-0">
+          {/* Botón rápido Ver como Atleta (solo visible para Admin / Coach cuando no está en preview) */}
+          {canUseAthletePreview && !isViewingAsAthlete && athletes.length > 0 && (
+            <button
+              type="button"
+              onClick={() => enterAthletePreview(athletes[0]?.id)}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-sky-600/15 hover:bg-sky-600/30 border border-sky-500/40 text-sky-300 hover:text-white text-xs font-bold transition-all active:scale-95"
+              title="Simular la app exacta que ve un atleta normal (sin permisos de administrador)"
+            >
+              <Eye className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Ver como Atleta</span>
+            </button>
+          )}
           {/* Selector Global de Gimnasio alineado a la derecha junto al usuario (posición fija en todas las pestañas) */}
           <GymQuickSwitcher variant="header" className="hidden md:block shrink-0" />
           {/* Píldora de Actualización Disponible */}

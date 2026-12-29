@@ -19,11 +19,13 @@ import {
   Crown,
   Smartphone,
   Download,
-  Share2
+  Share2,
+  Eye,
+  EyeOff
 } from 'lucide-react';
 
 export const MobileNav = () => {
-  const { currentPanel, setCurrentPanel, currentUser, currentUserProfile, currentCoach, setIsAuthModalOpen, isGuestMode, isSuperAdmin, canAccessAdminSuite, appUpdateInfo, currentAppVersion } = useApp();
+  const { currentPanel, setCurrentPanel, currentUser, currentUserProfile, currentCoach, setIsAuthModalOpen, isGuestMode, isSuperAdmin, canAccessAdminSuite, appUpdateInfo, currentAppVersion, athletes, canUseAthletePreview, isViewingAsAthlete, enterAthletePreview, exitAthletePreview } = useApp();
   const [isOpen, setIsOpen] = useState(false);
   const [isIOSGuideOpen, setIsIOSGuideOpen] = useState(false);
   const isNative = Capacitor.isNativePlatform();
@@ -192,6 +194,38 @@ export const MobileNav = () => {
                   {currentUser ? 'Perfil' : isGuestMode ? 'Invitado' : 'Ingresar'}
                 </span>
               </button>
+
+              {/* Botón Ver como Atleta / Volver a Admin (para Admin/Coach en móvil) */}
+              {canUseAthletePreview && athletes?.length > 0 && (
+                <button
+                  onClick={() => {
+                    hapticTap();
+                    if (isViewingAsAthlete) {
+                      exitAthletePreview();
+                    } else {
+                      enterAthletePreview(athletes[0]?.id);
+                    }
+                    setIsOpen(false);
+                  }}
+                  className={`flex flex-col items-center justify-center p-3.5 sm:p-4 rounded-2xl transition-all active:scale-95 text-center border shadow-xs relative overflow-hidden group ${
+                    isViewingAsAthlete
+                      ? 'bg-amber-500 text-slate-950 font-black border-amber-400 shadow-lg'
+                      : 'bg-gradient-to-b from-sky-950/40 to-slate-900 border-sky-500/40 text-sky-300'
+                  }`}
+                >
+                  <div className={`w-7 h-7 rounded-xl flex items-center justify-center mb-1 shrink-0 ${
+                    isViewingAsAthlete ? 'bg-slate-950/20 text-slate-950' : 'bg-sky-500/20 text-sky-300'
+                  }`}>
+                    {isViewingAsAthlete ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </div>
+                  <span className={`text-xs font-bold tracking-tight truncate w-full block ${isViewingAsAthlete ? 'text-slate-950' : 'text-white'}`}>
+                    {isViewingAsAthlete ? 'Salir Vista' : 'Ver Atleta'}
+                  </span>
+                  <span className={`text-[9px] mt-0.5 truncate w-full block ${isViewingAsAthlete ? 'text-slate-900' : 'text-slate-400'}`}>
+                    {isViewingAsAthlete ? 'Modo Admin' : 'Simular'}
+                  </span>
+                </button>
+              )}
 
               {/* Botón Admin Suite (Super Admin y Admins de Comunidad) */}
               {canAccessAdminSuite && (

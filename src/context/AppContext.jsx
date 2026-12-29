@@ -5114,6 +5114,38 @@ export const AppProvider = ({ children }) => {
     return (wellnessLogs || []).filter(w => activeAthleteIdsSet.has(w.athleteId || w.userId));
   }, [wellnessLogs, activeAthleteIdsSet, loading]);
 
+  // Modo Vista Atleta (Impersonación segura solo en UI para probar la app sin permisos de administrador)
+  const [impersonateAthleteId, setImpersonateAthleteId] = useState('');
+  const canUseAthletePreview = Boolean(isSuperAdmin || canInviteInActiveGym);
+  const previewAthlete = impersonateAthleteId
+    ? (athletes.find(a => a.id === impersonateAthleteId) || null)
+    : null;
+  const isViewingAsAthlete = Boolean(canUseAthletePreview && previewAthlete);
+
+  useEffect(() => {
+    if (!currentUser || !canUseAthletePreview) {
+      setImpersonateAthleteId('');
+    }
+  }, [currentUser, canUseAthletePreview, activeGymId]);
+
+  const enterAthletePreview = (athleteId) => {
+    const target = athletes.find(a => a.id === athleteId) || athletes[0];
+    if (!target) {
+      showNotification('No hay atletas registrados en esta sede para previsualizar.', true);
+      return;
+    }
+    setImpersonateAthleteId(target.id);
+    if (currentPanel === 'admin' || currentPanel === 'admin_suite') {
+      setCurrentPanel('dashboard');
+    }
+    showNotification(`Vista previa activada como atleta: ${target.name} (sin permisos de admin).`);
+  };
+
+  const exitAthletePreview = () => {
+    setImpersonateAthleteId('');
+    showNotification('Volviste a tu vista normal de Administrador / Entrenador.');
+  };
+
   return (
     <AppContext.Provider value={{
       currentPanel,
@@ -5122,13 +5154,18 @@ export const AppProvider = ({ children }) => {
       groups,
       coaches,
       currentCoach,
-      isHeadCoach,
-      isSuperAdmin,
-      isCommunityAdmin,
-      canAccessAdminSuite,
-      canEditExercises,
+      isHeadCoach: isViewingAsAthlete ? false : isHeadCoach,
+      isSuperAdmin: isViewingAsAthlete ? false : isSuperAdmin,
+      isCommunityAdmin: isViewingAsAthlete ? false : isCommunityAdmin,
+      canAccessAdminSuite: isViewingAsAthlete ? false : canAccessAdminSuite,
+      canEditExercises: isViewingAsAthlete ? false : canEditExercises,
       hasAccessToGroup,
       hasAccessToAthlete,
+      canUseAthletePreview,
+      isViewingAsAthlete,
+      impersonateAthleteId,
+      enterAthletePreview,
+      exitAthletePreview,
       rmRecords: scopedRmRecords,
       powerRecords: scopedPowerRecords,
       duplicateRecordsCount,
@@ -5199,7 +5236,7 @@ export const AppProvider = ({ children }) => {
       resetDefaultGym,
       currentUser,
       currentUserProfile,
-      linkedAthlete,
+      linkedAthlete: isViewingAsAthlete ? previewAthlete : linkedAthlete,
       registeredUsers,
       registeredGyms,
       allowedGyms,
@@ -5231,9 +5268,9 @@ export const AppProvider = ({ children }) => {
       migrateGuestDataToCloud,
       recordAthleteWeighIn,
       hasClubMembership,
-      isFreeSoloPlan,
+      isFreeSoloPlan: isViewingAsAthlete ? false : isFreeSoloPlan,
       needsOnboarding,
-      canInviteInActiveGym,
+      canInviteInActiveGym: isViewingAsAthlete ? false : canInviteInActiveGym,
       joinRequests,
       myPendingJoinRequests,
       coachPendingJoinRequests,
