@@ -13,7 +13,11 @@ import {
   Target,
   Scale,
   Award,
-  Compass
+  Compass,
+  Brain,
+  ArrowUpRight,
+  ArrowDownRight,
+  Clock
 } from 'lucide-react';
 import { parseLocalDate } from '../../utils/dateUtils';
 import { computeAthletePerformance } from '../../utils/athleteMetrics';
@@ -30,93 +34,41 @@ function clamp(v, min = 0, max = 100) {
   return Math.max(min, Math.min(max, v));
 }
 
-function getBestLift(rmRecords, athleteId, matcher) {
-  let best = 0;
-  (rmRecords || []).forEach(r => {
-    if (athleteId && r.userId !== athleteId) return;
-    const ex = norm(r.exercise);
-    if (!matcher(ex)) return;
-    const w = Number(r.weight) || 0;
-    if (w > best) best = w;
-  });
-  return best;
-}
-
-function computeAthleteRadarMetrics(athlete, rmRecords, powerRecords, wellnessLogs, sessions) {
+function computeIntegratedProfile(athlete, rmRecords, powerRecords, wellnessLogs, sessions) {
   if (!athlete) return null;
   const bw = Number(athlete.weight) > 0 ? Number(athlete.weight) : 75;
   const perf = computeAthletePerformance(athlete, rmRecords, powerRecords);
+  const axes8D = perf?.radarData?.axes || [];
 
-  // 1. Mejores levantamientos clave
-  const backSquat = getBestLift(
-    rmRecords,
-    athlete.id,
-    ex =>
-      (ex.includes('sentadilla') || ex.includes('squat')) &&
-      !ex.includes('anterior') &&
-      !ex.includes('front') &&
-      !ex.includes('bulgara') &&
-      !ex.includes('split') &&
-      !ex.includes('overhead') &&
-      !ex.includes('arranque') &&
-      !ex.includes('salto') &&
-      !ex.includes('jump')
-  );
-  const frontSquat = getBestLift(
-    rmRecords,
-    athlete.id,
-    ex => (ex.includes('sentadilla') || ex.includes('squat')) && (ex.includes('anterior') || ex.includes('front'))
-  );
-  const deadlift = getBestLift(
-    rmRecords,
-    athlete.id,
-    ex => ex.includes('peso muerto') || ex.includes('deadlift')
-  );
-  const snatch = getBestLift(
-    rmRecords,
-    athlete.id,
-    ex => (ex.includes('arranque') || ex.includes('snatch')) && !ex.includes('tiron') && !ex.includes('pull') && !ex.includes('balance')
-  );
-  const clean = getBestLift(
-    rmRecords,
-    athlete.id,
-    ex => (ex.includes('cargada') || ex.includes('clean')) && !ex.includes('tiron') && !ex.includes('pull')
-  );
-  const cleanJerk = getBestLift(
-    rmRecords,
-    athlete.id,
-    ex => ex.includes('envion') || ex.includes('clean & jerk') || ex.includes('clean and jerk') || ex.includes('jerk')
-  );
-  const bestEnvion = Math.max(cleanJerk, clean);
-
-  // 2. Saltos & VBT
+  // Saltos & VBT adicionales
   const athPwr = (powerRecords || []).filter(p => p.userId === athlete.id);
-  const bestCmj = athPwr.reduce((m, p) => {
-    const ex = norm(p.exercise);
-    const isUni = ex.includes('derecha') || ex.includes('izquierda') || ex.includes('right') || ex.includes('left');
-    if (isUni) return m;
-    const v = Number(p.cmjCm) || (ex.includes('cmj') ? Number(p.distance) || 0 : 0);
-    return Math.max(m, v);
-  }, 0);
+  const bestCmj = Math.max(
+    Number(perf?.bestCMJ) || 0,
+    athPwr.reduce((m, p) => {
+      const ex = norm(p.exercise);
+      const isUni = ex.includes('derecha') || ex.includes('izquierda') || ex.includes('right') || ex.includes('left');
+      if (isUni) return m;
+      const v = Number(p.cmjCm) || (ex.includes('cmj') ? Number(p.distance) || 0 : 0);
+      return Math.max(m, v);
+    }, 0)
+  );
   const bestSj = athPwr.reduce((m, p) => {
     const ex = norm(p.exercise);
     const v = Number(p.sjCm) || (ex.includes('squat jump') || ex.includes('(sj)') ? Number(p.distance) || 0 : 0);
     return Math.max(m, v);
   }, 0);
   const bestRsi = athPwr.reduce((m, p) => Math.max(m, Number(p.rsi) || 0), 0);
-  const bestDlpVp = athPwr.reduce((m, p) => {
-    const ex = norm(p.exercise);
-    if (/arranque|snatch|cargada|clean|envion|jerk/.test(ex)) {
-      return Math.max(m, Number(p.peakVelocity) || Number(p.velocity) || 0);
-    }
-    return m;
+  const bestContactMs = athPwr.reduce((min, p) => {
+    const ct = Number(p.contactTimeMs) || 0;
+    if (ct <= 0) return min;
+    return min === 0 ? ct : Math.min(min, ct);
   }, 0);
 
   const iePct = bestCmj > 0 && bestSj > 0 ? Math.round(((bestCmj - bestSj) / bestSj) * 1000) / 10 : null;
   const sayersWatts = bestCmj > 0 ? Math.max(0, Math.round(60.7 * bestCmj + 45.3 * bw - 2055)) : 0;
   const sayersRel = sayersWatts > 0 ? Math.round((sayersWatts / bw) * 10) / 10 : 0;
 
-  // 3. Wellness & ACWR últimos 28 días
+  // Wellness & ACWR últimos 28 días
   const now = Date.now();
   const dayMs = 86400000;
   const athWellness = (wellnessLogs || [])
@@ -137,7 +89,7 @@ function computeAthleteRadarMetrics(athlete, rmRecords, powerRecords, wellnessLo
   const load28d = recent28dW.reduce((s, w) => s + (Number(w.sessionLoadAU ?? w.loadAU) || ((Number(w.rpe) || 0) * (Number(w.durationMin) || 0))), 0);
   const acwr = load28d > 0 ? Math.round((load7d / (load28d / 4)) * 100) / 100 : null;
 
-  // 4. Sesiones completadas últimos 30 días y PRs recientes (60 días)
+  // Adherencia sesiones últimos 30 días
   const athSessions30d = (sessions || []).filter(s => {
     const ts = parseLocalDate(s.date).getTime();
     if (!ts || now - ts > 30 * dayMs) return false;
@@ -152,84 +104,60 @@ function computeAthleteRadarMetrics(athlete, rmRecords, powerRecords, wellnessLo
     ? Math.round((doneSessions30d / athSessions30d.length) * 100)
     : null;
 
-  const athRms = (rmRecords || []).filter(r => r.userId === athlete.id);
-  const recentRms60d = athRms.filter(r => {
-    const ts = parseLocalDate(r.date).getTime();
-    return ts > 0 && now - ts <= 60 * dayMs;
-  });
-  const lastRmTs = athRms.reduce((max, r) => Math.max(max, parseLocalDate(r.date).getTime() || 0), 0);
-  const daysSinceLastRm = lastRmTs > 0 ? Math.floor((now - lastRmTs) / dayMs) : null;
+  // Fortalezas y debilidades directamente desde los 8 ejes oficiales 8D
+  const scoredAxes = axes8D
+    .map((ax, idx) => ({ ...ax, idx, hasRealData: ax.raw && ax.raw !== 'N/R' && ax.raw !== '0 kg' && ax.raw !== '-' }))
+    .filter(a => a.hasRealData);
+  const sortedByScore = [...scoredAxes].sort((a, b) => b.score - a.score);
+  const topStrengths = sortedByScore.slice(0, 2);
+  const topOpportunities = [...scoredAxes].sort((a, b) => a.score - b.score).slice(0, 2);
 
-  // 5. Puntuaciones Radar (0–100)
-  const relSquat = backSquat > 0 ? backSquat / bw : 0;
-  const relDeadlift = deadlift > 0 ? deadlift / bw : 0;
-  const strengthScore = relSquat > 0 || relDeadlift > 0
-    ? clamp(Math.round(Math.max(relSquat / 2.2, relDeadlift / 2.5) * 100), 15, 100)
-    : 20;
+  // Semáforo Fuerza <-> Velocidad usando los ejes reales 8D
+  const strengthAvg = Math.round(((axes8D[0]?.score || 20) + (axes8D[1]?.score || 20) + (axes8D[6]?.score || 20)) / 3);
+  const speedPowerAvg = Math.round(((axes8D[3]?.score || 20) + (axes8D[4]?.score || 20) + (axes8D[5]?.score || 20) + (axes8D[7]?.score || 20)) / 4);
+  const fvBalance = clamp(Math.round((strengthAvg - speedPowerAvg) * 1.6), -100, 100);
 
-  const relSnatch = snatch > 0 ? snatch / bw : 0;
-  const relClean = bestEnvion > 0 ? bestEnvion / bw : 0;
-  const dlpFromLoad = relSnatch > 0 || relClean > 0
-    ? clamp(Math.round(Math.max(relSnatch / 1.35, relClean / 1.65) * 100), 15, 100)
-    : 0;
-  const dlpFromVel = bestDlpVp > 0 ? clamp(Math.round((bestDlpVp / 2.6) * 100), 20, 100) : 0;
-  const dlpScore = Math.max(dlpFromLoad, dlpFromVel) || 20;
-
-  const jumpScore = bestCmj > 0
-    ? clamp(Math.round((bestCmj / 58) * 100), 20, 100)
-    : 20;
-
-  const reactFromIe = iePct != null
-    ? clamp(Math.round(100 - Math.abs(iePct - 15) * 4), 25, 100)
-    : 0;
-  const reactFromRsi = bestRsi > 0 ? clamp(Math.round((bestRsi / 2.4) * 100), 25, 100) : 0;
-  const reactivityScore = Math.max(reactFromIe, reactFromRsi) || (bestCmj > 0 ? Math.min(85, jumpScore - 5) : 20);
-
-  const readinessPart = avgReadiness7d != null ? avgReadiness7d : 70;
-  const adherencePart = adherencePct != null ? adherencePct : 70;
-  const stateScore = clamp(Math.round(readinessPart * 0.6 + adherencePart * 0.4), 20, 100);
-
-  const overallScore = Math.round(
-    (strengthScore + dlpScore + jumpScore + reactivityScore + stateScore) / 5
-  );
-
-  // 6. Semáforo Fuerza <-> Velocidad (-100 = déficit fuerza, 0 = equilibrado, +100 = déficit velocidad)
-  const fvBalance = clamp(Math.round((strengthScore - Math.max(jumpScore, dlpScore)) * 1.4), -100, 100);
   let fvProfile = {
     label: 'Perfil Equilibrado',
     tone: 'emerald',
     needlePct: 50,
-    summary: 'Balance óptimo entre fuerza máxima base y capacidad explosiva/balística.',
+    summary: `Balance óptimo entre tu bloque de Fuerza (${strengthAvg} pts) y tu bloque Explosivo/DLP (${speedPowerAvg} pts).`,
     actions: [
-      'Mantener 1 estímulo semanal de fuerza máxima (85–90% 1RM) y 1–2 de potencia DLP.',
-      'Ideal para fase de conversión o pico competitivo.'
+      'Mantener 1 estímulo semanal de fuerza máxima (85–90% 1RM) y 1–2 bloques de potencia DLP/VBT.',
+      'Ventana ideal para conversión competitiva o búsqueda de nuevos PRs.'
     ]
   };
-  if (fvBalance <= -18) {
+  if (fvBalance <= -14) {
     fvProfile = {
       label: 'Déficit de Fuerza Base',
       tone: 'amber',
       needlePct: clamp(50 + fvBalance * 0.45, 8, 42),
-      summary: 'Alta explosividad/elasticidad relativa, pero techo limitado por falta de fuerza máxima de tren inferior.',
+      summary: `Tu bloque Explosivo/Salto (${speedPowerAvg} pts) supera a tu Fuerza Base (${strengthAvg} pts). Tienes margen alto subiendo Sentadilla y Fuerza Relativa.`,
       actions: [
-        'Priorizar Sentadilla Posterior/Anterior en rango 80–90% 1RM (3–5 series × 2–4 reps).',
-        'Mantener saltos reactivos en volumen bajo para no perder elasticidad.'
+        'Priorizar Sentadilla Posterior y Anterior al 80–90% 1RM (3–5 series × 2–4 reps).',
+        'Mantener saltos reactivos en volumen bajo para conservar tu elasticidad.'
       ]
     };
-  } else if (fvBalance >= 18) {
+  } else if (fvBalance >= 14) {
     fvProfile = {
       label: 'Déficit de Velocidad / Transferencia',
       tone: 'sky',
       needlePct: clamp(50 + fvBalance * 0.45, 58, 92),
-      summary: 'Buena base de fuerza máxima, pero falta velocidad de contracción y transferencia al salto o levantamiento olímpico.',
+      summary: `Tu Fuerza Base (${strengthAvg} pts) supera a tu transferencia Explosiva/DLP (${speedPowerAvg} pts). Conviene convertir esa fuerza en velocidad.`,
       actions: [
         'Priorizar Derivados Olímpicos (Power Snatch / Hang Clean) al 65–75% buscando VP > 2.2 m/s.',
-        'Sumar pliometría de contacto corto (Drop Jump < 200 ms) y saltos con carga ligera.'
+        'Sumar pliometría reactiva (Drop Jump con contacto < 200 ms) y saltos explosivos.'
       ]
     };
   }
 
-  // 7. Ratios de Equilibrio Estructural
+  // Ratios de Equilibrio Estructural
+  const backSquat = perf.bestBackSquat || 0;
+  const frontSquat = perf.bestFrontSquat || 0;
+  const upperPush = perf.bestUpperPush || 0;
+  const clean = perf.bestClean || 0;
+  const snatch = perf.bestSnatch || 0;
+
   const asym = computeUnilateralAsymmetries(athlete.id, powerRecords);
   const cmjAsym = asym.items.find(i => i.id === 'cmj_unilateral') || null;
 
@@ -242,33 +170,45 @@ function computeAthleteRadarMetrics(athlete, rmRecords, powerRecords, wellnessLo
       optMin: 80,
       optMax: 85,
       scaleMax: 110,
-      detail: backSquat > 0 && frontSquat > 0 ? `${frontSquat} kg / ${backSquat} kg` : 'Registra Sent. Anterior y Posterior',
-      lowHint: 'Reforzar cuádriceps, core anterior y postura vertical en recepción.',
-      highHint: 'Excelente fuerza anterior; evaluar margen de mejora en cadena posterior.'
+      detail: backSquat > 0 && frontSquat > 0 ? `${frontSquat} kg / ${backSquat} kg` : 'Falta Sent. Anterior o Posterior',
+      lowHint: 'Reforzar cuádriceps, core anterior y verticalidad del torso en recepción.',
+      highHint: 'Excelente fuerza anterior; oportunidad de subir Sentadilla Posterior.'
     },
     {
       id: 'snatch_cj',
-      label: 'Arranque / Envión',
-      value: bestEnvion > 0 && snatch > 0 ? Math.round((snatch / bestEnvion) * 100) : null,
+      label: 'Arranque / Cargada (Clean)',
+      value: clean > 0 && snatch > 0 ? Math.round((snatch / clean) * 100) : null,
       unit: '%',
       optMin: 78,
       optMax: 82,
       scaleMax: 105,
-      detail: bestEnvion > 0 && snatch > 0 ? `${snatch} kg / ${bestEnvion} kg` : 'Registra Arranque y Envión/Cargada',
-      lowHint: 'El Arranque está retrasado: trabajar técnica, movilidad overhead y velocidad de 2do tirón.',
-      highHint: 'Gran eficiencia en Arranque; oportunidad de subir fuerza en Cargada y Jerk.'
+      detail: clean > 0 && snatch > 0 ? `${snatch} kg / ${clean} kg` : 'Falta Arranque o Cargada',
+      lowHint: 'El Arranque está rezagado respecto a la Cargada: enfocar velocidad de 2do tirón y recepción overhead.',
+      highHint: 'Gran eficiencia técnica en Arranque; margen para subir Cargada/Envión.'
     },
     {
       id: 'clean_squat',
       label: 'Cargada / Sentadilla Posterior',
-      value: backSquat > 0 && bestEnvion > 0 ? Math.round((bestEnvion / backSquat) * 100) : null,
+      value: backSquat > 0 && clean > 0 ? Math.round((clean / backSquat) * 100) : null,
       unit: '%',
       optMin: 70,
       optMax: 78,
       scaleMax: 100,
-      detail: backSquat > 0 && bestEnvion > 0 ? `${bestEnvion} kg / ${backSquat} kg` : 'Registra Cargada y Sent. Posterior',
-      lowHint: 'Tienes fuerza sobrante en piernas: enfocar técnica de tirón y velocidad de entrada.',
-      highHint: 'Alta eficiencia técnica (>78%): subir fuerza máxima de Sentadilla destrabará nuevos PRs.'
+      detail: backSquat > 0 && clean > 0 ? `${clean} kg / ${backSquat} kg` : 'Falta Cargada o Sent. Posterior',
+      lowHint: 'Tienes fuerza de piernas sin transferir completamente a la barra: priorizar tirones rápidos y técnica.',
+      highHint: 'Muy alta eficiencia técnica (>78%): subir fuerza máxima en Sentadilla destrabará nuevos PRs.'
+    },
+    {
+      id: 'upper_squat',
+      label: 'Empuje Superior / Sentadilla',
+      value: backSquat > 0 && upperPush > 0 ? Math.round((upperPush / backSquat) * 100) : null,
+      unit: '%',
+      optMin: 60,
+      optMax: 72,
+      scaleMax: 100,
+      detail: backSquat > 0 && upperPush > 0 ? `${upperPush} kg (${perf.upperPushSource || 'Empuje'}) / ${backSquat} kg` : 'Falta Empuje Superior o Sentadilla',
+      lowHint: 'Tren superior rezagado: sumar Press Militar / Banca / Push Press para estabilidad aérea.',
+      highHint: 'Tren superior muy fuerte en relación a piernas: priorizar fuerza de tren inferior.'
     },
     {
       id: 'cmj_sj_ie',
@@ -278,9 +218,9 @@ function computeAthleteRadarMetrics(athlete, rmRecords, powerRecords, wellnessLo
       optMin: 10,
       optMax: 20,
       scaleMax: 35,
-      detail: iePct != null ? `CMJ ${bestCmj} cm · SJ ${bestSj} cm` : 'Registra un CMJ y un Squat Jump (SJ)',
-      lowHint: 'Bajo aprovechamiento elástico: incorporar Drop Jumps y saltos reactivos.',
-      highHint: 'Muy elástico (>20%): sumar fuerza concéntrica pura (Squat Jump / Sentadilla con pausa).'
+      detail: iePct != null ? `CMJ ${bestCmj} cm · SJ ${bestSj} cm` : 'Registra CMJ y Squat Jump (SJ)',
+      lowHint: 'Bajo aprovechamiento elástico: sumar Drop Jumps y pliometría reactiva.',
+      highHint: 'Muy elástico (>20%): sumar fuerza concéntrica pura (SJ / Sentadilla con pausa).'
     },
     {
       id: 'asym_uni',
@@ -291,18 +231,104 @@ function computeAthleteRadarMetrics(athlete, rmRecords, powerRecords, wellnessLo
       optMax: 10,
       scaleMax: 25,
       invertOptimal: true,
-      detail: cmjAsym ? `Der ${cmjAsym.bestRight} cm · Izq ${cmjAsym.bestLeft} cm` : 'Mide CMJ Pierna Derecha e Izquierda en Jump Tracker',
+      detail: cmjAsym ? `Der ${cmjAsym.bestRight} cm · Izq ${cmjAsym.bestLeft} cm` : 'Mide CMJ Pierna Der e Izq en Jump Tracker',
       lowHint: 'Excelente simetría bilateral (<10%).',
       highHint: cmjAsym ? `Desbalance ≥10% (lado débil: ${cmjAsym.weakSide}): priorizar trabajo unilateral.` : ''
     }
   ];
 
-  // 8. Detector de Estado Actual (Pico de Forma / En Progreso / Meseta / Alerta Sobrecarga)
+  // Conclusiones Cruzadas Inteligentes (entrelazando 8D + Ratios + VBT + Saltos + Wellness + Edad + Plateau)
+  const crossConclusions = [];
+
+  if (perf.autoCoachSuggestion) {
+    crossConclusions.push({
+      category: 'Perfil Integral 8D & Edad',
+      tone: 'red',
+      text: perf.autoCoachSuggestion
+    });
+  }
+
+  if (backSquat > 0 && bestCmj > 0) {
+    const relSq = backSquat / bw;
+    if (relSq >= 1.6 && bestCmj < 42) {
+      crossConclusions.push({
+        category: 'Cruce Fuerza → Salto',
+        tone: 'sky',
+        text: `Fuerza de piernas sólida (${relSq.toFixed(2)}× BW en Sentadilla), pero CMJ en ${bestCmj} cm (${sayersRel} W/kg). La prioridad es transferir esa fuerza con saltos reactivos y DLP veloces.`
+      });
+    } else if (relSq < 1.35 && bestCmj >= 44) {
+      crossConclusions.push({
+        category: 'Cruce Fuerza → Salto',
+        tone: 'amber',
+        text: `Gran capacidad elástica natural (${bestCmj} cm CMJ) con Sentadilla relativa baja (${relSq.toFixed(2)}× BW). Subir fuerza máxima de piernas disparará directamente tu salto vertical.`
+      });
+    } else {
+      crossConclusions.push({
+        category: 'Cruce Fuerza → Salto',
+        tone: 'emerald',
+        text: `Transferencia armónica entre Sentadilla (${relSq.toFixed(2)}× BW) y Salto Vertical (${bestCmj} cm · ${sayersWatts} W / ${sayersRel} W/kg).`
+      });
+    }
+  }
+
+  if (perf.peakVelocity > 0 || perf.avgVelocity > 0) {
+    crossConclusions.push({
+      category: 'Velocidad de Barra (VBT)',
+      tone: 'amber',
+      text: `Velocidad registrada: Pico ${perf.peakVelocity || '--'} m/s · Media ${perf.avgVelocity || '--'} m/s (${perf.vbtCount} registros). ${
+        perf.peakVelocity >= 2.35
+          ? 'Excelente explosividad DLP en barra; puedes progresar carga manteniendo VP > 2.0 m/s.'
+          : 'Enfocar intención máxima de empuje en cada repetición para elevar la curva carga-velocidad.'
+      }`
+    });
+  }
+
+  if (bestRsi > 0 || bestContactMs > 0) {
+    crossConclusions.push({
+      category: 'Reactividad (Drop Jump)',
+      tone: bestContactMs > 0 && bestContactMs < 200 ? 'emerald' : 'sky',
+      text: `Mejor RSI ${bestRsi || '--'} · Tiempo de contacto mínimo ${bestContactMs ? `${bestContactMs} ms` : '--'}. ${
+        bestContactMs > 0 && bestContactMs < 200
+          ? 'Excelente rigidez reactiva de tobillo (<200 ms).'
+          : 'Trabajar saltos de contacto corto buscando despegar en menos de 200 ms.'
+      }`
+    });
+  }
+
+  if (cmjAsym) {
+    crossConclusions.push({
+      category: 'Prevención & Simetría',
+      tone: cmjAsym.status === 'risk' ? 'red' : cmjAsym.status === 'caution' ? 'amber' : 'emerald',
+      text: `Asimetría CMJ unilateral de ${cmjAsym.asymmetryPct}% (Der ${cmjAsym.bestRight} cm vs Izq ${cmjAsym.bestLeft} cm). ${cmjAsym.recommendation}`
+    });
+  }
+
+  if (perf.plateauInfo?.isPlateaued) {
+    crossConclusions.push({
+      category: 'Alerta de Estancamiento',
+      tone: 'amber',
+      text: `Han pasado ${perf.plateauInfo.daysSinceHeavyAttempt ?? '+45'} días sin intentos ≥90% 1RM. Recomendado programar una sesión de Máximo Diario (MD) o evaluación VBT para actualizar cargas.`
+    });
+  }
+
+  if (acwr != null || avgReadiness7d != null) {
+    crossConclusions.push({
+      category: 'Carga Interna & Recuperación',
+      tone: (acwr != null && acwr >= 1.5) || (avgReadiness7d != null && avgReadiness7d < 60) ? 'red' : 'emerald',
+      text: `Readiness 7d: ${avgReadiness7d != null ? `${avgReadiness7d}%` : '--'} · Ratio ACWR: ${acwr ?? '--'}${adherencePct != null ? ` · Adherencia 30d: ${adherencePct}%` : ''}. ${
+        acwr != null && acwr >= 1.5
+          ? 'Pico de sobrecarga aguda (>1.5): priorizar sueño, hidratación y descargar volumen.'
+          : 'Relación carga-recuperación controlada para asimilar el entrenamiento.'
+      }`
+    });
+  }
+
+  // Banner superior de estado
   let statusBanner = {
     type: 'progress',
     title: 'Progresión Estable',
-    badge: 'Zona Verde',
-    desc: 'Buen ritmo de entrenamiento y datos consistentes. Sigue registrando tus sesiones y VBT.',
+    badge: `Índice 8D: ${perf.overallScore}/100`,
+    desc: 'Buen equilibrio entre carga y rendimiento. Revisa tus ratios y conclusiones cruzadas abajo para optimizar el próximo bloque.',
     tone: 'sky'
   };
 
@@ -310,24 +336,24 @@ function computeAthleteRadarMetrics(athlete, rmRecords, powerRecords, wellnessLo
     statusBanner = {
       type: 'overload',
       title: 'Alerta de Sobrecarga / Fatiga Acumulada',
-      badge: 'Revisar Carga',
-      desc: `ACWR ${acwr ?? '--'} y Readiness ${avgReadiness7d ?? '--'}%. Recomendado reducir volumen 25–35% o programar descarga técnica.`,
+      badge: `ACWR ${acwr ?? '--'} · Readiness ${avgReadiness7d ?? '--'}%`,
+      desc: 'Carga aguda elevada o recuperación baja. Se recomienda reducir volumen 25–35% o priorizar trabajo técnico sin fallo.',
       tone: 'red'
     };
-  } else if (recentRms60d.length >= 2 && (avgReadiness7d == null || avgReadiness7d >= 75) && (acwr == null || (acwr >= 0.8 && acwr <= 1.35))) {
+  } else if (!perf.plateauInfo?.isPlateaued && perf.overallScore >= 60 && (avgReadiness7d == null || avgReadiness7d >= 72)) {
     statusBanner = {
       type: 'peak',
-      title: 'En Pico de Forma / Racha Positiva',
-      badge: 'Óptimo',
-      desc: `${recentRms60d.length} marcas registradas en los últimos 60 días con Readiness alto (${avgReadiness7d ?? 'OK'}%). Ventana ideal para buscar PRs.`,
+      title: 'En Pico de Forma / Rendimiento Activo',
+      badge: `Índice 8D: ${perf.overallScore}/100`,
+      desc: `Actividad pesada reciente y Readiness sólido (${avgReadiness7d ?? 'OK'}%). Excelente ventana para consolidar PRs.`,
       tone: 'emerald'
     };
-  } else if (daysSinceLastRm != null && daysSinceLastRm > 60) {
+  } else if (perf.plateauInfo?.isPlateaued) {
     statusBanner = {
       type: 'plateau',
-      title: 'Meseta o Sin Evaluaciones Recientes',
-      badge: `${daysSinceLastRm}d sin 1RM`,
-      desc: 'Han pasado más de 60 días desde el último registro de 1RM/MD. Conviene evaluar velocidad (VBT) o un Máximo Diario para recalibrar cargas.',
+      title: 'Meseta / Sin Evaluaciones Pesadas (+45 días)',
+      badge: `${perf.plateauInfo.daysSinceHeavyAttempt ?? '+45'}d sin ≥90%`,
+      desc: 'Conviene evaluar un Máximo Diario (MD) o una serie VBT para recalibrar los porcentajes del mesociclo.',
       tone: 'amber'
     };
   }
@@ -335,21 +361,23 @@ function computeAthleteRadarMetrics(athlete, rmRecords, powerRecords, wellnessLo
   return {
     bw,
     perf,
-    overallScore,
-    axes: [
-      { key: 'strength', label: 'Fuerza Máx.', score: strengthScore, sub: relSquat > 0 ? `${relSquat.toFixed(2)}×BW` : '--' },
-      { key: 'dlp', label: 'Potencia DLP', score: dlpScore, sub: bestDlpVp > 0 ? `VP ${bestDlpVp} m/s` : (snatch > 0 ? `${snatch} kg` : '--') },
-      { key: 'jump', label: 'Salto Vertical', score: jumpScore, sub: bestCmj > 0 ? `${bestCmj} cm` : '--' },
-      { key: 'reactivity', label: 'Reactividad', score: reactivityScore, sub: bestRsi > 0 ? `RSI ${bestRsi}` : (iePct != null ? `IE ${iePct}%` : '--') },
-      { key: 'state', label: 'Readiness', score: stateScore, sub: avgReadiness7d != null ? `${avgReadiness7d}%` : '--' }
-    ],
-    lifts: { backSquat, frontSquat, deadlift, snatch, clean, bestEnvion, bestCmj, bestSj, sayersWatts, sayersRel, bestRsi, iePct },
-    acwr,
-    avgReadiness7d,
-    adherencePct,
+    axes8D,
+    overallScore: perf.overallScore || 0,
+    topStrengths,
+    topOpportunities,
+    strengthAvg,
+    speedPowerAvg,
     fvProfile,
     ratios,
-    statusBanner
+    crossConclusions,
+    statusBanner,
+    bestCmj,
+    bestSj,
+    sayersWatts,
+    sayersRel,
+    acwr,
+    avgReadiness7d,
+    adherencePct
   };
 }
 
@@ -361,106 +389,109 @@ export const AthleteProfileSummary = ({
   wellnessLogs = [],
   sessions = []
 }) => {
-  const [compareWithTeam, setCompareWithTeam] = useState(true);
+  const [overlayMode, setOverlayMode] = useState('team'); // 'team' | 'd90' | 'initial' | 'none'
   const [exporting, setExporting] = useState(false);
 
   const profile = useMemo(
-    () => computeAthleteRadarMetrics(athlete, rmRecords, powerRecords, wellnessLogs, sessions),
+    () => computeIntegratedProfile(athlete, rmRecords, powerRecords, wellnessLogs, sessions),
     [athlete, rmRecords, powerRecords, wellnessLogs, sessions]
   );
 
-  // Promedio del equipo para superponer en el Radar
-  const teamAvgAxes = useMemo(() => {
+  // Promedio 8D del equipo para comparar en el Radar Octagonal
+  const teamAvg8D = useMemo(() => {
     if (!athletes || athletes.length < 2) return null;
-    const all = athletes
-      .map(a => computeAthleteRadarMetrics(a, rmRecords, powerRecords, wellnessLogs, sessions))
-      .filter(Boolean);
-    if (all.length === 0) return null;
-    return [0, 1, 2, 3, 4].map(idx =>
-      Math.round(all.reduce((s, p) => s + (p.axes[idx]?.score || 0), 0) / all.length)
+    const list = athletes
+      .map(a => computeAthletePerformance(a, rmRecords, powerRecords))
+      .filter(p => p?.radarData?.axes?.length === 8);
+    if (list.length === 0) return null;
+    return Array.from({ length: 8 }, (_, idx) =>
+      Math.round(list.reduce((s, p) => s + (p.radarData.axes[idx]?.score || 0), 0) / list.length)
     );
-  }, [athletes, rmRecords, powerRecords, wellnessLogs, sessions]);
+  }, [athletes, rmRecords, powerRecords]);
 
-  if (!athlete || !profile) {
+  if (!athlete || !profile || profile.axes8D.length < 8) {
     return (
       <div className="bg-slate-900 border border-slate-800 rounded-2xl p-8 text-center text-xs text-slate-400">
-        Selecciona un atleta arriba para ver su Radiografía Biométrica completa.
+        Selecciona un atleta arriba para ver su Radiografía 8D y conclusiones integradas.
       </div>
     );
   }
 
-  // Coordenadas SVG del Radar (5 ejes)
-  const cx = 150;
-  const cy = 148;
-  const maxR = 102;
-  const angleFor = (i) => (-Math.PI / 2) + (i * 2 * Math.PI) / 5;
-  const pointFor = (i, pct) => {
-    const r = (Math.max(5, Math.min(100, pct)) / 100) * maxR;
-    const a = angleFor(i);
+  // Capa comparativa elegida para el Radar 8D
+  const comparisonLayer = (() => {
+    if (overlayMode === 'team' && teamAvg8D) {
+      return { label: 'Promedio del Equipo', scores: teamAvg8D, color: '#38bdf8', delta: null };
+    }
+    if (overlayMode === 'd90' && profile.perf.radarSnapshots?.d90?.hasData) {
+      const snap = profile.perf.radarSnapshots.d90;
+      return { label: 'Hace 90 días', scores: snap.axes.map(a => a.score), color: '#f59e0b', delta: snap.scoreDelta };
+    }
+    if (overlayMode === 'initial' && profile.perf.radarSnapshots?.initial?.hasData) {
+      const snap = profile.perf.radarSnapshots.initial;
+      return { label: 'Base Inicial', scores: snap.axes.map(a => a.score), color: '#a855f7', delta: snap.scoreDelta };
+    }
+    return null;
+  })();
+
+  // Geometría SVG del Radar 8D Octagonal
+  const cx = 175;
+  const cy = 165;
+  const maxR = 112;
+  const angleFor8 = (i) => (-Math.PI / 2) + (i * 2 * Math.PI) / 8;
+  const pointFor8 = (i, pct) => {
+    const r = (Math.max(6, Math.min(100, pct)) / 100) * maxR;
+    const a = angleFor8(i);
     return [cx + Math.cos(a) * r, cy + Math.sin(a) * r];
   };
-  const polygonStr = (scores) => scores.map((sc, i) => pointFor(i, sc).join(',')).join(' ');
+  const polygonStr8 = (scores) => scores.map((sc, i) => pointFor8(i, sc).join(',')).join(' ');
 
-  // Exportar Ficha Científica PNG HD para WhatsApp
+  // Exportar Ficha Científica 8D PNG HD para compartir por WhatsApp
   const handleDownloadCard = () => {
     setExporting(true);
     try {
       const canvas = document.createElement('canvas');
       canvas.width = 1080;
-      canvas.height = 1350;
+      canvas.height = 1420;
       const ctx = canvas.getContext('2d');
 
-      // Fondo degradado oscuro
-      const bg = ctx.createLinearGradient(0, 0, 1080, 1350);
+      const bg = ctx.createLinearGradient(0, 0, 1080, 1420);
       bg.addColorStop(0, '#020617');
       bg.addColorStop(0.5, '#0f172a');
       bg.addColorStop(1, '#020617');
       ctx.fillStyle = bg;
-      ctx.fillRect(0, 0, 1080, 1350);
+      ctx.fillRect(0, 0, 1080, 1420);
 
-      // Borde superior rojo
       ctx.fillStyle = '#dc2626';
       ctx.fillRect(0, 0, 1080, 10);
 
-      // Cabecera
       ctx.fillStyle = '#f87171';
       ctx.font = 'bold 22px sans-serif';
-      ctx.fillText('MÁXIMA POTENCIA · FICHA CIENTÍFICA DEL ATLETA', 60, 74);
+      ctx.fillText('MÁXIMA POTENCIA · RADIOGRAFÍA 8D DEL ATLETA', 60, 72);
 
       ctx.fillStyle = '#ffffff';
-      ctx.font = 'bold 52px sans-serif';
-      ctx.fillText(athlete.name || 'Atleta', 60, 138);
+      ctx.font = 'bold 50px sans-serif';
+      ctx.fillText(athlete.name || 'Atleta', 60, 134);
 
       ctx.fillStyle = '#94a3b8';
-      ctx.font = '24px sans-serif';
+      ctx.font = '22px sans-serif';
+      const catTxt = profile.perf.iwfCategory ? ` · Cat. ${profile.perf.iwfCategory}` : '';
+      const ageTxt = profile.perf.ageInfo?.age ? ` · ${profile.perf.ageInfo.age} años (${profile.perf.ageInfo.category})` : '';
       ctx.fillText(
-        `Peso: ${profile.bw} kg  ·  Índice Global: ${profile.overallScore}/100  ·  ${new Date().toLocaleDateString('es-ES')}`,
+        `Peso: ${profile.bw} kg${catTxt}${ageTxt} · Índice 8D: ${profile.overallScore}/100`,
         60,
-        180
+        174
       );
 
-      // Estado actual pill
-      ctx.fillStyle = profile.statusBanner.tone === 'emerald' ? '#064e3b' : profile.statusBanner.tone === 'red' ? '#7f1d1d' : '#1e293b';
-      ctx.beginPath();
-      ctx.roundRect(60, 210, 960, 92, 18);
-      ctx.fill();
-      ctx.fillStyle = '#ffffff';
-      ctx.font = 'bold 26px sans-serif';
-      ctx.fillText(`${profile.statusBanner.title} (${profile.statusBanner.badge})`, 88, 250);
-      ctx.fillStyle = '#cbd5e1';
-      ctx.font = '20px sans-serif';
-      ctx.fillText(profile.statusBanner.desc.slice(0, 95), 88, 284);
-
-      // Radar en el centro-izquierda
-      const rCx = 310;
-      const rCy = 540;
-      const rMax = 160;
+      // Radar 8D Octagonal en Canvas
+      const rCx = 320;
+      const rCy = 460;
+      const rMax = 175;
       [25, 50, 75, 100].forEach(lvl => {
         ctx.strokeStyle = 'rgba(148, 163, 184, 0.22)';
         ctx.lineWidth = 1.5;
         ctx.beginPath();
-        for (let i = 0; i < 5; i++) {
-          const a = angleFor(i);
+        for (let i = 0; i < 8; i++) {
+          const a = angleFor8(i);
           const x = rCx + Math.cos(a) * (rMax * (lvl / 100));
           const y = rCy + Math.sin(a) * (rMax * (lvl / 100));
           if (i === 0) ctx.moveTo(x, y);
@@ -470,13 +501,12 @@ export const AthleteProfileSummary = ({
         ctx.stroke();
       });
 
-      // Polígono del atleta
       ctx.fillStyle = 'rgba(239, 68, 68, 0.30)';
       ctx.strokeStyle = '#ef4444';
       ctx.lineWidth = 4;
       ctx.beginPath();
-      profile.axes.forEach((ax, i) => {
-        const a = angleFor(i);
+      profile.axes8D.forEach((ax, i) => {
+        const a = angleFor8(i);
         const x = rCx + Math.cos(a) * (rMax * (ax.score / 100));
         const y = rCy + Math.sin(a) * (rMax * (ax.score / 100));
         if (i === 0) ctx.moveTo(x, y);
@@ -486,83 +516,93 @@ export const AthleteProfileSummary = ({
       ctx.fill();
       ctx.stroke();
 
-      // Etiquetas Radar
       ctx.textAlign = 'center';
-      profile.axes.forEach((ax, i) => {
-        const a = angleFor(i);
-        const lx = rCx + Math.cos(a) * (rMax + 34);
-        const ly = rCy + Math.sin(a) * (rMax + 34);
+      profile.axes8D.forEach((ax, i) => {
+        const a = angleFor8(i);
+        const lx = rCx + Math.cos(a) * (rMax + 42);
+        const ly = rCy + Math.sin(a) * (rMax + 36);
         ctx.fillStyle = '#e2e8f0';
-        ctx.font = 'bold 19px sans-serif';
-        ctx.fillText(`${ax.label} (${ax.score})`, lx, ly);
+        ctx.font = 'bold 17px sans-serif';
+        ctx.fillText(ax.shortLabel || ax.label, lx, ly);
+        ctx.fillStyle = '#f87171';
+        ctx.font = 'bold 16px monospace';
+        ctx.fillText(`${ax.score} (${ax.raw})`, lx, ly + 20);
       });
       ctx.textAlign = 'left';
 
-      // Columna derecha: Prioridad F-V y Marcas Clave
+      // Panel derecho: Prioridad F-V y Top Fortalezas/Oportunidades
       ctx.fillStyle = '#0f172a';
       ctx.strokeStyle = '#334155';
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.roundRect(560, 345, 460, 385, 20);
+      ctx.roundRect(600, 235, 420, 440, 20);
       ctx.fill();
       ctx.stroke();
 
       ctx.fillStyle = '#38bdf8';
-      ctx.font = 'bold 20px sans-serif';
-      ctx.fillText('PRIORIDAD DEL MESOCICLO', 590, 390);
+      ctx.font = 'bold 19px sans-serif';
+      ctx.fillText('PRIORIDAD DEL MESOCICLO', 628, 278);
       ctx.fillStyle = '#ffffff';
-      ctx.font = 'bold 30px sans-serif';
-      ctx.fillText(profile.fvProfile.label, 590, 430);
+      ctx.font = 'bold 28px sans-serif';
+      ctx.fillText(profile.fvProfile.label, 628, 316);
 
-      ctx.fillStyle = '#cbd5e1';
-      ctx.font = '20px sans-serif';
-      const marks = [
-        `Sentadilla: ${profile.lifts.backSquat ? `${profile.lifts.backSquat} kg` : '--'}`,
-        `Arranque: ${profile.lifts.snatch ? `${profile.lifts.snatch} kg` : '--'}`,
-        `Envión / Clean: ${profile.lifts.bestEnvion ? `${profile.lifts.bestEnvion} kg` : '--'}`,
-        `Salto CMJ: ${profile.lifts.bestCmj ? `${profile.lifts.bestCmj} cm (${profile.lifts.sayersWatts} W)` : '--'}`,
-        `Readiness 7d: ${profile.avgReadiness7d != null ? `${profile.avgReadiness7d}%` : '--'}`
-      ];
-      marks.forEach((m, idx) => {
-        ctx.fillText(`• ${m}`, 590, 485 + idx * 42);
+      ctx.fillStyle = '#34d399';
+      ctx.font = 'bold 18px sans-serif';
+      ctx.fillText('MAYORES FORTALEZAS 8D:', 628, 372);
+      ctx.fillStyle = '#e2e8f0';
+      ctx.font = '19px sans-serif';
+      profile.topStrengths.forEach((s, idx) => {
+        ctx.fillText(`• ${s.label}: ${s.score} pts (${s.raw})`, 628, 405 + idx * 32);
       });
+
+      ctx.fillStyle = '#fbbf24';
+      ctx.font = 'bold 18px sans-serif';
+      ctx.fillText('ÁREAS DE MEJORA PRIORITARIAS:', 628, 495);
+      ctx.fillStyle = '#e2e8f0';
+      ctx.font = '19px sans-serif';
+      profile.topOpportunities.forEach((o, idx) => {
+        ctx.fillText(`• ${o.label}: ${o.score} pts (${o.raw})`, 628, 528 + idx * 32);
+      });
+
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '18px sans-serif';
+      ctx.fillText(`Readiness 7d: ${profile.avgReadiness7d ?? '--'}% · ACWR: ${profile.acwr ?? '--'}`, 628, 635);
 
       // Ratios estructurales abajo
       ctx.fillStyle = '#f59e0b';
       ctx.font = 'bold 22px sans-serif';
-      ctx.fillText('RATIOS DE EQUILIBRIO ESTRUCTURAL', 60, 800);
+      ctx.fillText('RATIOS DE EQUILIBRIO ESTRUCTURAL', 60, 750);
 
       profile.ratios.forEach((r, idx) => {
-        const y = 845 + idx * 82;
+        const y = 790 + idx * 88;
         ctx.fillStyle = '#1e293b';
         ctx.beginPath();
-        ctx.roundRect(60, y, 960, 66, 14);
+        ctx.roundRect(60, y, 960, 72, 14);
         ctx.fill();
 
         ctx.fillStyle = '#ffffff';
         ctx.font = 'bold 22px sans-serif';
-        ctx.fillText(r.label, 86, y + 32);
+        ctx.fillText(r.label, 86, y + 34);
 
         ctx.fillStyle = '#94a3b8';
         ctx.font = '18px sans-serif';
-        ctx.fillText(`Óptimo: ${r.invertOptimal ? `< ${r.optMax}%` : `${r.optMin}–${r.optMax}%`}  ·  ${r.detail}`, 86, y + 54);
+        ctx.fillText(`Óptimo: ${r.invertOptimal ? `< ${r.optMax}%` : `${r.optMin}–${r.optMax}%`}  ·  ${r.detail}`, 86, y + 58);
 
         ctx.textAlign = 'right';
         ctx.fillStyle = r.value != null ? '#34d399' : '#64748b';
         ctx.font = 'bold 30px monospace';
-        ctx.fillText(r.value != null ? `${r.value}${r.unit}` : '--', 990, y + 43);
+        ctx.fillText(r.value != null ? `${r.value}${r.unit}` : '--', 990, y + 46);
         ctx.textAlign = 'left';
       });
 
-      // Pie
       ctx.fillStyle = '#64748b';
       ctx.font = '18px sans-serif';
-      ctx.fillText('Generado con Máxima Potencia · Ciencia del Entrenamiento y VBT', 60, 1305);
+      ctx.fillText('Generado con Máxima Potencia · Radiografía 8D & Ciencia del Entrenamiento', 60, 1375);
 
       const url = canvas.toDataURL('image/png');
       const a = document.createElement('a');
       a.href = url;
-      a.download = `Ficha_${String(athlete.name || 'Atleta').replace(/\s+/g, '_')}.png`;
+      a.download = `Ficha_8D_${String(athlete.name || 'Atleta').replace(/\s+/g, '_')}.png`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
@@ -582,7 +622,7 @@ export const AthleteProfileSummary = ({
 
   return (
     <div className="space-y-6">
-      {/* 1. Banner de Estado Actual + Botón Descargar Ficha PNG */}
+      {/* 1. Banner de Estado Actual + Descarga Ficha 8D PNG */}
       <div className={`p-4 sm:p-5 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${bannerToneClasses}`}>
         <div className="flex items-start gap-3">
           <div className="p-2.5 rounded-xl bg-slate-950/60 border border-white/10 shrink-0">
@@ -602,6 +642,11 @@ export const AthleteProfileSummary = ({
               <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase bg-slate-950/70 border border-white/15">
                 {profile.statusBanner.badge}
               </span>
+              {profile.perf.ageInfo?.bonusPct > 0 && (
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/20 border border-amber-500/40 text-amber-300">
+                  {profile.perf.ageInfo.category} (+{profile.perf.ageInfo.bonusPct}% Factor Edad)
+                </span>
+              )}
             </div>
             <p className="text-xs opacity-90 mt-1 leading-relaxed">{profile.statusBanner.desc}</p>
           </div>
@@ -614,56 +659,69 @@ export const AthleteProfileSummary = ({
           className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-white hover:bg-slate-100 text-slate-950 text-xs font-black shadow-lg shrink-0 transition-all"
         >
           <Download className="w-4 h-4" />
-          <span>{exporting ? 'Generando...' : 'Descargar Ficha PNG'}</span>
+          <span>{exporting ? 'Generando...' : 'Descargar Ficha 8D'}</span>
         </button>
       </div>
 
-      {/* 2. Radar Biométrico + Semáforo Fuerza-Velocidad */}
+      {/* 2. Radar 8D Octagonal Interactivo + Semáforo Fuerza-Velocidad + Fortalezas/Debilidades */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        {/* Radar Biométrico (5 columnas) */}
-        <div className="lg:col-span-5 bg-slate-900 border border-slate-800 rounded-2xl p-5 flex flex-col justify-between space-y-3">
-          <div className="flex items-center justify-between gap-2">
+        {/* Radar 8D Octagonal (6 columnas) */}
+        <div className="lg:col-span-6 bg-slate-900 border border-slate-800 rounded-2xl p-5 flex flex-col justify-between space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h4 className="text-sm font-black text-white flex items-center gap-2">
                 <Compass className="w-4 h-4 text-red-400" />
-                <span>Radar Biométrico</span>
+                <span>Radar Integral 8D (8 Dimensiones)</span>
               </h4>
               <p className="text-[11px] text-slate-400">
-                Índice Global: <strong className="text-white font-mono">{profile.overallScore}/100</strong>
+                Índice Global 8D: <strong className="text-white font-mono">{profile.overallScore}/100 pts</strong>
+                {profile.perf.iwfCategory ? ` · Cat. ${profile.perf.iwfCategory}` : ''}
               </p>
             </div>
-            {teamAvgAxes && (
-              <button
-                type="button"
-                onClick={() => setCompareWithTeam(prev => !prev)}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[10px] font-bold border transition-colors ${
-                  compareWithTeam
-                    ? 'bg-sky-600/20 border-sky-500/40 text-sky-300'
-                    : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-white'
-                }`}
-              >
-                <Users className="w-3 h-3" />
-                <span>{compareWithTeam ? 'vs. Equipo ON' : 'vs. Equipo'}</span>
-              </button>
-            )}
+
+            {/* Selector de capa comparativa (Equipo / Hace 90d / Base Inicial / Solo atleta) */}
+            <div className="flex flex-wrap items-center gap-1 bg-slate-950 p-1 rounded-xl border border-slate-800 text-[10px] font-bold">
+              {[
+                { id: 'team', label: 'vs. Equipo', available: Boolean(teamAvg8D) },
+                { id: 'd90', label: 'vs. 90d', available: Boolean(profile.perf.radarSnapshots?.d90?.hasData) },
+                { id: 'initial', label: 'vs. Inicio', available: Boolean(profile.perf.radarSnapshots?.initial?.hasData) },
+                { id: 'none', label: 'Solo', available: true }
+              ]
+                .filter(opt => opt.available)
+                .map(opt => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setOverlayMode(opt.id)}
+                    className={`px-2 py-1 rounded-lg transition-colors ${
+                      overlayMode === opt.id
+                        ? 'bg-sky-600 text-white'
+                        : 'text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+            </div>
           </div>
 
           <div className="flex justify-center">
-            <svg viewBox="0 0 300 296" className="w-full max-w-[300px] h-auto select-none">
-              {/* Anillos de referencia 25 / 50 / 75 / 100 */}
+            <svg viewBox="0 0 350 330" className="w-full max-w-[360px] h-auto select-none">
+              {/* Octágonos de referencia 25 / 50 / 75 / 100 */}
               {[25, 50, 75, 100].map(lvl => (
                 <polygon
                   key={lvl}
-                  points={polygonStr([lvl, lvl, lvl, lvl, lvl])}
+                  points={polygonStr8(Array(8).fill(lvl))}
                   fill="none"
                   stroke="#334155"
-                  strokeOpacity={lvl === 100 ? 0.7 : 0.4}
+                  strokeOpacity={lvl === 100 ? 0.75 : 0.4}
                   strokeWidth={lvl === 100 ? 1.2 : 0.8}
                 />
               ))}
-              {/* Ejes radiales */}
-              {profile.axes.map((ax, i) => {
-                const [x, y] = pointFor(i, 100);
+
+              {/* 8 Ejes radiales */}
+              {profile.axes8D.map((ax, i) => {
+                const [x, y] = pointFor8(i, 100);
                 return (
                   <line
                     key={ax.key}
@@ -678,60 +736,60 @@ export const AthleteProfileSummary = ({
                 );
               })}
 
-              {/* Polígono promedio del equipo */}
-              {compareWithTeam && teamAvgAxes && (
+              {/* Polígono comparativo */}
+              {comparisonLayer && (
                 <polygon
-                  points={polygonStr(teamAvgAxes)}
-                  fill="rgba(56, 189, 248, 0.14)"
-                  stroke="#38bdf8"
-                  strokeWidth="1.6"
+                  points={polygonStr8(comparisonLayer.scores)}
+                  fill={`${comparisonLayer.color}22`}
+                  stroke={comparisonLayer.color}
+                  strokeWidth="1.7"
                   strokeDasharray="4 3"
                 />
               )}
 
-              {/* Polígono del atleta */}
+              {/* Polígono actual del atleta */}
               <polygon
-                points={polygonStr(profile.axes.map(a => a.score))}
+                points={polygonStr8(profile.axes8D.map(a => a.score))}
                 fill="rgba(239, 68, 68, 0.28)"
                 stroke="#ef4444"
                 strokeWidth="2.4"
               />
 
-              {/* Puntos vértice del atleta */}
-              {profile.axes.map((ax, i) => {
-                const [x, y] = pointFor(i, ax.score);
+              {/* Puntos vértice */}
+              {profile.axes8D.map((ax, i) => {
+                const [x, y] = pointFor8(i, ax.score);
                 return (
-                  <circle key={ax.key} cx={x} cy={y} r="4" fill="#f87171" stroke="#020617" strokeWidth="1.5" />
+                  <circle key={ax.key} cx={x} cy={y} r="3.8" fill="#f87171" stroke="#020617" strokeWidth="1.4" />
                 );
               })}
 
-              {/* Etiquetas exteriores */}
-              {profile.axes.map((ax, i) => {
-                const a = angleFor(i);
-                const lx = cx + Math.cos(a) * (maxR + 26);
+              {/* Etiquetas de los 8 ejes */}
+              {profile.axes8D.map((ax, i) => {
+                const a = angleFor8(i);
+                const lx = cx + Math.cos(a) * (maxR + 30);
                 const ly = cy + Math.sin(a) * (maxR + 24);
                 return (
-                  <g key={`lbl_${ax.key}`}>
+                  <g key={`lbl8_${ax.key}`}>
                     <text
                       x={lx}
                       y={ly}
                       textAnchor="middle"
                       fill="#e2e8f0"
-                      fontSize="10"
+                      fontSize="9.2"
                       fontWeight="700"
                     >
-                      {ax.label}
+                      {ax.shortLabel || ax.label}
                     </text>
                     <text
                       x={lx}
-                      y={ly + 12}
+                      y={ly + 11}
                       textAnchor="middle"
                       fill="#f87171"
-                      fontSize="9.5"
+                      fontSize="8.8"
                       fontWeight="800"
                       fontFamily="monospace"
                     >
-                      {ax.score} · {ax.sub}
+                      {ax.score} · {ax.raw}
                     </text>
                   </g>
                 );
@@ -739,27 +797,34 @@ export const AthleteProfileSummary = ({
             </svg>
           </div>
 
-          <div className="flex items-center justify-center gap-4 text-[10px] text-slate-400">
+          <div className="flex flex-wrap items-center justify-center gap-4 text-[10px] text-slate-400">
             <span className="inline-flex items-center gap-1.5">
               <span className="w-2.5 h-2.5 rounded-full bg-red-500" />
-              <span>{athlete.name}</span>
+              <span>{athlete.name} ({profile.overallScore} pts)</span>
             </span>
-            {compareWithTeam && teamAvgAxes && (
+            {comparisonLayer && (
               <span className="inline-flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-full bg-sky-400" />
-                <span>Promedio del Equipo</span>
+                <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: comparisonLayer.color }} />
+                <span>
+                  {comparisonLayer.label}
+                  {comparisonLayer.delta != null && (
+                    <strong className={comparisonLayer.delta >= 0 ? 'text-emerald-400 ml-1' : 'text-amber-400 ml-1'}>
+                      ({comparisonLayer.delta >= 0 ? '+' : ''}{comparisonLayer.delta} pts)
+                    </strong>
+                  )}
+                </span>
               </span>
             )}
           </div>
         </div>
 
-        {/* Semáforo de Prioridad del Mesociclo (7 columnas) */}
-        <div className="lg:col-span-7 bg-slate-900 border border-slate-800 rounded-2xl p-5 flex flex-col justify-between space-y-4">
+        {/* Columna derecha: Semáforo F-V + Top Fortalezas y Áreas de Mejora 8D (6 columnas) */}
+        <div className="lg:col-span-6 bg-slate-900 border border-slate-800 rounded-2xl p-5 flex flex-col justify-between space-y-4">
           <div className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h4 className="text-sm font-black text-white flex items-center gap-2">
                 <Target className="w-4 h-4 text-amber-400" />
-                <span>Prioridad del Mesociclo (Espectro Fuerza ↔ Velocidad)</span>
+                <span>Prioridad del Mesociclo (Fuerza ↔ Velocidad)</span>
               </h4>
               <span className={`px-2.5 py-1 rounded-full text-[11px] font-black border ${
                 profile.fvProfile.tone === 'emerald'
@@ -772,8 +837,7 @@ export const AthleteProfileSummary = ({
               </span>
             </div>
 
-            {/* Barra visual de espectro con aguja */}
-            <div className="pt-2 pb-1">
+            <div className="pt-1.5 pb-1">
               <div className="relative h-3.5 rounded-full bg-gradient-to-r from-amber-500 via-emerald-500 to-sky-500 overflow-visible">
                 <div
                   className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-5 h-5 rounded-full bg-white border-4 border-slate-950 shadow-lg transition-all duration-300"
@@ -781,74 +845,116 @@ export const AthleteProfileSummary = ({
                 />
               </div>
               <div className="flex justify-between text-[10px] font-bold uppercase text-slate-400 mt-2">
-                <span className="text-amber-400">Falta Fuerza Base</span>
+                <span className="text-amber-400">Falta Fuerza Base ({profile.strengthAvg})</span>
                 <span className="text-emerald-400">Equilibrado</span>
-                <span className="text-sky-400">Falta Velocidad / DLP</span>
+                <span className="text-sky-400">Falta DLP/Salto ({profile.speedPowerAvg})</span>
               </div>
             </div>
 
             <p className="text-xs text-slate-300 leading-relaxed bg-slate-950/70 border border-slate-800 rounded-xl p-3">
               {profile.fvProfile.summary}
             </p>
+          </div>
 
-            <div className="space-y-1.5">
-              <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 block">
-                Recomendaciones Clave para Este Ciclo:
+          {/* Fortalezas vs Áreas de Mejora desde los 8 ejes */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="p-3 rounded-xl bg-emerald-950/20 border border-emerald-500/30 space-y-1.5">
+              <span className="text-[10px] font-black uppercase text-emerald-400 flex items-center gap-1">
+                <ArrowUpRight className="w-3.5 h-3.5" />
+                <span>Mayores Fortalezas 8D</span>
               </span>
-              {profile.fvProfile.actions.map((act, idx) => (
-                <div key={idx} className="flex items-start gap-2 text-xs text-slate-200 bg-slate-950/50 border border-slate-800/80 rounded-xl px-3 py-2">
-                  <Zap className="w-3.5 h-3.5 text-amber-400 shrink-0 mt-0.5" />
-                  <span>{act}</span>
+              {profile.topStrengths.length > 0 ? profile.topStrengths.map(s => (
+                <div key={s.key} className="flex items-center justify-between text-xs">
+                  <span className="text-slate-200 font-semibold truncate">{s.label}</span>
+                  <span className="font-mono font-black text-emerald-400">{s.score} pts</span>
                 </div>
-              ))}
+              )) : <span className="text-[11px] text-slate-500">Registra marcas para calcular</span>}
+            </div>
+
+            <div className="p-3 rounded-xl bg-amber-950/20 border border-amber-500/30 space-y-1.5">
+              <span className="text-[10px] font-black uppercase text-amber-400 flex items-center gap-1">
+                <ArrowDownRight className="w-3.5 h-3.5" />
+                <span>Prioridad de Mejora 8D</span>
+              </span>
+              {profile.topOpportunities.length > 0 ? profile.topOpportunities.map(o => (
+                <div key={o.key} className="flex items-center justify-between text-xs">
+                  <span className="text-slate-200 font-semibold truncate">{o.label}</span>
+                  <span className="font-mono font-black text-amber-400">{o.score} pts</span>
+                </div>
+              )) : <span className="text-[11px] text-slate-500">Registra marcas para calcular</span>}
             </div>
           </div>
 
-          {/* KPIs rápidos del atleta */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-2 border-t border-slate-800">
-            <div className="p-2.5 rounded-xl bg-slate-950 border border-slate-800">
-              <span className="text-[10px] uppercase font-bold text-slate-400 block">Sentadilla</span>
-              <span className="text-sm font-mono font-black text-white">
-                {profile.lifts.backSquat ? `${profile.lifts.backSquat} kg` : '--'}
-              </span>
-            </div>
-            <div className="p-2.5 rounded-xl bg-slate-950 border border-slate-800">
-              <span className="text-[10px] uppercase font-bold text-slate-400 block">Arranque / Envión</span>
-              <span className="text-sm font-mono font-black text-amber-400">
-                {profile.lifts.snatch || '--'} / {profile.lifts.bestEnvion || '--'} kg
-              </span>
-            </div>
-            <div className="p-2.5 rounded-xl bg-slate-950 border border-slate-800">
-              <span className="text-[10px] uppercase font-bold text-slate-400 block">Mejor CMJ</span>
-              <span className="text-sm font-mono font-black text-emerald-400">
-                {profile.lifts.bestCmj ? `${profile.lifts.bestCmj} cm` : '--'}
-              </span>
-            </div>
-            <div className="p-2.5 rounded-xl bg-slate-950 border border-slate-800">
-              <span className="text-[10px] uppercase font-bold text-slate-400 block">Readiness · ACWR</span>
-              <span className="text-sm font-mono font-black text-sky-400">
-                {profile.avgReadiness7d != null ? `${profile.avgReadiness7d}%` : '--'} · {profile.acwr ?? '--'}
-              </span>
-            </div>
+          <div className="space-y-1.5">
+            {profile.fvProfile.actions.map((act, idx) => (
+              <div key={idx} className="flex items-start gap-2 text-xs text-slate-200 bg-slate-950/50 border border-slate-800/80 rounded-xl px-3 py-2">
+                <Zap className="w-3.5 h-3.5 text-amber-400 shrink-0 mt-0.5" />
+                <span>{act}</span>
+              </div>
+            ))}
           </div>
         </div>
       </div>
 
-      {/* 3. Ratios de Equilibrio Estructural (Fugas Técnicas y de Fuerza) */}
-      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h4 className="text-sm font-black text-white flex items-center gap-2">
-              <Scale className="w-4 h-4 text-emerald-400" />
-              <span>Ratios de Equilibrio Estructural</span>
-            </h4>
-            <p className="text-[11px] text-slate-400 mt-0.5">
-              La franja verde indica el rango científico óptimo. Permite detectar al instante fugas técnicas, de fuerza o asimetrías.
-            </p>
+      {/* 3. Motor de Conclusiones Cruzadas (entrelaza 8D + Fuerza + DLP + VBT + Saltos + Wellness + Plateau) */}
+      {profile.crossConclusions.length > 0 && (
+        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3.5">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h4 className="text-sm font-black text-white flex items-center gap-2">
+                <Brain className="w-4 h-4 text-sky-400" />
+                <span>Conclusiones Científicas Cruzadas (Todos los Módulos)</span>
+              </h4>
+              <p className="text-[11px] text-slate-400 mt-0.5">
+                Entrelaza automáticamente 1RM, 8D, Velocidad VBT, Saltos (CMJ/SJ/DJ), Asimetrías, Wellness y ACWR.
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {profile.crossConclusions.map((c, idx) => {
+              const borderClass =
+                c.tone === 'red'
+                  ? 'border-red-500/35 bg-red-950/20'
+                  : c.tone === 'amber'
+                  ? 'border-amber-500/35 bg-amber-950/20'
+                  : c.tone === 'emerald'
+                  ? 'border-emerald-500/35 bg-emerald-950/20'
+                  : 'border-sky-500/35 bg-sky-950/20';
+              const badgeColor =
+                c.tone === 'red'
+                  ? 'text-red-300'
+                  : c.tone === 'amber'
+                  ? 'text-amber-300'
+                  : c.tone === 'emerald'
+                  ? 'text-emerald-300'
+                  : 'text-sky-300';
+              return (
+                <div key={idx} className={`p-3.5 rounded-xl border space-y-1 ${borderClass}`}>
+                  <span className={`text-[10px] font-black uppercase tracking-wider block ${badgeColor}`}>
+                    {c.category}
+                  </span>
+                  <p className="text-xs text-slate-200 leading-relaxed">{c.text}</p>
+                </div>
+              );
+            })}
           </div>
         </div>
+      )}
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+      {/* 4. Ratios de Equilibrio Estructural (6 ratios clave) */}
+      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
+        <div>
+          <h4 className="text-sm font-black text-white flex items-center gap-2">
+            <Scale className="w-4 h-4 text-emerald-400" />
+            <span>Ratios de Equilibrio Estructural</span>
+          </h4>
+          <p className="text-[11px] text-slate-400 mt-0.5">
+            La franja verde indica el rango científico óptimo. Detecta al instante fugas técnicas, de fuerza o asimetrías.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
           {profile.ratios.map(r => {
             const hasVal = r.value != null;
             const inOptimal = hasVal && (
@@ -862,11 +968,11 @@ export const AthleteProfileSummary = ({
             return (
               <div key={r.id} className="p-3.5 rounded-xl bg-slate-950/80 border border-slate-800 space-y-2">
                 <div className="flex items-center justify-between gap-2">
-                  <div>
-                    <span className="text-xs font-black text-white block">{r.label}</span>
-                    <span className="text-[10px] text-slate-400">{r.detail}</span>
+                  <div className="min-w-0">
+                    <span className="text-xs font-black text-white block truncate">{r.label}</span>
+                    <span className="text-[10px] text-slate-400 block truncate">{r.detail}</span>
                   </div>
-                  <div className="text-right">
+                  <div className="text-right shrink-0">
                     <span className={`text-base font-mono font-black ${
                       !hasVal ? 'text-slate-600' : inOptimal ? 'text-emerald-400' : 'text-amber-400'
                     }`}>
@@ -878,7 +984,6 @@ export const AthleteProfileSummary = ({
                   </div>
                 </div>
 
-                {/* Barra con zona verde óptima */}
                 <div className="relative h-2.5 rounded-full bg-slate-800 overflow-hidden">
                   <div
                     className="absolute top-0 bottom-0 bg-emerald-500/35 border-x border-emerald-400/70"
@@ -908,6 +1013,31 @@ export const AthleteProfileSummary = ({
           })}
         </div>
       </div>
+
+      {/* 5. Top Progresiones Históricas del Atleta */}
+      {Array.isArray(profile.perf.progressions) && profile.perf.progressions.length > 0 && (
+        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3">
+          <h4 className="text-sm font-black text-white flex items-center gap-2">
+            <TrendingUp className="w-4 h-4 text-emerald-400" />
+            <span>Mayor Progresión Histórica Registrada</span>
+          </h4>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+            {profile.perf.progressions.map(pr => (
+              <div key={pr.exercise} className="p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-1">
+                <span className="text-[11px] font-bold text-white block truncate" title={pr.exercise}>
+                  {pr.exercise}
+                </span>
+                <div className="flex items-baseline justify-between font-mono">
+                  <span className="text-[11px] text-slate-400">{pr.initial} → <strong className="text-white">{pr.current} kg</strong></span>
+                  <span className={`text-xs font-black ${pr.increasePct > 0 ? 'text-emerald-400' : 'text-slate-400'}`}>
+                    {pr.increasePct > 0 ? `+${pr.increasePct}%` : `${pr.increasePct}%`}
+                  </span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 };
