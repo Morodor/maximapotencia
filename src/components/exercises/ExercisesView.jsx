@@ -18,6 +18,14 @@ import {
   Info
 } from 'lucide-react';
 
+const CATEGORY_ORDER = [
+  'DLP (Derivados del Levantamiento Olímpico)',
+  'Ley de Hill (Fuerza)',
+  'Ley de Hill — Máquinas y Poleas',
+  'Balístico Explosivo',
+  'Core, Estabilidad y Prevención'
+];
+
 const CATEGORY_SHORT_LABELS = {
   'Balístico Explosivo': 'Balístico Explosivo',
   'DLP (Derivados del Levantamiento Olímpico)': 'DLP (Olímpico)',
@@ -61,7 +69,17 @@ export const ExercisesView = () => {
     description: ''
   });
 
-  const categories = useMemo(() => Object.keys(exercises || {}), [exercises]);
+  const categories = useMemo(() => {
+    const keys = Object.keys(exercises || {});
+    return keys.sort((a, b) => {
+      const ia = CATEGORY_ORDER.indexOf(a);
+      const ib = CATEGORY_ORDER.indexOf(b);
+      if (ia !== -1 && ib !== -1) return ia - ib;
+      if (ia !== -1) return -1;
+      if (ib !== -1) return 1;
+      return a.localeCompare(b, 'es');
+    });
+  }, [exercises]);
 
   // Si la categoría activa desaparece tras borrar/filtrar, limpiar selección
   useEffect(() => {
@@ -252,11 +270,20 @@ export const ExercisesView = () => {
           )}
         </div>
 
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
-          {categories.map((category) => {
+        <div className={`grid grid-cols-2 gap-2.5 ${
+          categories.length === 5
+            ? 'lg:grid-cols-5'
+            : categories.length === 6
+              ? 'lg:grid-cols-3 xl:grid-cols-6'
+              : categories.length === 3
+                ? 'lg:grid-cols-3'
+                : 'lg:grid-cols-4'
+        }`}>
+          {categories.map((category, idx) => {
             const count = (exercises[category] || []).length;
             const isActive = !searchTerm && selectedCategory === category;
             const shortLabel = CATEGORY_SHORT_LABELS[category] || category;
+            const isLastOddMobile = categories.length % 2 === 1 && idx === categories.length - 1;
 
             return (
               <button
@@ -266,7 +293,9 @@ export const ExercisesView = () => {
                   setSearchTerm('');
                   setSelectedCategory(prev => (prev === category ? null : category));
                 }}
-                className={`text-left p-3.5 rounded-2xl border transition-all active:scale-98 flex items-center justify-between gap-2 shadow-sm ${
+                className={`text-left p-3.5 rounded-2xl border transition-all active:scale-98 flex items-center justify-between gap-2 shadow-sm cursor-pointer ${
+                  isLastOddMobile ? 'col-span-2 lg:col-span-1' : ''
+                } ${
                   isActive
                     ? 'bg-red-600 border-red-500 text-white shadow-lg shadow-red-950/40'
                     : 'bg-slate-900 border-slate-800 hover:border-slate-700 text-slate-200 hover:bg-slate-800/70'
