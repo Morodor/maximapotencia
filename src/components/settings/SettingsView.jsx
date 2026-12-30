@@ -35,6 +35,7 @@ import {
 import { CoachManagementModal } from '../coaches/CoachManagementModal';
 import { GoogleIcon } from '../auth/AuthModal';
 import { UserAvatar } from '../common/UserAvatar';
+import { IOSInstallGuideModal, isIOSDevice, isPWAStandalone } from '../common/IOSInstallGuideModal';
 import { DEFAULT_APK_URL, CURRENT_APP_VERSION, reloadWebApp, triggerLatestApkDownload } from '../../utils/updateManager';
 import { getSuiteConfig, saveSuiteConfig, checkSpeedTrackerInstalled, launchSpeedTracker } from '../../utils/suiteLauncher';
 import { CUSTOM_THEME_PRESETS, suggestHarmonizedSurface } from '../../utils/customThemeEngine';
@@ -117,6 +118,7 @@ export const SettingsView = () => {
 
   const [inputGymId, setInputGymId] = useState(activeGymId || '');
   const [showNewGymForm, setShowNewGymForm] = useState(false);
+  const [showIOSGuide, setShowIOSGuide] = useState(false);
   const [newGymName, setNewGymName] = useState('');
   const [newGymDesc, setNewGymDesc] = useState('');
 
@@ -1329,35 +1331,68 @@ export const SettingsView = () => {
         {/* Tarjeta Oficial para Compartir y Descargar la App (Visible en Web y Móvil) */}
         {(() => {
           const isNative = Capacitor.isNativePlatform();
+          const isIOS = isIOSDevice();
+          const isStandalone = isPWAStandalone();
           const apkUrl = DEFAULT_APK_URL;
           const webUrl = 'https://maximapotencia.web.app';
           const latestVer = appUpdateInfo?.latestVersion || currentAppVersion;
-          const waShareText = `Máxima Potencia Pro v${latestVer}\nDescargar App Android (.apk): ${apkUrl}\nVersión Web: ${webUrl}`;
+          const waShareText = `Máxima Potencia Pro v${latestVer}\nAndroid (.apk): ${apkUrl}\niPhone (abrir en Safari y Agregar a inicio): ${webUrl}`;
 
           return (
-            <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-emerald-950/35 via-slate-950/80 to-slate-900 border border-emerald-500/35 space-y-3">
+            <div className={`p-4 sm:p-5 rounded-2xl border space-y-3 ${
+              !isNative && isIOS
+                ? 'bg-gradient-to-r from-sky-950/35 via-slate-950/80 to-slate-900 border-sky-500/35'
+                : 'bg-gradient-to-r from-emerald-950/35 via-slate-950/80 to-slate-900 border-emerald-500/35'
+            }`}>
               <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                 <div className="flex items-start gap-3">
-                  <div className="w-11 h-11 rounded-2xl bg-emerald-500/20 border border-emerald-500/40 text-emerald-400 flex items-center justify-center shrink-0">
+                  <div className={`w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 border ${
+                    !isNative && isIOS
+                      ? 'bg-sky-500/20 border-sky-500/40 text-sky-400'
+                      : 'bg-emerald-500/20 border-emerald-500/40 text-emerald-400'
+                  }`}>
                     <Smartphone className="w-6 h-6" />
                   </div>
                   <div>
                     <div className="flex items-center gap-2 flex-wrap">
                       <h4 className="text-sm font-extrabold text-white">
-                        {isNative ? 'Compartir App Oficial (APK & Web)' : 'App Oficial para Android (.apk)'}
+                        {isNative
+                          ? 'Compartir App Oficial (Android & iPhone)'
+                          : isIOS
+                            ? 'App Oficial para iPhone / iPad'
+                            : 'App Oficial para Android (.apk)'}
                       </h4>
-                      <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-                        v{latestVer} • ~5 MB
+                      <span className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-full border ${
+                        !isNative && isIOS
+                          ? 'bg-sky-500/20 text-sky-300 border-sky-500/30'
+                          : 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30'
+                      }`}>
+                        v{latestVer}{!isIOS ? ' • ~7 MB' : ' • PWA iOS'}
                       </span>
                     </div>
                     <p className="text-xs text-slate-400 mt-1 leading-relaxed">
-                      Comparte el enlace directo de descarga del instalador Android (.apk) o el acceso Web con tus atletas y entrenadores.
+                      {!isNative && isIOS
+                        ? (isStandalone
+                            ? 'Ya estás usando Máxima Potencia instalada en tu pantalla de inicio con actualizaciones automáticas.'
+                            : 'En iPhone no se descarga APK: agrégala desde Safari a tu Pantalla de Inicio para usarla a pantalla completa.')
+                        : 'Comparte el enlace directo de descarga del instalador Android (.apk) o el acceso Web para iPhone con tus atletas.'}
                     </p>
                   </div>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2 shrink-0">
-                  {!isNative && (
+                  {!isNative && isIOS && !isStandalone && (
+                    <button
+                      type="button"
+                      onClick={() => setShowIOSGuide(true)}
+                      className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-extrabold shadow-lg shadow-sky-950/40 transition-all active:scale-95 cursor-pointer"
+                    >
+                      <Smartphone className="w-4 h-4" />
+                      <span>Instalar en iPhone</span>
+                    </button>
+                  )}
+
+                  {!isNative && !isIOS && (
                     <button
                       type="button"
                       onClick={triggerLatestApkDownload}
@@ -1823,6 +1858,10 @@ export const SettingsView = () => {
       <CoachManagementModal
         isOpen={isManageCoachesOpen}
         onClose={() => setIsManageCoachesOpen(false)}
+      />
+      <IOSInstallGuideModal
+        isOpen={showIOSGuide}
+        onClose={() => setShowIOSGuide(false)}
       />
     </div>
   );

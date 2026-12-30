@@ -9,6 +9,7 @@ import { FloatingTimer } from './components/common/FloatingTimer';
 import { UpdateBanner } from './components/system/UpdateBanner';
 import { UpdateModal } from './components/system/UpdateModal';
 import { AnnouncementBanner } from './components/system/AnnouncementBanner';
+import { IOSInstallBanner } from './components/common/IOSInstallGuideModal';
 import { JoinGymOnboardingModal } from './components/gym/JoinGymOnboardingModal';
 import { GymInviteModal } from './components/gym/GymInviteModal';
 import { PendingJoinRequestsModal } from './components/gym/PendingJoinRequestsModal';
@@ -150,6 +151,9 @@ const MainContent = () => {
       >
         {/* Banner de Actualización Disponible */}
         <UpdateBanner />
+
+        {/* Banner de Instalación PWA para iPhone / iPad en navegador */}
+        <IOSInstallBanner variant="banner" />
 
         {/* Banner de Comunicado Comunitario */}
         <AnnouncementBanner />

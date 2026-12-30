@@ -13,7 +13,7 @@ import {
 import { useApp } from '../../context/AppContext';
 import { AuthModal, GoogleIcon } from './AuthModal';
 import { triggerLatestApkDownload } from '../../utils/updateManager';
-import { IOSInstallGuideModal, isIOSDevice, isPWAStandalone } from '../common/IOSInstallGuideModal';
+import { IOSInstallGuideModal, IOSInstallBanner, isIOSDevice, isPWAStandalone } from '../common/IOSInstallGuideModal';
 import { registeredGymsRef, getDocs } from '../../config/firebase';
 
 export const WelcomeAuthGate = () => {
@@ -104,6 +104,9 @@ export const WelcomeAuthGate = () => {
     <div className="min-h-screen w-full bg-slate-950 text-slate-100 flex flex-col items-center justify-center p-4 sm:p-6 relative overflow-y-auto">
       {/* Fondo sutil radial */}
       <div className="pointer-events-none fixed inset-0 bg-[radial-gradient(ellipse_at_top,rgba(220,38,38,0.16),transparent_60%)]" />
+
+      {/* Aviso automático de instalación en Pantalla de Inicio para iPhone / iPad */}
+      <IOSInstallBanner variant="card" />
 
       <div className="relative z-10 w-full max-w-md rounded-3xl bg-slate-900/95 border border-slate-800 shadow-2xl overflow-hidden">
         {/* Cabecera con logo */}
