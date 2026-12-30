@@ -12,7 +12,9 @@ import {
   Zap,
   Target,
   Award,
-  ArrowUpRight
+  ArrowUpRight,
+  Plus,
+  ChevronUp
 } from 'lucide-react';
 
 export const JumpAssessmentPanel = () => {
@@ -49,6 +51,7 @@ export const JumpAssessmentPanel = () => {
   const [horizontalDistanceCm, setHorizontalDistanceCm] = useState('');
   const [notes, setNotes] = useState('');
   const [saving, setSaving] = useState(false);
+  const [showManualForm, setShowManualForm] = useState(false);
 
   const chartCanvasRef = useRef(null);
   const chartInstanceRef = useRef(null);
@@ -277,6 +280,7 @@ export const JumpAssessmentPanel = () => {
         setBlockReachCm('');
         setHorizontalDistanceCm('');
         setNotes('');
+        setShowManualForm(false);
       }
     } finally {
       setSaving(false);
@@ -286,189 +290,206 @@ export const JumpAssessmentPanel = () => {
   const canEditSelected = isStaffInActiveGym || Boolean(linkedAthlete && linkedAthlete.id === selectedAthleteId);
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-150">
-      {/* Formulario + KPIs Científicos en Vivo (apilados para evitar columnas angostas dentro del panel derecho) */}
-      <div className="space-y-5">
-        <form
-          onSubmit={handleSaveJump}
-          className="bg-slate-900 border border-slate-800 rounded-3xl p-5 sm:p-6 shadow-xl space-y-4"
-        >
-          <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-800">
-            <div>
-              <h4 className="text-base font-black text-white flex items-center gap-2">
-                <ArrowUpRight className="w-5 h-5 text-emerald-400" />
-                <span>Evaluación de Saltos & Vóleibol</span>
-              </h4>
-              <p className="text-xs text-slate-400">
-                Registra CMJ, Squat Jump, Abalakov, Drop Jump (RSI) y alcances en cancha.
-              </p>
-            </div>
+    <div className="space-y-5 animate-in fade-in duration-150">
+      {/* Cabecera Resumen de Saltos del Atleta + KPIs Científicos + Transferencia Fuerza → Salto */}
+      <div className="bg-slate-900 border border-slate-800 rounded-3xl p-5 sm:p-6 shadow-xl space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-800">
+          <div>
+            <h4 className="text-base font-black text-white flex items-center gap-2">
+              <Zap className="w-5 h-5 text-amber-400" />
+              <span>Resumen de Saltos & Perfil Biométrico</span>
+            </h4>
+            <p className="text-xs text-slate-400">
+              Consolidado automático de CMJ, SJ, Abalakov, Drop Jump (RSI) y transferencia de fuerza.
+            </p>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Atleta</label>
-              <select
-                value={selectedAthleteId}
-                onChange={e => setSelectedAthleteId(e.target.value)}
-                disabled={!isStaffInActiveGym}
-                className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs font-bold text-white"
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              value={selectedAthleteId}
+              onChange={e => setSelectedAthleteId(e.target.value)}
+              disabled={!isStaffInActiveGym}
+              className="bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 text-xs font-bold text-white"
+            >
+              {selectableAthletes.map(a => (
+                <option key={a.id} value={a.id}>
+                  {a.name} ({a.weight ? `${a.weight} kg` : '75 kg est.'})
+                </option>
+              ))}
+            </select>
+
+            {canEditSelected && (
+              <button
+                type="button"
+                onClick={() => setShowManualForm(prev => !prev)}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors ${
+                  showManualForm
+                    ? 'bg-slate-800 border-slate-700 text-slate-200'
+                    : 'bg-emerald-600/20 hover:bg-emerald-600/30 border-emerald-500/40 text-emerald-300'
+                }`}
               >
-                {selectableAthletes.map(a => (
-                  <option key={a.id} value={a.id}>
-                    {a.name} ({a.weight ? `${a.weight} kg` : '75 kg est.'})
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Fecha del Test</label>
+                {showManualForm ? <ChevronUp className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
+                <span>{showManualForm ? 'Ocultar ingreso' : 'Ingreso Manual'}</span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Formulario Manual Plegable (opcional para alfombra de contacto / Vertec) */}
+        {showManualForm && (
+          <form
+            onSubmit={handleSaveJump}
+            className="bg-slate-950/70 border border-slate-800 rounded-2xl p-4 space-y-3.5"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-black text-emerald-400 flex items-center gap-1.5">
+                <ArrowUpRight className="w-4 h-4" />
+                <span>Ingreso Manual de Test de Saltos (Alfombra / Vertec)</span>
+              </span>
               <input
                 type="date"
                 value={date}
                 onChange={e => setDate(e.target.value)}
-                className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white"
+                className="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1 text-xs text-white font-mono"
               />
             </div>
-          </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-            <div>
-              <label className="block text-[10px] font-bold text-amber-400 uppercase mb-1">CMJ (cm)</label>
-              <input
-                type="number"
-                step="0.1"
-                min="0"
-                value={cmjCm}
-                onChange={e => setCmjCm(e.target.value)}
-                placeholder="Ej. 46.5"
-                className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs font-mono font-bold text-white"
-              />
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+              <div>
+                <label className="block text-[10px] font-bold text-amber-400 uppercase mb-1">CMJ (cm)</label>
+                <input
+                  type="number"
+                  step="0.1"
+                  min="0"
+                  value={cmjCm}
+                  onChange={e => setCmjCm(e.target.value)}
+                  placeholder="Ej. 46.5"
+                  className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs font-mono font-bold text-white"
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold text-sky-400 uppercase mb-1">Squat Jump — SJ (cm)</label>
+                <input
+                  type="number"
+                  step="0.1"
+                  min="0"
+                  value={sjCm}
+                  onChange={e => setSjCm(e.target.value)}
+                  placeholder="Ej. 40.0"
+                  className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs font-mono font-bold text-white"
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold text-emerald-400 uppercase mb-1">Abalakov (cm)</label>
+                <input
+                  type="number"
+                  step="0.1"
+                  min="0"
+                  value={abalakovCm}
+                  onChange={e => setAbalakovCm(e.target.value)}
+                  placeholder="Ej. 54.0"
+                  className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs font-mono font-bold text-white"
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold text-purple-400 uppercase mb-1">Drop Jump Altura (cm)</label>
+                <input
+                  type="number"
+                  step="0.1"
+                  min="0"
+                  value={dropJumpHeightCm}
+                  onChange={e => setDropJumpHeightCm(e.target.value)}
+                  placeholder="Ej. 42.0"
+                  className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs font-mono font-bold text-white"
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold text-purple-400 uppercase mb-1">Tiempo Contacto (ms)</label>
+                <input
+                  type="number"
+                  step="1"
+                  min="50"
+                  value={contactTimeMs}
+                  onChange={e => setContactTimeMs(e.target.value)}
+                  placeholder="Ej. 210"
+                  className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs font-mono font-bold text-white"
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold text-amber-300 uppercase mb-1">Altura Salto Remache (cm)</label>
+                <input
+                  type="number"
+                  step="0.1"
+                  min="0"
+                  value={attackJumpHeightCm}
+                  onChange={e => setAttackJumpHeightCm(e.target.value)}
+                  placeholder="Ej. 62.0"
+                  className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs font-mono font-bold text-white"
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold text-sky-300 uppercase mb-1">Altura Salto Bloqueo (cm)</label>
+                <input
+                  type="number"
+                  step="0.1"
+                  min="0"
+                  value={blockJumpHeightCm}
+                  onChange={e => setBlockJumpHeightCm(e.target.value)}
+                  placeholder="Ej. 52.0"
+                  className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs font-mono font-bold text-white"
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Alcance Ataque (cm)</label>
+                <input
+                  type="number"
+                  step="1"
+                  min="150"
+                  value={attackReachCm}
+                  onChange={e => setAttackReachCm(e.target.value)}
+                  placeholder="Ej. 325"
+                  className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs font-mono font-bold text-white"
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Alcance Bloqueo (cm)</label>
+                <input
+                  type="number"
+                  step="1"
+                  min="150"
+                  value={blockReachCm}
+                  onChange={e => setBlockReachCm(e.target.value)}
+                  placeholder="Ej. 310"
+                  className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs font-mono font-bold text-white"
+                />
+              </div>
             </div>
-            <div>
-              <label className="block text-[10px] font-bold text-sky-400 uppercase mb-1">Squat Jump — SJ (cm)</label>
-              <input
-                type="number"
-                step="0.1"
-                min="0"
-                value={sjCm}
-                onChange={e => setSjCm(e.target.value)}
-                placeholder="Ej. 40.0"
-                className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs font-mono font-bold text-white"
-              />
-            </div>
-            <div>
-              <label className="block text-[10px] font-bold text-emerald-400 uppercase mb-1">Abalakov (cm)</label>
-              <input
-                type="number"
-                step="0.1"
-                min="0"
-                value={abalakovCm}
-                onChange={e => setAbalakovCm(e.target.value)}
-                placeholder="Ej. 54.0"
-                className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs font-mono font-bold text-white"
-              />
-            </div>
-            <div>
-              <label className="block text-[10px] font-bold text-purple-400 uppercase mb-1">Drop Jump Altura (cm)</label>
-              <input
-                type="number"
-                step="0.1"
-                min="0"
-                value={dropJumpHeightCm}
-                onChange={e => setDropJumpHeightCm(e.target.value)}
-                placeholder="Ej. 42.0"
-                className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs font-mono font-bold text-white"
-              />
-            </div>
-            <div>
-              <label className="block text-[10px] font-bold text-purple-400 uppercase mb-1">Tiempo Contacto (ms)</label>
-              <input
-                type="number"
-                step="1"
-                min="50"
-                value={contactTimeMs}
-                onChange={e => setContactTimeMs(e.target.value)}
-                placeholder="Ej. 210"
-                className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs font-mono font-bold text-white"
-              />
-            </div>
-            <div>
-              <label className="block text-[10px] font-bold text-amber-300 uppercase mb-1">Altura Salto Remache (cm)</label>
-              <input
-                type="number"
-                step="0.1"
-                min="0"
-                value={attackJumpHeightCm}
-                onChange={e => setAttackJumpHeightCm(e.target.value)}
-                placeholder="Ej. 62.0"
-                className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs font-mono font-bold text-white"
-              />
-            </div>
-            <div>
-              <label className="block text-[10px] font-bold text-sky-300 uppercase mb-1">Altura Salto Bloqueo (cm)</label>
-              <input
-                type="number"
-                step="0.1"
-                min="0"
-                value={blockJumpHeightCm}
-                onChange={e => setBlockJumpHeightCm(e.target.value)}
-                placeholder="Ej. 52.0"
-                className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs font-mono font-bold text-white"
-              />
-            </div>
-            <div>
-              <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Alcance Ataque (cm)</label>
-              <input
-                type="number"
-                step="1"
-                min="150"
-                value={attackReachCm}
-                onChange={e => setAttackReachCm(e.target.value)}
-                placeholder="Ej. 325"
-                className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs font-mono font-bold text-white"
-              />
-            </div>
-            <div>
-              <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Alcance Bloqueo (cm)</label>
-              <input
-                type="number"
-                step="1"
-                min="150"
-                value={blockReachCm}
-                onChange={e => setBlockReachCm(e.target.value)}
-                placeholder="Ej. 310"
-                className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs font-mono font-bold text-white"
-              />
-            </div>
-          </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div>
-              <label className="block text-[10px] font-bold text-emerald-300 uppercase mb-1">Salto Longitudinal (cm)</label>
-              <input
-                type="number"
-                step="0.5"
-                min="0"
-                value={horizontalDistanceCm}
-                onChange={e => setHorizontalDistanceCm(e.target.value)}
-                placeholder="Ej. 245"
-                className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs font-mono font-bold text-white"
-              />
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label className="block text-[10px] font-bold text-emerald-300 uppercase mb-1">Salto Longitudinal (cm)</label>
+                <input
+                  type="number"
+                  step="0.5"
+                  min="0"
+                  value={horizontalDistanceCm}
+                  onChange={e => setHorizontalDistanceCm(e.target.value)}
+                  placeholder="Ej. 245"
+                  className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs font-mono font-bold text-white"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Notas (superficie, zapatillas, fatiga)</label>
+                <input
+                  type="text"
+                  value={notes}
+                  onChange={e => setNotes(e.target.value)}
+                  placeholder="Ej. Alfombra de contacto, pre-sesión..."
+                  className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white"
+                />
+              </div>
             </div>
-            <div className="sm:col-span-2">
-              <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Notas (superficie, zapatillas, fatiga)</label>
-              <input
-                type="text"
-                value={notes}
-                onChange={e => setNotes(e.target.value)}
-                placeholder="Ej. Alfombra de contacto, pre-sesión..."
-                className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white"
-              />
-            </div>
-          </div>
 
-          {canEditSelected && (
             <button
               type="submit"
               disabled={saving}
@@ -477,68 +498,58 @@ export const JumpAssessmentPanel = () => {
               <Save className="w-4 h-4" />
               <span>{saving ? 'Guardando evaluación...' : 'Guardar Evaluación de Saltos'}</span>
             </button>
-          )}
-        </form>
+          </form>
+        )}
 
-        {/* KPIs Científicos + Transferencia Fuerza → Salto */}
-        <div className="bg-slate-900 border border-slate-800 rounded-3xl p-5 sm:p-6 shadow-xl flex flex-col justify-between gap-4">
-          <div className="space-y-3">
-            <h4 className="text-sm font-black text-white flex items-center gap-2">
-              <Zap className="w-4 h-4 text-amber-400" />
-              <span>Perfil Biométrico & Transferencia</span>
-            </h4>
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div className="p-3 rounded-2xl bg-slate-950 border border-slate-800">
+            <span className="text-[10px] font-bold text-slate-400 uppercase block">Índice Elasticidad (IE)</span>
+            <span className="text-lg font-mono font-black text-amber-400">
+              {elasticityIdx !== null ? `${elasticityIdx.toFixed(1)}%` : '--'}
+            </span>
+            <span className="text-[10px] text-slate-500 block">Óptimo vóley: 10–20%</span>
+          </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              <div className="p-3 rounded-2xl bg-slate-950 border border-slate-800">
-                <span className="text-[10px] font-bold text-slate-400 uppercase block">Índice Elasticidad (IE)</span>
-                <span className="text-lg font-mono font-black text-amber-400">
-                  {elasticityIdx !== null ? `${elasticityIdx.toFixed(1)}%` : '--'}
-                </span>
-                <span className="text-[10px] text-slate-500 block">Óptimo vóley: 10–20%</span>
-              </div>
+          <div className="p-3 rounded-2xl bg-slate-950 border border-slate-800">
+            <span className="text-[10px] font-bold text-slate-400 uppercase block">Aporte de Brazos</span>
+            <span className="text-lg font-mono font-black text-emerald-400">
+              {armContributionCm !== null ? `+${armContributionCm} cm` : '--'}
+            </span>
+            <span className="text-[10px] text-slate-500 block">Abalakov − CMJ</span>
+          </div>
 
-              <div className="p-3 rounded-2xl bg-slate-950 border border-slate-800">
-                <span className="text-[10px] font-bold text-slate-400 uppercase block">Aporte de Brazos</span>
-                <span className="text-lg font-mono font-black text-emerald-400">
-                  {armContributionCm !== null ? `+${armContributionCm} cm` : '--'}
-                </span>
-                <span className="text-[10px] text-slate-500 block">Abalakov − CMJ</span>
-              </div>
+          <div className="p-3 rounded-2xl bg-slate-950 border border-slate-800">
+            <span className="text-[10px] font-bold text-slate-400 uppercase block">RSI (Reactividad)</span>
+            <span className="text-lg font-mono font-black text-purple-400">
+              {rsiValue !== null ? `${rsiValue} m/s` : '--'}
+            </span>
+            <span className="text-[10px] text-slate-500 block">Objetivo élite: &gt;2.0</span>
+          </div>
 
-              <div className="p-3 rounded-2xl bg-slate-950 border border-slate-800">
-                <span className="text-[10px] font-bold text-slate-400 uppercase block">RSI (Reactividad)</span>
-                <span className="text-lg font-mono font-black text-purple-400">
-                  {rsiValue !== null ? `${rsiValue} m/s` : '--'}
-                </span>
-                <span className="text-[10px] text-slate-500 block">Objetivo élite: &gt;2.0</span>
-              </div>
-
-              <div className="p-3 rounded-2xl bg-slate-950 border border-slate-800">
-                <span className="text-[10px] font-bold text-slate-400 uppercase block">Potencia Pico (Sayers)</span>
-                <span className="text-lg font-mono font-black text-sky-400">
-                  {sayersWatts !== null ? `${sayersWatts} W` : '--'}
-                </span>
-                <span className="text-[10px] text-slate-500 block">Sentadilla: {relativeSquat ? `${relativeSquat}× BW` : 'Sin 1RM'}</span>
-              </div>
-            </div>
-
-            {transferRecommendation && (
-              <div className={`p-3 rounded-2xl border text-xs space-y-1 ${
-                transferRecommendation.tone === 'emerald'
-                  ? 'bg-emerald-950/25 border-emerald-500/40 text-emerald-200'
-                  : transferRecommendation.tone === 'sky'
-                    ? 'bg-sky-950/25 border-sky-500/40 text-sky-200'
-                    : 'bg-amber-950/25 border-amber-500/40 text-amber-200'
-              }`}>
-                <p className="font-black flex items-center gap-1.5">
-                  <Target className="w-3.5 h-3.5 shrink-0" />
-                  <span>{transferRecommendation.title}</span>
-                </p>
-                <p className="text-[11px] opacity-90 leading-snug">{transferRecommendation.text}</p>
-              </div>
-            )}
+          <div className="p-3 rounded-2xl bg-slate-950 border border-slate-800">
+            <span className="text-[10px] font-bold text-slate-400 uppercase block">Potencia Pico (Sayers)</span>
+            <span className="text-lg font-mono font-black text-sky-400">
+              {sayersWatts !== null ? `${sayersWatts} W` : '--'}
+            </span>
+            <span className="text-[10px] text-slate-500 block">Sentadilla: {relativeSquat ? `${relativeSquat}× BW` : 'Sin 1RM'}</span>
           </div>
         </div>
+
+        {transferRecommendation && (
+          <div className={`p-3 rounded-2xl border text-xs space-y-1 ${
+            transferRecommendation.tone === 'emerald'
+              ? 'bg-emerald-950/25 border-emerald-500/40 text-emerald-200'
+              : transferRecommendation.tone === 'sky'
+                ? 'bg-sky-950/25 border-sky-500/40 text-sky-200'
+                : 'bg-amber-950/25 border-amber-500/40 text-amber-200'
+          }`}>
+            <p className="font-black flex items-center gap-1.5">
+              <Target className="w-3.5 h-3.5 shrink-0" />
+              <span>{transferRecommendation.title}</span>
+            </p>
+            <p className="text-[11px] opacity-90 leading-snug">{transferRecommendation.text}</p>
+          </div>
+        )}
       </div>
 
       {/* Gráfico de Evolución de Saltos */}
