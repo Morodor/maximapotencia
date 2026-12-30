@@ -429,7 +429,17 @@ export const DashboardView = () => {
 
   if (isAthleteModeDefault && !forceFullDashboard) {
     return (
-      <AthleteHomeView onSwitchToFullDashboard={() => setForceFullDashboard(true)} />
+      <AthleteHomeView
+        onSwitchToFullDashboard={() => setForceFullDashboard(true)}
+        rankingProps={{
+          rankingPeriod,
+          setRankingPeriod,
+          leaderboardMetric,
+          setLeaderboardMetric,
+          leaderboardEntries,
+          tabs: LEADERBOARD_TABS
+        }}
+      />
     );
   }
 
@@ -840,8 +850,8 @@ export const DashboardView = () => {
                 </p>
               </div>
 
-              {/* Selector de Ventana: Vigente (90d) vs Este Año vs Histórico (ancho uniforme) */}
-              <div className="grid grid-cols-3 bg-slate-950 border border-slate-800 rounded-xl p-1 gap-1 w-full sm:w-[270px] shrink-0">
+              {/* Selector de Ventana: Vigente (90d) vs Este Año vs Histórico (ancho uniforme sin truncar) */}
+              <div className="grid grid-cols-3 bg-slate-950 border border-slate-800 rounded-xl p-1 gap-1 w-full sm:w-[305px] shrink-0">
                 {[
                   { id: '90d', label: 'Vigente (90d)' },
                   { id: 'year', label: 'Este Año' },
@@ -851,7 +861,7 @@ export const DashboardView = () => {
                     key={opt.id}
                     type="button"
                     onClick={() => setRankingPeriod(opt.id)}
-                    className={`h-7 px-2 rounded-lg text-[10px] font-black text-center truncate transition-all ${
+                    className={`h-7 px-2 rounded-lg text-[10px] font-black text-center whitespace-nowrap transition-all cursor-pointer ${
                       rankingPeriod === opt.id
                         ? opt.id === 'all'
                           ? 'bg-amber-500 text-slate-950 shadow'

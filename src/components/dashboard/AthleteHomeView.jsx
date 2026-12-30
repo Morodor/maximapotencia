@@ -29,7 +29,7 @@ const normalizeExerciseTitle = (ex) => {
   return ex.name || ex.exercise || ex.title || ex.label || '';
 };
 
-export const AthleteHomeView = ({ onSwitchToFullDashboard }) => {
+export const AthleteHomeView = ({ onSwitchToFullDashboard, rankingProps = null }) => {
   const {
     linkedAthlete,
     getAthleteGroups,
@@ -188,7 +188,7 @@ export const AthleteHomeView = ({ onSwitchToFullDashboard }) => {
           className="px-3.5 py-2 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-700 text-xs font-bold text-slate-300 hover:text-white flex items-center justify-center gap-1.5 transition-colors shrink-0 cursor-pointer"
         >
           <LayoutGrid className="w-3.5 h-3.5 text-slate-400" />
-          <span>Ver Rankings y Panel Completo</span>
+          <span>Panel Completo</span>
         </button>
       </section>
 
@@ -408,7 +408,134 @@ export const AthleteHomeView = ({ onSwitchToFullDashboard }) => {
         </button>
       </section>
 
-      {/* 4. ACCESOS RÁPIDOS DE GIMNASIO */}
+      {/* 4. RANKING & LEADERBOARD EN VIVO */}
+      {rankingProps && (
+        <section className="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-800">
+            <div>
+              <h3 className="text-base font-black text-white flex items-center gap-2">
+                <Trophy className="w-4 h-4 text-amber-400" />
+                <span>Ranking & Leaderboard en Vivo</span>
+              </h3>
+              <p className="text-[11px] text-slate-400 mt-0.5">
+                {rankingProps.rankingPeriod === '90d'
+                  ? 'Marcas vigentes (últimos 90 días) · Tus récords históricos se conservan para siempre'
+                  : rankingProps.rankingPeriod === 'year'
+                    ? `Mejores marcas del año ${new Date().getFullYear()} · Récords históricos preservados`
+                    : 'Salón de la Fama — Récords históricos máximos de todos los tiempos'}
+              </p>
+            </div>
+
+            <div className="grid grid-cols-3 bg-slate-950 border border-slate-800 rounded-xl p-1 gap-1 w-full sm:w-[305px] shrink-0">
+              {[
+                { id: '90d', label: 'Vigente (90d)' },
+                { id: 'year', label: 'Este Año' },
+                { id: 'all', label: 'Histórico' }
+              ].map(opt => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => rankingProps.setRankingPeriod(opt.id)}
+                  className={`h-7 px-2 rounded-lg text-[10px] font-black text-center whitespace-nowrap transition-all cursor-pointer ${
+                    rankingProps.rankingPeriod === opt.id
+                      ? opt.id === 'all'
+                        ? 'bg-amber-500 text-slate-950 shadow'
+                        : 'bg-red-600 text-white shadow'
+                      : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-3 gap-1.5">
+            {(rankingProps.tabs || []).map(tab => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => rankingProps.setLeaderboardMetric(tab.id)}
+                className={`h-8 px-2 rounded-lg text-[11px] font-bold text-center truncate border transition-all cursor-pointer ${
+                  rankingProps.leaderboardMetric === tab.id
+                    ? 'bg-amber-500 text-slate-950 border-amber-400 shadow'
+                    : 'bg-slate-800/70 text-slate-300 border-slate-700/70 hover:text-white hover:border-slate-600'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="h-[280px] overflow-y-auto custom-scrollbar pr-1 space-y-2">
+            {(rankingProps.leaderboardEntries || []).length === 0 ? (
+              <div className="h-full flex items-center justify-center text-xs text-slate-500">
+                Sin marcas registradas en esta categoría todavía.
+              </div>
+            ) : (
+              rankingProps.leaderboardEntries.map((entry, idx) => {
+                const isMe = entry.athlete.id === linkedAthlete.id;
+                return (
+                  <div
+                    key={entry.athlete.id}
+                    className={`min-h-[60px] px-3 py-2 rounded-xl border transition-all flex items-center justify-between gap-3 ${
+                      isMe
+                        ? 'bg-red-600/15 border-red-500/50'
+                        : 'bg-slate-800/50 border-slate-700/40'
+                    }`}
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <span
+                        className={`w-6 h-6 rounded-full flex items-center justify-center font-black font-mono text-[11px] shrink-0 ${
+                          idx === 0
+                            ? 'bg-amber-500/20 text-amber-400 border border-amber-500/50'
+                            : idx === 1
+                            ? 'bg-slate-400/20 text-slate-200 border border-slate-400/40'
+                            : idx === 2
+                            ? 'bg-orange-500/20 text-orange-400 border border-orange-500/40'
+                            : 'text-slate-500'
+                        }`}
+                      >
+                        {idx + 1}
+                      </span>
+                      <UserAvatar profile={entry.athlete} size="sm" className="rounded-full" />
+                      <div className="min-w-0">
+                        <p className="text-sm font-bold text-white truncate flex items-center gap-1.5">
+                          <span className="truncate">{entry.athlete.name}</span>
+                          {isMe && (
+                            <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-red-600 text-white shrink-0">
+                              Tú
+                            </span>
+                          )}
+                        </p>
+                        <p className="text-[11px] text-slate-400 truncate">
+                          {entry.exerciseName}{entry.sub ? ` • ${entry.sub}` : ''}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="text-right shrink-0">
+                      <div>
+                        <span className="text-base font-black font-mono text-amber-400">
+                          {entry.display}
+                        </span>
+                        <span className="text-[11px] font-bold text-slate-400 ml-1">{entry.unit}</span>
+                      </div>
+                      {entry.historicalHigher && (
+                        <span className="block text-[10px] font-mono text-slate-400">
+                          Hist: {entry.historicalHigher}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </section>
+      )}
+
+      {/* 5. ACCESOS RÁPIDOS DE GIMNASIO */}
       <section className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
         <button
           type="button"
