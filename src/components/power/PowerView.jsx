@@ -390,8 +390,21 @@ export const PowerView = () => {
           </div>
         )}
 
-        {/* Pestaña Derecha 2: Saltos & Vóley */}
-        {rightTab === 'jumps' && <JumpAssessmentPanel />}
+        {/* Pestaña Derecha 2: Perfil Atleta (VBT, Saltos y Lanzamientos) */}
+        {rightTab === 'jumps' && (
+          <JumpAssessmentPanel
+            onQuickSelect={(athId, exName) => {
+              if (athId) setSelectedAthlete(athId);
+              if (exName) {
+                setSelectedExercise(exName);
+                setSelectedCategory(resolveCategoryForExercise(exName));
+              }
+              if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }
+            }}
+          />
+        )}
 
         {/* Pestaña Derecha 3: Analizador de Video VBT & Saltos */}
         {rightTab === 'camera' && (

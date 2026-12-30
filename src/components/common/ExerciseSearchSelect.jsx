@@ -21,6 +21,8 @@ const SHORT_CAT = {
   'Movilidad y Activación': 'Movilidad'
 };
 
+const CAT_ORDER = ['DLP Olímpico', 'Pesos Libres', 'Máquinas / Poleas', 'Balístico', 'Core & Prev.', 'Movilidad'];
+
 /**
  * Selector inteligente de ejercicios con modal espacioso estilo catálogo:
  * Buscador arriba + pestañas de Tipo/Categoría + tarjetas legibles (tamaño fijo sin saltos).
@@ -39,9 +41,10 @@ export const ExerciseSearchSelect = ({
   const [isOpen, setIsOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [selectedCat, setSelectedCat] = useState('ALL');
+  const [selectedFamily, setSelectedFamily] = useState('ALL');
   const inputRef = useRef(null);
 
-  // Mapa nombre -> { category, fullCategory, description }
+  // Mapa nombre -> { category, fullCategory, description, family, startPos, catchPos, keyDiff }
   const metaLookup = useMemo(() => {
     const map = {};
     if (exercisesMap && typeof exercisesMap === 'object') {
@@ -51,7 +54,11 @@ export const ExerciseSearchSelect = ({
             map[ex.name] = {
               category: SHORT_CAT[cat] || cat,
               fullCategory: cat,
-              description: ex.description || ''
+              description: ex.description || '',
+              family: ex.family || '',
+              startPos: ex.startPos || '',
+              catchPos: ex.catchPos || '',
+              keyDiff: ex.keyDiff || ''
             };
           }
         });
@@ -75,13 +82,21 @@ export const ExerciseSearchSelect = ({
       const desc = (typeof raw === 'object' && raw?.description)
         ? raw.description
         : (meta.description || '');
+      const family = (typeof raw === 'object' && raw?.family) ? raw.family : (meta.family || '');
+      const startPos = (typeof raw === 'object' && raw?.startPos) ? raw.startPos : (meta.startPos || '');
+      const catchPos = (typeof raw === 'object' && raw?.catchPos) ? raw.catchPos : (meta.catchPos || '');
+      const keyDiff = (typeof raw === 'object' && raw?.keyDiff) ? raw.keyDiff : (meta.keyDiff || '');
       list.push({
         name,
         category: cat,
         description: desc,
+        family,
+        startPos,
+        catchPos,
+        keyDiff,
         normName: normalizeSearchText(name),
         normCat: normalizeSearchText(cat),
-        normDesc: normalizeSearchText(desc)
+        normDesc: normalizeSearchText(`${desc} ${family} ${startPos} ${catchPos} ${keyDiff}`)
       });
     }
     return list;
@@ -121,13 +136,36 @@ export const ExerciseSearchSelect = ({
     queryMatchedOptions.forEach(opt => {
       counts.set(opt.category, (counts.get(opt.category) || 0) + 1);
     });
-    return Array.from(counts.entries()).map(([cat, count]) => ({ cat, count }));
+    return Array.from(counts.entries())
+      .map(([cat, count]) => ({ cat, count }))
+      .sort((a, b) => {
+        const ia = CAT_ORDER.indexOf(a.cat);
+        const ib = CAT_ORDER.indexOf(b.cat);
+        if (ia !== -1 && ib !== -1) return ia - ib;
+        if (ia !== -1) return -1;
+        if (ib !== -1) return 1;
+        return a.cat.localeCompare(b.cat, 'es');
+      });
   }, [normalizedOptions, queryMatchedOptions]);
 
-  const visibleOptions = useMemo(() => {
+  const catFilteredOptions = useMemo(() => {
     if (selectedCat === 'ALL') return queryMatchedOptions;
     return queryMatchedOptions.filter(opt => opt.category === selectedCat);
   }, [queryMatchedOptions, selectedCat]);
+
+  const availableFamilies = useMemo(() => {
+    if (selectedCat === 'ALL') return [];
+    const fams = new Map();
+    catFilteredOptions.forEach(opt => {
+      if (opt.family) fams.set(opt.family, (fams.get(opt.family) || 0) + 1);
+    });
+    return Array.from(fams.entries()).map(([fam, count]) => ({ fam, count }));
+  }, [catFilteredOptions, selectedCat]);
+
+  const visibleOptions = useMemo(() => {
+    if (selectedFamily === 'ALL' || availableFamilies.length <= 1) return catFilteredOptions;
+    return catFilteredOptions.filter(opt => opt.family === selectedFamily);
+  }, [catFilteredOptions, selectedFamily, availableFamilies.length]);
 
   // Escape para cerrar modal
   useEffect(() => {
@@ -146,6 +184,7 @@ export const ExerciseSearchSelect = ({
     setIsOpen(true);
     setQuery('');
     setSelectedCat('ALL');
+    setSelectedFamily('ALL');
     setTimeout(() => {
       inputRef.current?.focus();
     }, 30);
@@ -237,7 +276,10 @@ export const ExerciseSearchSelect = ({
                   <button
                     key={cat}
                     type="button"
-                    onClick={() => setSelectedCat(cat)}
+                    onClick={() => {
+                      setSelectedCat(cat);
+                      setSelectedFamily('ALL');
+                    }}
                     className={`px-3 py-1.5 rounded-xl text-[11px] font-extrabold border whitespace-nowrap transition-all shrink-0 ${
                       active
                         ? 'bg-amber-500 border-amber-400 text-slate-950 shadow'
@@ -248,6 +290,37 @@ export const ExerciseSearchSelect = ({
                   </button>
                 );
               })}
+            </div>
+          )}
+
+          {/* Sub-filtros por familia técnica (DLP: Arranque, Cargada, Envión/Jerk, Tirones) */}
+          {availableFamilies.length > 1 && (
+            <div className="flex items-center gap-1.5 overflow-x-auto custom-scrollbar pb-0.5">
+              <button
+                type="button"
+                onClick={() => setSelectedFamily('ALL')}
+                className={`px-2.5 py-1 rounded-lg text-[10px] font-bold border whitespace-nowrap transition-all shrink-0 ${
+                  selectedFamily === 'ALL'
+                    ? 'bg-red-600 border-red-500 text-white'
+                    : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-white'
+                }`}
+              >
+                Todas las variantes ({catFilteredOptions.length})
+              </button>
+              {availableFamilies.map(({ fam, count }) => (
+                <button
+                  key={fam}
+                  type="button"
+                  onClick={() => setSelectedFamily(fam)}
+                  className={`px-2.5 py-1 rounded-lg text-[10px] font-bold border whitespace-nowrap transition-all shrink-0 ${
+                    selectedFamily === fam
+                      ? 'bg-red-600 border-red-500 text-white'
+                      : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-white'
+                  }`}
+                >
+                  {fam} ({count})
+                </button>
+              ))}
             </div>
           )}
         </div>
@@ -293,9 +366,24 @@ export const ExerciseSearchSelect = ({
                       {isSelected && <Check className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />}
                     </div>
 
-                    {opt.description && (
+                    {(opt.startPos || opt.catchPos) && (
+                      <div className="flex flex-wrap gap-1">
+                        {opt.startPos && (
+                          <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700/80 text-sky-300 truncate max-w-full">
+                            Salida: {opt.startPos}
+                          </span>
+                        )}
+                        {opt.catchPos && (
+                          <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700/80 text-amber-300 truncate max-w-full">
+                            Recepción: {opt.catchPos}
+                          </span>
+                        )}
+                      </div>
+                    )}
+
+                    {(opt.keyDiff || opt.description) && (
                       <p className="text-[11px] text-slate-400 line-clamp-2 leading-snug">
-                        {opt.description}
+                        {opt.keyDiff || opt.description}
                       </p>
                     )}
 

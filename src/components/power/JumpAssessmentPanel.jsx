@@ -5,27 +5,20 @@ import { useApp } from '../../context/AppContext';
 import { calculateSayersPeakPower, calculateElasticityIndex, isSameExercise } from '../../utils/vbtAnalysis';
 import { parseLocalDate, toLocalISODate } from '../../utils/dateUtils';
 import {
-  Activity,
   TrendingUp,
-  Save,
   Trash2,
-  Zap,
   Target,
   Award,
   ArrowUpRight,
-  Plus,
-  ChevronUp,
   Dumbbell,
   User
 } from 'lucide-react';
-import { getExerciseVbtModel } from '../../utils/videoVbtEngine';
 
-export const JumpAssessmentPanel = () => {
+export const JumpAssessmentPanel = ({ onQuickSelect = null }) => {
   const {
     athletes,
     rmRecords,
     powerRecords,
-    addPowerRecord,
     deletePowerRecord,
     isSuperAdmin,
     canInviteInActiveGym,
@@ -41,20 +34,6 @@ export const JumpAssessmentPanel = () => {
   const [selectedAthleteId, setSelectedAthleteId] = useState(
     (!isStaffInActiveGym && linkedAthlete?.id) ? linkedAthlete.id : (athletes[0]?.id || '')
   );
-  const [date, setDate] = useState(() => toLocalISODate(new Date()));
-  const [cmjCm, setCmjCm] = useState('');
-  const [sjCm, setSjCm] = useState('');
-  const [abalakovCm, setAbalakovCm] = useState('');
-  const [dropJumpHeightCm, setDropJumpHeightCm] = useState('');
-  const [contactTimeMs, setContactTimeMs] = useState('');
-  const [attackJumpHeightCm, setAttackJumpHeightCm] = useState('');
-  const [blockJumpHeightCm, setBlockJumpHeightCm] = useState('');
-  const [attackReachCm, setAttackReachCm] = useState('');
-  const [blockReachCm, setBlockReachCm] = useState('');
-  const [horizontalDistanceCm, setHorizontalDistanceCm] = useState('');
-  const [notes, setNotes] = useState('');
-  const [saving, setSaving] = useState(false);
-  const [showManualForm, setShowManualForm] = useState(false);
 
   const chartCanvasRef = useRef(null);
   const chartInstanceRef = useRef(null);
@@ -117,29 +96,31 @@ export const JumpAssessmentPanel = () => {
 
     return {
       vbtCards: [
-        { label: 'Arranque (Snatch)', data: bestVbtFor(ex => ex.includes('arranque') || ex.includes('snatch'), 'vp'), accent: 'text-amber-400' },
-        { label: 'Cargada (Clean)', data: bestVbtFor(ex => ex.includes('cargada') || ex.includes('clean'), 'vp'), accent: 'text-amber-400' },
-        { label: 'Envión (Jerk)', data: bestVbtFor(ex => ex.includes('envion') || ex.includes('jerk'), 'vp'), accent: 'text-amber-400' },
-        { label: 'Sentadilla (Squat)', data: bestVbtFor(ex => ex.includes('sentadilla') || ex.includes('squat'), 'vmp'), accent: 'text-sky-400' },
-        { label: 'Press Banca', data: bestVbtFor(ex => ex.includes('banca') || ex.includes('bench'), 'vmp'), accent: 'text-sky-400' },
-        { label: 'Peso Muerto', data: bestVbtFor(ex => ex.includes('peso muerto') || ex.includes('deadlift'), 'vmp'), accent: 'text-sky-400' }
+        { label: 'Arranque (Snatch)', exerciseName: 'Arranque (Snatch)', data: bestVbtFor(ex => ex.includes('arranque') || ex.includes('snatch'), 'vp'), accent: 'text-amber-400' },
+        { label: 'Cargada (Clean)', exerciseName: 'Cargada (Clean)', data: bestVbtFor(ex => ex.includes('cargada') || ex.includes('clean'), 'vp'), accent: 'text-amber-400' },
+        { label: 'Envión (Jerk)', exerciseName: 'Envión (Jerk)', data: bestVbtFor(ex => ex.includes('envion') || ex.includes('jerk'), 'vp'), accent: 'text-amber-400' },
+        { label: 'Sentadilla (Squat)', exerciseName: 'Sentadilla (Squat)', data: bestVbtFor(ex => ex.includes('sentadilla') || ex.includes('squat'), 'vmp'), accent: 'text-sky-400' },
+        { label: 'Press Banca', exerciseName: 'Press Banca (Bench Press)', data: bestVbtFor(ex => ex.includes('banca') || ex.includes('bench'), 'vmp'), accent: 'text-sky-400' },
+        { label: 'Peso Muerto', exerciseName: 'Peso Muerto (Deadlift)', data: bestVbtFor(ex => ex.includes('peso muerto') || ex.includes('deadlift'), 'vmp'), accent: 'text-sky-400' }
       ],
       jumpCards: [
-        { label: 'CMJ Bilateral', data: bestDistFor(ex => ex.includes('cmj') && !ex.includes('derecha') && !ex.includes('izquierda'), 'cmjCm'), unit: 'cm', accent: 'text-amber-400' },
-        { label: 'Squat Jump (SJ)', data: bestDistFor(ex => ex.includes('squat jump') || ex.includes('(sj)'), 'sjCm'), unit: 'cm', accent: 'text-sky-400' },
-        { label: 'Abalakov', data: bestDistFor(ex => ex.includes('abalakov'), 'abalakovCm'), unit: 'cm', accent: 'text-emerald-400' },
-        { label: 'Drop Jump (RSI)', data: bestDistFor(ex => ex.includes('drop jump'), 'dropJumpHeightCm'), unit: 'cm', accent: 'text-purple-400' },
-        { label: 'CMJ Pierna Der.', data: bestDistFor(ex => ex.includes('cmj') && ex.includes('derecha')), unit: 'cm', accent: 'text-emerald-300' },
-        { label: 'CMJ Pierna Izq.', data: bestDistFor(ex => ex.includes('cmj') && ex.includes('izquierda')), unit: 'cm', accent: 'text-emerald-300' },
-        { label: 'Salto Remache', data: bestDistFor(ex => ex.includes('remache'), 'attackJumpHeightCm'), unit: 'cm', accent: 'text-amber-300' },
-        { label: 'Salto Bloqueo', data: bestDistFor(ex => ex.includes('bloqueo') && !ex.includes('alcance'), 'blockJumpHeightCm'), unit: 'cm', accent: 'text-sky-300' },
-        { label: 'Salto Longitudinal', data: bestDistFor(ex => ex.includes('longitudinal') || ex.includes('horizontal'), 'horizontalDistanceCm'), unit: 'cm', accent: 'text-emerald-400' }
+        { label: 'CMJ Bilateral', exerciseName: 'Salto CMJ', data: bestDistFor(ex => ex.includes('cmj') && !ex.includes('derecha') && !ex.includes('izquierda'), 'cmjCm'), unit: 'cm', accent: 'text-amber-400' },
+        { label: 'Squat Jump (SJ)', exerciseName: 'Salto SJ', data: bestDistFor(ex => ex.includes('squat jump') || ex.includes('salto sj') || ex.includes('(sj)'), 'sjCm'), unit: 'cm', accent: 'text-sky-400' },
+        { label: 'Abalakov', exerciseName: 'Abalakov', data: bestDistFor(ex => ex.includes('abalakov'), 'abalakovCm'), unit: 'cm', accent: 'text-emerald-400' },
+        { label: 'Drop Jump (RSI)', exerciseName: 'Drop Jump', data: bestDistFor(ex => ex.includes('drop jump'), 'dropJumpHeightCm'), unit: 'cm', accent: 'text-purple-400' },
+        { label: 'CMJ Pierna Der.', exerciseName: 'Salto CMJ Pierna Derecha', data: bestDistFor(ex => ex.includes('cmj') && ex.includes('derecha')), unit: 'cm', accent: 'text-emerald-300' },
+        { label: 'CMJ Pierna Izq.', exerciseName: 'Salto CMJ Pierna Izquierda', data: bestDistFor(ex => ex.includes('cmj') && ex.includes('izquierda')), unit: 'cm', accent: 'text-emerald-300' },
+        { label: 'Salto Remache', exerciseName: 'Salto de Aproximación de Vóleibol (Spike Approach Jump)', data: bestDistFor(ex => ex.includes('remache') || ex.includes('aproximacion'), 'attackJumpHeightCm'), unit: 'cm', accent: 'text-amber-300' },
+        { label: 'Salto Bloqueo', exerciseName: 'Salto de Aproximación de Vóleibol (Spike Approach Jump)', data: bestDistFor(ex => ex.includes('bloqueo') && !ex.includes('alcance'), 'blockJumpHeightCm'), unit: 'cm', accent: 'text-sky-300' },
+        { label: 'Salto Longitudinal', exerciseName: 'Salto Horizontal', data: bestDistFor(ex => ex.includes('longitudinal') || ex.includes('horizontal'), 'horizontalDistanceCm'), unit: 'cm', accent: 'text-emerald-400' }
       ],
       throwCards: [
-        { label: 'Balón Vertical (Altura)', data: bestDistFor(ex => ex.includes('balon') && (ex.includes('vertical') || ex.includes('arriba'))), unit: 'cm', accent: 'text-amber-400' },
-        { label: 'Balón Horizontal', data: bestDistFor(ex => ex.includes('balon') && (ex.includes('horizontal') || ex.includes('frente'))), unit: 'cm', accent: 'text-amber-400' },
-        { label: 'Balón Hacia Atrás', data: bestDistFor(ex => ex.includes('balon') && (ex.includes('atras') || ex.includes('back'))), unit: 'cm', accent: 'text-amber-400' },
-        { label: 'Kettlebell Vertical', data: bestDistFor(ex => ex.includes('kettlebell')), unit: 'cm', accent: 'text-sky-400' }
+        { label: 'Balón Vertical (Altura)', exerciseName: 'Lanzamiento de Balón Medicinal Hacia Arriba / Vertical (Vertical Med Ball Throw)', data: bestDistFor(ex => ex.includes('balon') && (ex.includes('vertical') || ex.includes('arriba'))), unit: 'cm', accent: 'text-amber-400' },
+        { label: 'Balón Horizontal', exerciseName: 'Pase de Pecho con Balón Medicinal (Med Ball Chest Pass)', data: bestDistFor(ex => ex.includes('balon') && (ex.includes('horizontal') || ex.includes('pecho') || ex.includes('frente'))), unit: 'cm', accent: 'text-amber-400' },
+        { label: 'Balón Hacia Atrás', exerciseName: 'Lanzamiento Balón Medicinal Hacia Atrás (Overhead Back Throw)', data: bestDistFor(ex => ex.includes('balon') && (ex.includes('atras') || ex.includes('back'))), unit: 'cm', accent: 'text-amber-400' },
+        { label: 'Kettlebell Hacia Adelante', exerciseName: 'Lanzamiento Kettlebell Hacia Adelante (KB Squat Throw)', data: bestDistFor(ex => ex.includes('kettlebell') && !ex.includes('atras')), unit: 'cm', accent: 'text-sky-400' },
+        { label: 'Kettlebell Hacia Atrás', exerciseName: 'Lanzamiento Kettlebell Hacia Atrás', data: bestDistFor(ex => ex.includes('kettlebell') && ex.includes('atras')), unit: 'cm', accent: 'text-sky-400' },
+        { label: 'Balón Rotacional (Der.)', exerciseName: 'Lanzamiento Balón Rotacional (Derecha)', data: bestDistFor(ex => ex.includes('rotacional') && ex.includes('derecha')), unit: 'cm', accent: 'text-emerald-400' }
       ]
     };
   }, [powerRecords, selectedAthleteId]);
@@ -156,13 +137,13 @@ export const JumpAssessmentPanel = () => {
     ? Math.round((bestSquat1RM / bodyWeightKg) * 100) / 100
     : 0;
 
-  // Métricas en vivo (de lo que está escribiendo o del último test guardado)
+  // Métricas consolidadas del atleta (desde cualquier registro: Potencia, Video VBT o saltos previos)
   const latestRec = athleteJumpRecords[0] || null;
-  const previewCmj = parseFloat(cmjCm) || Number(latestRec?.cmjCm) || 0;
-  const previewSj = parseFloat(sjCm) || Number(latestRec?.sjCm) || 0;
-  const previewAbk = parseFloat(abalakovCm) || Number(latestRec?.abalakovCm) || 0;
-  const previewDjH = parseFloat(dropJumpHeightCm) || Number(latestRec?.dropJumpHeightCm) || 0;
-  const previewDjCt = parseFloat(contactTimeMs) || Number(latestRec?.contactTimeMs) || 0;
+  const previewCmj = athleteConsolidatedPower.jumpCards[0]?.data?.val || Number(latestRec?.cmjCm) || 0;
+  const previewSj = athleteConsolidatedPower.jumpCards[1]?.data?.val || Number(latestRec?.sjCm) || 0;
+  const previewAbk = athleteConsolidatedPower.jumpCards[2]?.data?.val || Number(latestRec?.abalakovCm) || 0;
+  const previewDjH = athleteConsolidatedPower.jumpCards[3]?.data?.val || Number(latestRec?.dropJumpHeightCm) || 0;
+  const previewDjCt = athleteConsolidatedPower.jumpCards[3]?.data?.contactTimeMs || Number(latestRec?.contactTimeMs) || 0;
 
   const elasticityIdx = previewCmj > 0 && previewSj > 0
     ? calculateElasticityIndex(previewCmj, previewSj)
@@ -288,71 +269,6 @@ export const JumpAssessmentPanel = () => {
     };
   }, [athleteJumpRecords]);
 
-  const handleSaveJump = async (e) => {
-    e.preventDefault();
-    if (!selectedAthleteId) return;
-    if (!cmjCm && !sjCm && !abalakovCm && !dropJumpHeightCm && !attackJumpHeightCm && !blockJumpHeightCm && !attackReachCm && !blockReachCm && !horizontalDistanceCm) return;
-
-    setSaving(true);
-    try {
-      const parsedCmj = cmjCm ? parseFloat(cmjCm) : null;
-      const parsedSj = sjCm ? parseFloat(sjCm) : null;
-      const parsedAbk = abalakovCm ? parseFloat(abalakovCm) : null;
-      const parsedDjH = dropJumpHeightCm ? parseFloat(dropJumpHeightCm) : null;
-      const parsedDjCt = contactTimeMs ? parseFloat(contactTimeMs) : null;
-      const parsedAtkJumpH = attackJumpHeightCm ? parseFloat(attackJumpHeightCm) : null;
-      const parsedBlkJumpH = blockJumpHeightCm ? parseFloat(blockJumpHeightCm) : null;
-      const parsedAtk = attackReachCm ? parseFloat(attackReachCm) : null;
-      const parsedBlk = blockReachCm ? parseFloat(blockReachCm) : null;
-      const parsedHoriz = horizontalDistanceCm ? parseFloat(horizontalDistanceCm) : null;
-
-      const ie = parsedCmj && parsedSj ? Math.round(calculateElasticityIndex(parsedCmj, parsedSj) * 10) / 10 : null;
-      const rsi = parsedDjH && parsedDjCt ? Math.round(((parsedDjH / 100) / (parsedDjCt / 1000)) * 100) / 100 : null;
-      const watts = parsedCmj ? Math.round(calculateSayersPeakPower(parsedCmj, bodyWeightKg)) : null;
-
-      const ok = await addPowerRecord({
-        recordType: 'jump',
-        userId: selectedAthleteId,
-        exercise: 'Salto Vertical (CMJ / SJ / Abalakov)',
-        category: 'Saltos & Vóleibol',
-        date,
-        distance: parsedCmj || parsedAbk || parsedSj || parsedAtkJumpH || parsedBlkJumpH || parsedHoriz || null,
-        cmjCm: parsedCmj,
-        sjCm: parsedSj,
-        abalakovCm: parsedAbk,
-        dropJumpHeightCm: parsedDjH,
-        contactTimeMs: parsedDjCt,
-        attackJumpHeightCm: parsedAtkJumpH,
-        blockJumpHeightCm: parsedBlkJumpH,
-        attackReachCm: parsedAtk,
-        blockReachCm: parsedBlk,
-        horizontalDistanceCm: parsedHoriz,
-        elasticityIndex: ie,
-        rsi,
-        peakPowerWatts: watts,
-        bodyWeightKg,
-        notes: notes.trim()
-      });
-
-      if (ok) {
-        setCmjCm('');
-        setSjCm('');
-        setAbalakovCm('');
-        setDropJumpHeightCm('');
-        setContactTimeMs('');
-        setAttackJumpHeightCm('');
-        setBlockJumpHeightCm('');
-        setAttackReachCm('');
-        setBlockReachCm('');
-        setHorizontalDistanceCm('');
-        setNotes('');
-        setShowManualForm(false);
-      }
-    } finally {
-      setSaving(false);
-    }
-  };
-
   const canEditSelected = isStaffInActiveGym || Boolean(linkedAthlete && linkedAthlete.id === selectedAthleteId);
 
   return (
@@ -383,189 +299,12 @@ export const JumpAssessmentPanel = () => {
                 </option>
               ))}
             </select>
-
-            {canEditSelected && (
-              <button
-                type="button"
-                onClick={() => setShowManualForm(prev => !prev)}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors ${
-                  showManualForm
-                    ? 'bg-slate-800 border-slate-700 text-slate-200'
-                    : 'bg-emerald-600/20 hover:bg-emerald-600/30 border-emerald-500/40 text-emerald-300'
-                }`}
-              >
-                {showManualForm ? <ChevronUp className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
-                <span>{showManualForm ? 'Ocultar ingreso' : 'Ingreso Manual'}</span>
-              </button>
-            )}
           </div>
         </div>
 
-        {/* Formulario Manual Plegable (opcional para alfombra de contacto / Vertec) */}
-        {showManualForm && (
-          <form
-            onSubmit={handleSaveJump}
-            className="bg-slate-950/70 border border-slate-800 rounded-2xl p-4 space-y-3.5"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-black text-emerald-400 flex items-center gap-1.5">
-                <ArrowUpRight className="w-4 h-4" />
-                <span>Ingreso Manual de Test de Saltos (Alfombra / Vertec)</span>
-              </span>
-              <input
-                type="date"
-                value={date}
-                onChange={e => setDate(e.target.value)}
-                className="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1 text-xs text-white font-mono"
-              />
-            </div>
-
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-              <div>
-                <label className="block text-[10px] font-bold text-amber-400 uppercase mb-1">CMJ (cm)</label>
-                <input
-                  type="number"
-                  step="0.1"
-                  min="0"
-                  value={cmjCm}
-                  onChange={e => setCmjCm(e.target.value)}
-                  placeholder="Ej. 46.5"
-                  className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs font-mono font-bold text-white"
-                />
-              </div>
-              <div>
-                <label className="block text-[10px] font-bold text-sky-400 uppercase mb-1">Squat Jump — SJ (cm)</label>
-                <input
-                  type="number"
-                  step="0.1"
-                  min="0"
-                  value={sjCm}
-                  onChange={e => setSjCm(e.target.value)}
-                  placeholder="Ej. 40.0"
-                  className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs font-mono font-bold text-white"
-                />
-              </div>
-              <div>
-                <label className="block text-[10px] font-bold text-emerald-400 uppercase mb-1">Abalakov (cm)</label>
-                <input
-                  type="number"
-                  step="0.1"
-                  min="0"
-                  value={abalakovCm}
-                  onChange={e => setAbalakovCm(e.target.value)}
-                  placeholder="Ej. 54.0"
-                  className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs font-mono font-bold text-white"
-                />
-              </div>
-              <div>
-                <label className="block text-[10px] font-bold text-purple-400 uppercase mb-1">Drop Jump Altura (cm)</label>
-                <input
-                  type="number"
-                  step="0.1"
-                  min="0"
-                  value={dropJumpHeightCm}
-                  onChange={e => setDropJumpHeightCm(e.target.value)}
-                  placeholder="Ej. 42.0"
-                  className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs font-mono font-bold text-white"
-                />
-              </div>
-              <div>
-                <label className="block text-[10px] font-bold text-purple-400 uppercase mb-1">Tiempo Contacto (ms)</label>
-                <input
-                  type="number"
-                  step="1"
-                  min="50"
-                  value={contactTimeMs}
-                  onChange={e => setContactTimeMs(e.target.value)}
-                  placeholder="Ej. 210"
-                  className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs font-mono font-bold text-white"
-                />
-              </div>
-              <div>
-                <label className="block text-[10px] font-bold text-amber-300 uppercase mb-1">Altura Salto Remache (cm)</label>
-                <input
-                  type="number"
-                  step="0.1"
-                  min="0"
-                  value={attackJumpHeightCm}
-                  onChange={e => setAttackJumpHeightCm(e.target.value)}
-                  placeholder="Ej. 62.0"
-                  className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs font-mono font-bold text-white"
-                />
-              </div>
-              <div>
-                <label className="block text-[10px] font-bold text-sky-300 uppercase mb-1">Altura Salto Bloqueo (cm)</label>
-                <input
-                  type="number"
-                  step="0.1"
-                  min="0"
-                  value={blockJumpHeightCm}
-                  onChange={e => setBlockJumpHeightCm(e.target.value)}
-                  placeholder="Ej. 52.0"
-                  className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs font-mono font-bold text-white"
-                />
-              </div>
-              <div>
-                <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Alcance Ataque (cm)</label>
-                <input
-                  type="number"
-                  step="1"
-                  min="150"
-                  value={attackReachCm}
-                  onChange={e => setAttackReachCm(e.target.value)}
-                  placeholder="Ej. 325"
-                  className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs font-mono font-bold text-white"
-                />
-              </div>
-              <div>
-                <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Alcance Bloqueo (cm)</label>
-                <input
-                  type="number"
-                  step="1"
-                  min="150"
-                  value={blockReachCm}
-                  onChange={e => setBlockReachCm(e.target.value)}
-                  placeholder="Ej. 310"
-                  className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs font-mono font-bold text-white"
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div>
-                <label className="block text-[10px] font-bold text-emerald-300 uppercase mb-1">Salto Longitudinal (cm)</label>
-                <input
-                  type="number"
-                  step="0.5"
-                  min="0"
-                  value={horizontalDistanceCm}
-                  onChange={e => setHorizontalDistanceCm(e.target.value)}
-                  placeholder="Ej. 245"
-                  className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs font-mono font-bold text-white"
-                />
-              </div>
-              <div className="sm:col-span-2">
-                <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Notas (superficie, zapatillas, fatiga)</label>
-                <input
-                  type="text"
-                  value={notes}
-                  onChange={e => setNotes(e.target.value)}
-                  placeholder="Ej. Alfombra de contacto, pre-sesión..."
-                  className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white"
-                />
-              </div>
-            </div>
-
-            <button
-              type="submit"
-              disabled={saving}
-              className="w-full py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-black flex items-center justify-center gap-2 shadow-lg shadow-emerald-950/30 transition-all active:scale-[0.99]"
-            >
-              <Save className="w-4 h-4" />
-              <span>{saving ? 'Guardando evaluación...' : 'Guardar Evaluación de Saltos'}</span>
-            </button>
-          </form>
-        )}
+        <p className="text-[11px] text-slate-400">
+          Toca cualquier tarjeta para precargar el atleta y el ejercicio directo en el formulario de <strong className="text-white">Registro de Potencia</strong> a la izquierda.
+        </p>
 
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           <div className="p-3 rounded-2xl bg-slate-950 border border-slate-800">
@@ -625,15 +364,20 @@ export const JumpAssessmentPanel = () => {
           </span>
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
             {athleteConsolidatedPower.vbtCards.map(c => (
-              <div key={c.label} className="p-2.5 rounded-xl bg-slate-950 border border-slate-800">
+              <button
+                key={c.label}
+                type="button"
+                onClick={() => onQuickSelect?.(selectedAthleteId, c.exerciseName)}
+                className="text-left p-2.5 rounded-xl bg-slate-950 hover:bg-slate-800/80 border border-slate-800 hover:border-amber-500/40 transition-colors cursor-pointer"
+              >
                 <span className="text-[10px] font-bold text-slate-400 uppercase block truncate">{c.label}</span>
                 <span className={`text-base font-mono font-black ${c.data ? c.accent : 'text-slate-600'}`}>
                   {c.data ? `${c.data.val} m/s` : '--'}
                 </span>
                 <span className="text-[10px] text-slate-500 font-mono block truncate">
-                  {c.data ? `${c.data.metric}${c.data.load ? ` · ${c.data.load} kg` : ''}` : 'Sin registro'}
+                  {c.data ? `${c.data.metric}${c.data.load ? ` · ${c.data.load} kg` : ''}` : 'Tocar para registrar'}
                 </span>
-              </div>
+              </button>
             ))}
           </div>
         </div>
@@ -646,7 +390,12 @@ export const JumpAssessmentPanel = () => {
           </span>
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
             {athleteConsolidatedPower.jumpCards.map(c => (
-              <div key={c.label} className="p-2.5 rounded-xl bg-slate-950 border border-slate-800">
+              <button
+                key={c.label}
+                type="button"
+                onClick={() => onQuickSelect?.(selectedAthleteId, c.exerciseName)}
+                className="text-left p-2.5 rounded-xl bg-slate-950 hover:bg-slate-800/80 border border-slate-800 hover:border-emerald-500/40 transition-colors cursor-pointer"
+              >
                 <span className="text-[10px] font-bold text-slate-400 uppercase block truncate">{c.label}</span>
                 <span className={`text-base font-mono font-black ${c.data ? c.accent : 'text-slate-600'}`}>
                   {c.data ? `${c.data.val} ${c.unit}` : '--'}
@@ -654,9 +403,9 @@ export const JumpAssessmentPanel = () => {
                 <span className="text-[10px] text-slate-500 font-mono block truncate">
                   {c.data
                     ? (c.data.rsi ? `RSI ${c.data.rsi} · ${c.data.contactTimeMs}ms` : 'Mejor marca')
-                    : 'Sin registro'}
+                    : 'Tocar para registrar'}
                 </span>
-              </div>
+              </button>
             ))}
           </div>
         </div>
@@ -667,17 +416,22 @@ export const JumpAssessmentPanel = () => {
             <Target className="w-3.5 h-3.5" />
             <span>Lanzamientos (Balón Medicinal & Kettlebell)</span>
           </span>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
             {athleteConsolidatedPower.throwCards.map(c => (
-              <div key={c.label} className="p-2.5 rounded-xl bg-slate-950 border border-slate-800">
+              <button
+                key={c.label}
+                type="button"
+                onClick={() => onQuickSelect?.(selectedAthleteId, c.exerciseName)}
+                className="text-left p-2.5 rounded-xl bg-slate-950 hover:bg-slate-800/80 border border-slate-800 hover:border-sky-500/40 transition-colors cursor-pointer"
+              >
                 <span className="text-[10px] font-bold text-slate-400 uppercase block truncate">{c.label}</span>
                 <span className={`text-base font-mono font-black ${c.data ? c.accent : 'text-slate-600'}`}>
                   {c.data ? `${c.data.val} cm` : '--'}
                 </span>
                 <span className="text-[10px] text-slate-500 font-mono block truncate">
-                  {c.data ? `${(c.data.val / 100).toFixed(2)} m${c.data.load ? ` · ${c.data.load} kg` : ''}` : 'Sin registro'}
+                  {c.data ? `${(c.data.val / 100).toFixed(2)} m${c.data.load ? ` · ${c.data.load} kg` : ''}` : 'Tocar para registrar'}
                 </span>
-              </div>
+              </button>
             ))}
           </div>
         </div>
