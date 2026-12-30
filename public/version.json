@@ -1,8 +1,8 @@
 {
-  "latestVersion": "3.0.0",
-  "releaseDate": "2026-12-29",
+  "latestVersion": "3.1.0",
+  "releaseDate": "2026-12-30",
   "downloadUrl": "https://maximapotencia.web.app/descargar",
   "apkUrl": "https://maximapotencia.web.app/descargar",
   "mandatory": false,
-  "releaseNotes": "• Rediseño Visual 3.0 (Carbon Graphite + Disco Rojo Olímpico + nueva tipografía deportiva).\n• Video VBT 3 pasos + guardado automático de 3 fotos de trayectoria (Inicio, Vel. Peak, Recepción) con comentario.\n• Jump Tracker Pro: Drop Jump (Tiempo de Contacto + RSI), Asimetría Unilateral (Der/Izq), Índice CMJ vs SJ, Saltos Técnicos (Remache/Bloqueo) y Salto Longitudinal.\n• Radiografía 8D en Análisis (Equipo y Atleta) con Radar Octagonal, Semáforo Fuerza-Velocidad, Conclusiones Cruzadas y Ficha PNG.\n• Cronómetro Pro (Descanso, EMOM, Tabata, Stopwatch + sonidos arcade fuertes), nuevas Utilidades (Warm-up, 1RM, RPE, kg/lb, Sinclair, DOTS), Modo Vista Atleta y edición/borrado completo en Historial."
+  "releaseNotes": "• Nuevo Perfil Atleta unificado en Potencia: consulta rápida de Velocidad de Barra (DLP · VP / Ley de Hill · VMP), Saltos (Verticales, Unilaterales, Técnicos y Longitudinal) y Lanzamientos (Balón Medicinal y Kettlebell).\n• Nuevo Perfil Atleta en 1RM: ficha estructurada de Ley de Hill (Fuerza Base) y DLP (Derivados Olímpicos) por atleta con registro manual en 1 clic.\n• Pestaña dedicada de Lanzamientos en Video VBT con Regla Óptica de 2 puntos calibrada por estatura o suelo.\n• Descarga y compartir PNG/WhatsApp nativo en Android (Tarjetas de PR, Ficha 8D y Trayectorias VBT) + atajos rápidos en kg y lb en Utilidades."
 }

@@ -14,8 +14,11 @@ import {
   Award,
   ArrowUpRight,
   Plus,
-  ChevronUp
+  ChevronUp,
+  Dumbbell,
+  User
 } from 'lucide-react';
+import { getExerciseVbtModel } from '../../utils/videoVbtEngine';
 
 export const JumpAssessmentPanel = () => {
   const {
@@ -76,6 +79,69 @@ export const JumpAssessmentPanel = () => {
     return (powerRecords || [])
       .filter(r => r.recordType === 'jump' && (!selectedAthleteId || r.userId === selectedAthleteId))
       .sort((a, b) => parseLocalDate(b.date) - parseLocalDate(a.date));
+  }, [powerRecords, selectedAthleteId]);
+
+  // Consolidado rápido del Atleta: Velocidad Barra (DLP/Hill), Saltos y Lanzamientos
+  const athleteConsolidatedPower = useMemo(() => {
+    const athPwr = (powerRecords || []).filter(r => !selectedAthleteId || r.userId === selectedAthleteId);
+    const normStr = (s = '') => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+    const bestVbtFor = (matcher, metric = 'vp') => {
+      let best = null;
+      athPwr.forEach(p => {
+        const ex = normStr(p.exercise);
+        if (!matcher(ex)) return;
+        const val = metric === 'vp'
+          ? (Number(p.peakVelocity) || Number(p.velocity) || 0)
+          : (Number(p.meanVelocity) || Number(p.velocity) || 0);
+        if (val > 0 && (!best || val > best.val)) {
+          best = { val, load: Number(p.load) || 0, rom: Number(p.romCm) || 0, metric: metric === 'vp' ? 'VP' : 'VMP' };
+        }
+      });
+      return best;
+    };
+
+    const bestDistFor = (matcher, fieldKey = null) => {
+      let best = null;
+      athPwr.forEach(p => {
+        const ex = normStr(p.exercise);
+        const fieldVal = fieldKey ? Number(p[fieldKey]) || 0 : 0;
+        const matchVal = matcher && matcher(ex) ? (Number(p.distance) || 0) : 0;
+        const val = Math.max(fieldVal, matchVal);
+        if (val > 0 && (!best || val > best.val)) {
+          best = { val, load: Number(p.load) || 0, contactTimeMs: Number(p.contactTimeMs) || 0, rsi: Number(p.rsi) || 0 };
+        }
+      });
+      return best;
+    };
+
+    return {
+      vbtCards: [
+        { label: 'Arranque (Snatch)', data: bestVbtFor(ex => ex.includes('arranque') || ex.includes('snatch'), 'vp'), accent: 'text-amber-400' },
+        { label: 'Cargada (Clean)', data: bestVbtFor(ex => ex.includes('cargada') || ex.includes('clean'), 'vp'), accent: 'text-amber-400' },
+        { label: 'Envión (Jerk)', data: bestVbtFor(ex => ex.includes('envion') || ex.includes('jerk'), 'vp'), accent: 'text-amber-400' },
+        { label: 'Sentadilla (Squat)', data: bestVbtFor(ex => ex.includes('sentadilla') || ex.includes('squat'), 'vmp'), accent: 'text-sky-400' },
+        { label: 'Press Banca', data: bestVbtFor(ex => ex.includes('banca') || ex.includes('bench'), 'vmp'), accent: 'text-sky-400' },
+        { label: 'Peso Muerto', data: bestVbtFor(ex => ex.includes('peso muerto') || ex.includes('deadlift'), 'vmp'), accent: 'text-sky-400' }
+      ],
+      jumpCards: [
+        { label: 'CMJ Bilateral', data: bestDistFor(ex => ex.includes('cmj') && !ex.includes('derecha') && !ex.includes('izquierda'), 'cmjCm'), unit: 'cm', accent: 'text-amber-400' },
+        { label: 'Squat Jump (SJ)', data: bestDistFor(ex => ex.includes('squat jump') || ex.includes('(sj)'), 'sjCm'), unit: 'cm', accent: 'text-sky-400' },
+        { label: 'Abalakov', data: bestDistFor(ex => ex.includes('abalakov'), 'abalakovCm'), unit: 'cm', accent: 'text-emerald-400' },
+        { label: 'Drop Jump (RSI)', data: bestDistFor(ex => ex.includes('drop jump'), 'dropJumpHeightCm'), unit: 'cm', accent: 'text-purple-400' },
+        { label: 'CMJ Pierna Der.', data: bestDistFor(ex => ex.includes('cmj') && ex.includes('derecha')), unit: 'cm', accent: 'text-emerald-300' },
+        { label: 'CMJ Pierna Izq.', data: bestDistFor(ex => ex.includes('cmj') && ex.includes('izquierda')), unit: 'cm', accent: 'text-emerald-300' },
+        { label: 'Salto Remache', data: bestDistFor(ex => ex.includes('remache'), 'attackJumpHeightCm'), unit: 'cm', accent: 'text-amber-300' },
+        { label: 'Salto Bloqueo', data: bestDistFor(ex => ex.includes('bloqueo') && !ex.includes('alcance'), 'blockJumpHeightCm'), unit: 'cm', accent: 'text-sky-300' },
+        { label: 'Salto Longitudinal', data: bestDistFor(ex => ex.includes('longitudinal') || ex.includes('horizontal'), 'horizontalDistanceCm'), unit: 'cm', accent: 'text-emerald-400' }
+      ],
+      throwCards: [
+        { label: 'Balón Vertical (Altura)', data: bestDistFor(ex => ex.includes('balon') && (ex.includes('vertical') || ex.includes('arriba'))), unit: 'cm', accent: 'text-amber-400' },
+        { label: 'Balón Horizontal', data: bestDistFor(ex => ex.includes('balon') && (ex.includes('horizontal') || ex.includes('frente'))), unit: 'cm', accent: 'text-amber-400' },
+        { label: 'Balón Hacia Atrás', data: bestDistFor(ex => ex.includes('balon') && (ex.includes('atras') || ex.includes('back'))), unit: 'cm', accent: 'text-amber-400' },
+        { label: 'Kettlebell Vertical', data: bestDistFor(ex => ex.includes('kettlebell')), unit: 'cm', accent: 'text-sky-400' }
+      ]
+    };
   }, [powerRecords, selectedAthleteId]);
 
   // Mejor Sentadilla (1RM) del atleta para correlación Fuerza → Salto
@@ -296,11 +362,11 @@ export const JumpAssessmentPanel = () => {
         <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-800">
           <div>
             <h4 className="text-base font-black text-white flex items-center gap-2">
-              <Zap className="w-5 h-5 text-amber-400" />
-              <span>Resumen de Saltos & Perfil Biométrico</span>
+              <User className="w-5 h-5 text-emerald-400" />
+              <span>Perfil Atleta — Potencia, VBT, Saltos y Lanzamientos</span>
             </h4>
             <p className="text-xs text-slate-400">
-              Consolidado automático de CMJ, SJ, Abalakov, Drop Jump (RSI) y transferencia de fuerza.
+              Vista rápida de las mejores marcas de velocidad de barra, saltos y lanzamientos del atleta.
             </p>
           </div>
 
@@ -550,6 +616,71 @@ export const JumpAssessmentPanel = () => {
             <p className="text-[11px] opacity-90 leading-snug">{transferRecommendation.text}</p>
           </div>
         )}
+
+        {/* 1. Cuadros de Velocidad de Barra (DLP & Hill) */}
+        <div className="space-y-2 pt-2 border-t border-slate-800/80">
+          <span className="text-[10px] font-black uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
+            <Dumbbell className="w-3.5 h-3.5" />
+            <span>Velocidad de Barra (DLP · VP / Hill · VMP)</span>
+          </span>
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+            {athleteConsolidatedPower.vbtCards.map(c => (
+              <div key={c.label} className="p-2.5 rounded-xl bg-slate-950 border border-slate-800">
+                <span className="text-[10px] font-bold text-slate-400 uppercase block truncate">{c.label}</span>
+                <span className={`text-base font-mono font-black ${c.data ? c.accent : 'text-slate-600'}`}>
+                  {c.data ? `${c.data.val} m/s` : '--'}
+                </span>
+                <span className="text-[10px] text-slate-500 font-mono block truncate">
+                  {c.data ? `${c.data.metric}${c.data.load ? ` · ${c.data.load} kg` : ''}` : 'Sin registro'}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* 2. Cuadros de Saltos & Pliometría */}
+        <div className="space-y-2 pt-2 border-t border-slate-800/80">
+          <span className="text-[10px] font-black uppercase tracking-wider text-emerald-400 flex items-center gap-1.5">
+            <ArrowUpRight className="w-3.5 h-3.5" />
+            <span>Saltos (Verticales, Unilaterales, Técnicos y Longitudinal)</span>
+          </span>
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+            {athleteConsolidatedPower.jumpCards.map(c => (
+              <div key={c.label} className="p-2.5 rounded-xl bg-slate-950 border border-slate-800">
+                <span className="text-[10px] font-bold text-slate-400 uppercase block truncate">{c.label}</span>
+                <span className={`text-base font-mono font-black ${c.data ? c.accent : 'text-slate-600'}`}>
+                  {c.data ? `${c.data.val} ${c.unit}` : '--'}
+                </span>
+                <span className="text-[10px] text-slate-500 font-mono block truncate">
+                  {c.data
+                    ? (c.data.rsi ? `RSI ${c.data.rsi} · ${c.data.contactTimeMs}ms` : 'Mejor marca')
+                    : 'Sin registro'}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* 3. Cuadros de Lanzamientos (Balón Medicinal & Kettlebell) */}
+        <div className="space-y-2 pt-2 border-t border-slate-800/80">
+          <span className="text-[10px] font-black uppercase tracking-wider text-sky-400 flex items-center gap-1.5">
+            <Target className="w-3.5 h-3.5" />
+            <span>Lanzamientos (Balón Medicinal & Kettlebell)</span>
+          </span>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+            {athleteConsolidatedPower.throwCards.map(c => (
+              <div key={c.label} className="p-2.5 rounded-xl bg-slate-950 border border-slate-800">
+                <span className="text-[10px] font-bold text-slate-400 uppercase block truncate">{c.label}</span>
+                <span className={`text-base font-mono font-black ${c.data ? c.accent : 'text-slate-600'}`}>
+                  {c.data ? `${c.data.val} cm` : '--'}
+                </span>
+                <span className="text-[10px] text-slate-500 font-mono block truncate">
+                  {c.data ? `${(c.data.val / 100).toFixed(2)} m${c.data.load ? ` · ${c.data.load} kg` : ''}` : 'Sin registro'}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
       </div>
 
       {/* Gráfico de Evolución de Saltos */}

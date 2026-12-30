@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useApp } from '../../context/AppContext';
-import { Zap, Save, Trash2, Award, Camera, Edit3, History, ArrowRight, Sparkles, ArrowUpRight } from 'lucide-react';
+import { Zap, Save, Trash2, Award, Camera, Edit3, History, ArrowRight, Sparkles, ArrowUpRight, User } from 'lucide-react';
 import { getVelocityZone } from '../../utils/vbtAnalysis';
 import { getExerciseVbtModel } from '../../utils/videoVbtEngine';
 import { BarbellCameraTracker } from './BarbellCameraTracker';
@@ -258,45 +258,45 @@ export const PowerView = () => {
 
       {/* COLUMNA DERECHA: Todo lo demás (Historial, Saltos & Vóley, VBT Cam y Suite VBT Lab) */}
       <div className="lg:col-span-7 space-y-5 flex flex-col min-w-0">
-        {/* Selector de pestañas de la columna derecha */}
-        <div className="bg-slate-900 border border-slate-800 p-2 rounded-2xl shadow-xl flex flex-wrap gap-1.5">
+        {/* Selector de pestañas de la columna derecha (ancho uniforme 3 columnas) */}
+        <div className="bg-slate-900 border border-slate-800 p-1.5 rounded-2xl shadow-xl grid grid-cols-3 gap-1.5">
           <button
             type="button"
             onClick={() => setRightTab('history')}
-            className={`flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold transition-all ${
+            className={`flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl text-xs font-bold transition-all truncate ${
               rightTab === 'history'
                 ? 'bg-amber-600 text-white shadow'
                 : 'text-slate-400 hover:text-white hover:bg-slate-800/70'
             }`}
           >
             <History className="w-4 h-4 shrink-0" />
-            <span>Registros ({powerRecords.length})</span>
+            <span className="truncate">Registros ({powerRecords.length})</span>
           </button>
 
           <button
             type="button"
             onClick={() => setRightTab('jumps')}
-            className={`flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold transition-all ${
+            className={`flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl text-xs font-bold transition-all truncate ${
               rightTab === 'jumps'
                 ? 'bg-emerald-600 text-white shadow'
                 : 'text-emerald-300/85 hover:text-white hover:bg-slate-800/70'
             }`}
           >
-            <ArrowUpRight className="w-4 h-4 shrink-0" />
-            <span>Saltos & Vóley</span>
+            <User className="w-4 h-4 shrink-0" />
+            <span className="truncate">Perfil Atleta</span>
           </button>
 
           <button
             type="button"
             onClick={() => setRightTab('camera')}
-            className={`flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold transition-all ${
+            className={`flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl text-xs font-bold transition-all truncate ${
               rightTab === 'camera'
                 ? 'bg-red-600 text-white shadow'
                 : 'text-slate-400 hover:text-white hover:bg-slate-800/70'
             }`}
           >
             <Camera className="w-4 h-4 shrink-0" />
-            <span>Video VBT</span>
+            <span className="truncate">Video VBT</span>
           </button>
         </div>
 
