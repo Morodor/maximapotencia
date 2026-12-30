@@ -38,6 +38,7 @@ import { AthleteReportModal } from '../reports/AthleteReportModal';
 import { GroupReportModal } from '../reports/GroupReportModal';
 import { PRShareCardModal } from '../common/PRShareCardModal';
 import { YearEndSummaryModal, getYearEndSeasonInfo } from '../common/YearEndSummaryModal';
+import { AthleteHomeView } from './AthleteHomeView';
 import { computeTeamPerformance } from '../../utils/athleteMetrics';
 import { parseLocalDate, toLocalISODate } from '../../utils/dateUtils';
 
@@ -64,6 +65,8 @@ export const DashboardView = () => {
     sessions,
     wellnessLogs = [],
     isSuperAdmin,
+    isHeadCoach,
+    isViewingAsAthlete,
     allowedGyms = [],
     activeGymId,
     switchGym,
@@ -82,6 +85,11 @@ export const DashboardView = () => {
   const [rankingPeriod, setRankingPeriod] = useState('90d'); // '90d' | 'year' | 'all'
   const [monitorTab, setMonitorTab] = useState('plateau'); // 'plateau' | 'weighin' | 'inactive'
   const [isYearEndModalOpen, setIsYearEndModalOpen] = useState(false);
+  const [forceFullDashboard, setForceFullDashboard] = useState(false);
+
+  const isAthleteModeDefault = Boolean(
+    linkedAthlete && (isViewingAsAthlete || (!isSuperAdmin && !isHeadCoach && !canInviteInActiveGym))
+  );
 
   const yearEndSeason = useMemo(() => getYearEndSeasonInfo(), []);
   const activeGymName = useMemo(() => {
@@ -419,8 +427,26 @@ export const DashboardView = () => {
       .slice(0, 6);
   }, [filteredRMRecords, filteredPowerRecords, athletes]);
 
+  if (isAthleteModeDefault && !forceFullDashboard) {
+    return (
+      <AthleteHomeView onSwitchToFullDashboard={() => setForceFullDashboard(true)} />
+    );
+  }
+
   return (
     <div className="space-y-6 animate-in fade-in duration-200">
+      {isAthleteModeDefault && forceFullDashboard && (
+        <div className="flex justify-end">
+          <button
+            type="button"
+            onClick={() => setForceFullDashboard(false)}
+            className="px-3.5 py-2 rounded-xl bg-red-600/15 hover:bg-red-600/25 border border-red-500/35 text-xs font-black text-red-300 flex items-center gap-1.5 transition-colors cursor-pointer"
+          >
+            <Flame className="w-3.5 h-3.5" />
+            <span>Volver a Modo Entreno Limpio</span>
+          </button>
+        </div>
+      )}
       {/* 1. COMMAND BAR SUPERIOR: Filtro de Cuadrilla + Acciones Rápidas Compactas */}
       <section className="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 shadow-xl space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">

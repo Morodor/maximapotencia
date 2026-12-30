@@ -58,6 +58,7 @@ import {
 import { isSameExercise } from '../utils/vbtAnalysis';
 import { computeAthleteAchievements } from '../utils/achievementsEngine';
 import { parseLocalDate, toLocalISODate } from '../utils/dateUtils';
+import { offloadVbtSnapshotsToStorage } from '../utils/storageHelper';
 
 const normalizeRecordDateISO = (rawDate) => {
   if (!rawDate) return '';
@@ -1905,8 +1906,15 @@ export const AppProvider = ({ children }) => {
       const ath = athletes.find(a => a.id === data.userId);
       const athleteUid = ath?.uid || registeredUsers.find(u => ath?.email && u.email?.toLowerCase().trim() === ath.email.toLowerCase().trim())?.uid || '';
       const sharedRecordId = `pwr_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`;
+      const cleanedData = { ...data };
+      if (Array.isArray(cleanedData.trajectoryPhotos) && cleanedData.trajectoryPhotos.length > 0) {
+        cleanedData.trajectoryPhotos = await offloadVbtSnapshotsToStorage(cleanedData.trajectoryPhotos, activeGymId, sharedRecordId);
+      }
+      if (Array.isArray(cleanedData.snapshots) && cleanedData.snapshots.length > 0) {
+        cleanedData.snapshots = await offloadVbtSnapshotsToStorage(cleanedData.snapshots, activeGymId, sharedRecordId);
+      }
       const payload = {
-        ...data,
+        ...cleanedData,
         ...(athleteUid ? { athleteUid } : {}),
         sharedRecordId,
         originGymId: activeGymId,

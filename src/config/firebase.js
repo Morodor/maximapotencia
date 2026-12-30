@@ -1,4 +1,5 @@
 import { initializeApp, getApps, getApp } from 'firebase/app';
+import { getStorage } from 'firebase/storage';
 import { 
   getAuth,
   signInWithEmailAndPassword,
@@ -67,6 +68,7 @@ export const GYM_ID = getActiveGymId();
 
 const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
 export const auth = getAuth(app);
+export const storage = getStorage(app);
 
 // Inicializar Firestore con Caché Offline Persistente en Disco
 let firestoreDb;

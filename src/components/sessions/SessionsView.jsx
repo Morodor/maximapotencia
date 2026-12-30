@@ -1,12 +1,19 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, lazy, Suspense } from 'react';
 import { useApp } from '../../context/AppContext';
-import { SessionEditor } from './SessionEditor';
-import { MesocyclePlanner } from './MesocyclePlanner';
-import { SessionExecutionModal } from './SessionExecutionModal';
-import { PlanImportModal } from './PlanImportModal';
 import { ProFeatureGate } from '../common/ProFeatureGate';
 import { PRShareCardModal } from '../common/PRShareCardModal';
 import { parseLocalDate, toLocalISODate } from '../../utils/dateUtils';
+
+const SessionEditor = lazy(() => import('./SessionEditor').then(m => ({ default: m.SessionEditor })));
+const MesocyclePlanner = lazy(() => import('./MesocyclePlanner').then(m => ({ default: m.MesocyclePlanner })));
+const SessionExecutionModal = lazy(() => import('./SessionExecutionModal').then(m => ({ default: m.SessionExecutionModal })));
+const PlanImportModal = lazy(() => import('./PlanImportModal').then(m => ({ default: m.PlanImportModal })));
+
+const SessionsSubFallback = () => (
+  <div className="flex items-center justify-center py-12 text-xs font-bold text-slate-400 uppercase tracking-wider">
+    Cargando herramienta de sesiones...
+  </div>
+);
 import {
   CalendarPlus,
   Users,
@@ -382,17 +389,19 @@ export const SessionsView = () => {
 
   if (isCreating || editingSession || duplicatingSession) {
     return (
-      <SessionEditor
-        sessionToEdit={editingSession}
-        sessionToDuplicate={duplicatingSession}
-        initialDate={createInitialDate}
-        onBack={() => {
-          setIsCreating(false);
-          setCreateInitialDate(null);
-          setEditingSession(null);
-          setDuplicatingSession(null);
-        }}
-      />
+      <Suspense fallback={<SessionsSubFallback />}>
+        <SessionEditor
+          sessionToEdit={editingSession}
+          sessionToDuplicate={duplicatingSession}
+          initialDate={createInitialDate}
+          onBack={() => {
+            setIsCreating(false);
+            setCreateInitialDate(null);
+            setEditingSession(null);
+            setDuplicatingSession(null);
+          }}
+        />
+      </Suspense>
     );
   }
 
@@ -702,7 +711,9 @@ export const SessionsView = () => {
             ]}
           />
         ) : (
-          <MesocyclePlanner />
+          <Suspense fallback={<SessionsSubFallback />}>
+            <MesocyclePlanner />
+          </Suspense>
         )
       ) : (
         <>
@@ -1349,25 +1360,33 @@ export const SessionsView = () => {
         prData={sharePRData}
       />
 
-      <SessionExecutionModal
-        session={liveExecutionSession}
-        isOpen={!!liveExecutionSession}
-        onClose={() => setExecutionSessionId(null)}
-      />
+      {liveExecutionSession && (
+        <Suspense fallback={null}>
+          <SessionExecutionModal
+            session={liveExecutionSession}
+            isOpen={!!liveExecutionSession}
+            onClose={() => setExecutionSessionId(null)}
+          />
+        </Suspense>
+      )}
 
-      <PlanImportModal
-        isOpen={showImportModal}
-        onClose={() => setShowImportModal(false)}
-        defaultImportMode="sessions"
-        onImported={({ startDate }) => {
-          if (startDate) {
-            const d = parseLocalDate(startDate);
-            setCalendarMonth({ year: d.getFullYear(), month: d.getMonth() });
-          }
-          setSelectedDateISO(null);
-          setSessionSortOrder('asc');
-        }}
-      />
+      {showImportModal && (
+        <Suspense fallback={null}>
+          <PlanImportModal
+            isOpen={showImportModal}
+            onClose={() => setShowImportModal(false)}
+            defaultImportMode="sessions"
+            onImported={({ startDate }) => {
+              if (startDate) {
+                const d = parseLocalDate(startDate);
+                setCalendarMonth({ year: d.getFullYear(), month: d.getMonth() });
+              }
+              setSelectedDateISO(null);
+              setSessionSortOrder('asc');
+            }}
+          />
+        </Suspense>
+      )}
     </div>
   );
 };

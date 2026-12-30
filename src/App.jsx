@@ -9,6 +9,7 @@ import { FloatingTimer } from './components/common/FloatingTimer';
 import { UpdateBanner } from './components/system/UpdateBanner';
 import { UpdateModal } from './components/system/UpdateModal';
 import { AnnouncementBanner } from './components/system/AnnouncementBanner';
+import { OfflineStatusBanner } from './components/system/OfflineStatusBanner';
 import { IOSInstallBanner } from './components/common/IOSInstallGuideModal';
 import { JoinGymOnboardingModal } from './components/gym/JoinGymOnboardingModal';
 import { GymInviteModal } from './components/gym/GymInviteModal';
@@ -149,6 +150,9 @@ const MainContent = () => {
         className="flex-1 min-w-0 w-full max-w-full flex flex-col px-3 sm:px-4 lg:px-10 overflow-y-auto overflow-x-hidden custom-scrollbar pb-32 lg:pb-10 pt-7 sm:pt-6 lg:pt-8"
         style={{ paddingTop: 'max(1.75rem, calc(env(safe-area-inset-top, 0px) + 0.75rem))' }}
       >
+        {/* Indicador de Modo Offline / Reconexión */}
+        <OfflineStatusBanner />
+
         {/* Banner de Actualización Disponible */}
         <UpdateBanner />
 

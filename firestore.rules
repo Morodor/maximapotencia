@@ -27,9 +27,12 @@ service cloud.firestore {
       return get(userDocPath()).data;
     }
 
+    function isActiveUser() {
+      return hasUserDoc() && userDocData().status != 'suspended';
+    }
+
     function isCommunityAdmin() {
-      return hasUserDoc()
-        && userDocData().status != 'suspended'
+      return isActiveUser()
         && (userDocData().isCommunityAdmin == true || userDocData().role == 'admin');
     }
 
@@ -41,11 +44,31 @@ service cloud.firestore {
       return isSuperAdmin()
         || isPersonalGym(gymId)
         || (
-          hasUserDoc()
+          isActiveUser()
           && (
             (userDocData().gymMemberships != null && gymId in userDocData().gymMemberships)
             || userDocData().assignedGymId == gymId
             || userDocData().linkedGymId == gymId
+          )
+        );
+    }
+
+    function isGymStaff(gymId) {
+      return isSuperAdmin()
+        || isCommunityAdmin()
+        || isPersonalGym(gymId)
+        || (
+          isActiveUser()
+          && (
+            (
+              userDocData().gymMemberships != null
+              && gymId in userDocData().gymMemberships
+              && userDocData().gymMemberships[gymId].role in ['coach', 'head_coach', 'admin', 'super_admin']
+            )
+            || (
+              userDocData().role in ['coach', 'head_coach', 'admin']
+              && (userDocData().assignedGymId == gymId || userDocData().linkedGymId == gymId)
+            )
           )
         );
     }
@@ -70,7 +93,7 @@ service cloud.firestore {
       allow update: if isSuperAdmin() || isCommunityAdmin() || (
         isSignedIn()
         && request.auth.uid == uid
-        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['isCommunityAdmin'])
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['isCommunityAdmin', 'status'])
         && (
           !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role'])
           || request.resource.data.role in ['pending', 'athlete', 'head_coach']
@@ -85,7 +108,7 @@ service cloud.firestore {
       allow read: if isSignedIn();
       allow create: if isSignedIn();
       allow update: if isSuperAdmin() || isCommunityAdmin() || (
-        isSignedIn() && (resource.data.ownerUid == request.auth.uid || isGymMember(gymId))
+        isSignedIn() && (resource.data.ownerUid == request.auth.uid || isGymStaff(gymId))
       );
       allow delete: if isSuperAdmin();
     }
@@ -93,11 +116,11 @@ service cloud.firestore {
     // Solicitudes de ingreso por PIN
     match /gyms/oXaFQadDDaLQbTO0k9dL/join_requests/{reqId} {
       allow read: if isSuperAdmin() || isCommunityAdmin() || (
-        isSignedIn() && (resource.data.uid == request.auth.uid || isGymMember(resource.data.gymId))
+        isSignedIn() && (resource.data.uid == request.auth.uid || isGymStaff(resource.data.gymId))
       );
       allow create: if isSignedIn() && request.resource.data.uid == request.auth.uid;
       allow update, delete: if isSuperAdmin() || isCommunityAdmin() || (
-        isSignedIn() && (resource.data.uid == request.auth.uid || isGymMember(resource.data.gymId))
+        isSignedIn() && (resource.data.uid == request.auth.uid || isGymStaff(resource.data.gymId))
       );
     }
 
@@ -114,12 +137,17 @@ service cloud.firestore {
       allow write: if isSuperAdmin();
     }
 
+    // Staff / Entrenadores del gimnasio: lectura para miembros activos, escritura solo para Staff/Admins
+    match /gyms/{gymId}/coaches/{docId} {
+      allow read: if isSuperAdmin() || isCommunityAdmin() || isGymMember(gymId);
+      allow write: if isGymStaff(gymId);
+    }
+
     // Colecciones operativas aisladas por gimnasio / sede (y espacio personal)
     match /gyms/{gymId}/{subcollection}/{docId} {
       allow read, write: if subcollection in [
         'athletes',
         'groups',
-        'coaches',
         'rmRecords',
         'powerRecords',
         'sessions',

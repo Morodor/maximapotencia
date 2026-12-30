@@ -16,10 +16,12 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks: {
-          'vendor-firebase': ['firebase/app', 'firebase/auth', 'firebase/firestore'],
+          'vendor-firebase': ['firebase/app', 'firebase/auth', 'firebase/firestore', 'firebase/storage'],
           'vendor-charts': ['chart.js'],
           'vendor-icons': ['lucide-react'],
-          'vendor-export': ['jspdf', 'html2canvas']
+          'vendor-export': ['jspdf', 'html2canvas'],
+          'vendor-xlsx': ['xlsx'],
+          'vendor-pdfjs': ['pdfjs-dist']
         }
       }
     }
