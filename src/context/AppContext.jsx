@@ -59,6 +59,7 @@ import { isSameExercise } from '../utils/vbtAnalysis';
 import { computeAthleteAchievements } from '../utils/achievementsEngine';
 import { parseLocalDate, toLocalISODate } from '../utils/dateUtils';
 import { offloadVbtSnapshotsToStorage } from '../utils/storageHelper';
+import { sendSystemNotification } from '../utils/systemNotifications';
 
 const normalizeRecordDateISO = (rawDate) => {
   if (!rawDate) return '';
@@ -1131,8 +1132,25 @@ export const AppProvider = ({ children }) => {
       }
     }, (err) => console.warn("Aviso al cargar potencia:", err));
 
+    let sessionsInitialized = false;
+    const knownSessionIds = new Set();
     const unsubSessions = onSnapshot(refs.sessionsRef, (snapshot) => {
       const list = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+      if (!sessionsInitialized) {
+        list.forEach(s => knownSessionIds.add(s.id));
+        sessionsInitialized = true;
+      } else {
+        const newlyAdded = list.filter(s => !knownSessionIds.has(s.id));
+        newlyAdded.forEach(s => knownSessionIds.add(s.id));
+        if (newlyAdded.length > 0 && !snapshot.metadata.hasPendingWrites) {
+          const latest = newlyAdded[0];
+          sendSystemNotification({
+            title: 'Nueva sesión disponible — Máxima Potencia',
+            body: `${latest.title || latest.name || 'Sesión de entrenamiento'}. Toca para ver tu entrenamiento.`,
+            tag: `session_${latest.id}`
+          });
+        }
+      }
       setSessions(list);
     }, (err) => console.warn("Aviso al cargar sesiones:", err));
 
@@ -1736,6 +1754,11 @@ export const AppProvider = ({ children }) => {
           rank: after.rank.current,
           unlockedBadges: newlyUnlocked
         });
+        sendSystemNotification({
+          title: `¡Ascenso de Rango! ${ath.name}`,
+          body: `Alcanzó el rango ${after.rank.current.name} (${after.xp} XP)${isNewPR ? ` con nuevo PR en ${exercise}: ${newValue} ${unit}` : ''}.`,
+          tag: `rankup_${ath.id}_${after.rank.rankIndex}`
+        });
       } else if (isNewPR) {
         const delta = prevBest > 0 ? `+${(newValue - prevBest).toFixed(1)} ${unit} sobre marca anterior (${prevBest} ${unit})` : '¡Primera marca oficial registrada!';
         setCelebrationEvent({
@@ -1748,6 +1771,11 @@ export const AppProvider = ({ children }) => {
           rank: after.rank.current,
           unlockedBadges: newlyUnlocked
         });
+        sendSystemNotification({
+          title: `¡Nuevo PR! ${ath.name}`,
+          body: `${exercise || 'Ejercicio'}: ${newValue} ${unit} (${delta}).`,
+          tag: `pr_${ath.id}_${Date.now()}`
+        });
       } else if (newlyUnlocked.length > 0) {
         setCelebrationEvent({
           type: 'achievement',
@@ -1758,6 +1786,11 @@ export const AppProvider = ({ children }) => {
           subtitle: newlyUnlocked[0].desc,
           rank: after.rank.current,
           unlockedBadges: newlyUnlocked
+        });
+        sendSystemNotification({
+          title: `¡Logro Desbloqueado! ${ath.name}`,
+          body: `${newlyUnlocked[0].title}: ${newlyUnlocked[0].desc}`,
+          tag: `ach_${ath.id}_${newlyUnlocked[0].id}`
         });
       }
     } catch (err) {

@@ -1,8 +1,8 @@
 {
-  "latestVersion": "3.1.2",
+  "latestVersion": "3.1.3",
   "releaseDate": "2026-12-30",
   "downloadUrl": "https://raw.githubusercontent.com/Morodor/maximapotencia/main/Maxima_Potencia.apk",
   "apkUrl": "https://raw.githubusercontent.com/Morodor/maximapotencia/main/Maxima_Potencia.apk",
   "mandatory": false,
-  "releaseNotes": "• Instalador APK nativo reparado con descarga directa desde servidor principal (sin bloqueos ni redirecciones fallidas).\n• Catálogo completo de 6 categorías con sub-filtros por familia, ficha técnica DLP (Salida, Recepción y Diferencia Clave), nueva categoría Velocidad & Agilidad y cero duplicados.\n• Perfil Atleta unificado en Potencia (tarjetas 1-clic sin formulario duplicado) y en 1RM.\n• Modo Entreno limpio para atletas, Sesiones 96% más livianas, banner Offline y soporte PWA para iPhone."
+  "releaseNotes": "• Nuevas notificaciones persistentes en la barra del teléfono (Android y Web) para nuevos PRs, logros, ascensos de rango y sesiones nuevas — permanecen visibles hasta que las tocas o descartas.\n• Panel en Ajustes para activar/pausar notificaciones del teléfono y enviar una notificación de prueba.\n• Incluye descarga directa HTTP 200 del APK, catálogo de 6 categorías con familias, Perfil Atleta unificado y Modo Entreno limpio."
 }

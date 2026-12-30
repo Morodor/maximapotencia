@@ -30,13 +30,22 @@ import {
   User,
   LogIn,
   LogOut,
-  HardDrive
+  HardDrive,
+  Bell,
+  BellOff
 } from 'lucide-react';
 import { CoachManagementModal } from '../coaches/CoachManagementModal';
 import { GoogleIcon } from '../auth/AuthModal';
 import { UserAvatar } from '../common/UserAvatar';
 import { IOSInstallGuideModal, isIOSDevice, isPWAStandalone } from '../common/IOSInstallGuideModal';
 import { DEFAULT_APK_URL, CURRENT_APP_VERSION, reloadWebApp, triggerLatestApkDownload } from '../../utils/updateManager';
+import {
+  isSystemNotificationsEnabled,
+  setSystemNotificationsEnabled,
+  checkSystemNotificationPermission,
+  requestSystemNotificationPermission,
+  sendSystemNotification
+} from '../../utils/systemNotifications';
 import { getSuiteConfig, saveSuiteConfig, checkSpeedTrackerInstalled, launchSpeedTracker } from '../../utils/suiteLauncher';
 import { CUSTOM_THEME_PRESETS, suggestHarmonizedSurface } from '../../utils/customThemeEngine';
 
@@ -119,6 +128,12 @@ export const SettingsView = () => {
   const [inputGymId, setInputGymId] = useState(activeGymId || '');
   const [showNewGymForm, setShowNewGymForm] = useState(false);
   const [showIOSGuide, setShowIOSGuide] = useState(false);
+  const [sysNotifEnabled, setSysNotifEnabled] = useState(() => isSystemNotificationsEnabled());
+  const [sysNotifGranted, setSysNotifGranted] = useState(false);
+
+  useEffect(() => {
+    checkSystemNotificationPermission().then(setSysNotifGranted).catch(() => {});
+  }, []);
   const [newGymName, setNewGymName] = useState('');
   const [newGymDesc, setNewGymDesc] = useState('');
 
@@ -1431,6 +1446,112 @@ export const SettingsView = () => {
             </div>
           );
         })()}
+
+        {/* Tarjeta de Notificaciones Persistentes del Teléfono / Navegador */}
+        <div className="p-4 sm:p-5 rounded-2xl bg-slate-950/75 border border-slate-800 space-y-3">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+            <div className="flex items-start gap-3">
+              <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border ${
+                sysNotifEnabled && sysNotifGranted
+                  ? 'bg-amber-500/15 border-amber-500/40 text-amber-400'
+                  : 'bg-slate-800 border-slate-700 text-slate-400'
+              }`}>
+                {sysNotifEnabled ? <Bell className="w-5 h-5" /> : <BellOff className="w-5 h-5" />}
+              </div>
+              <div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h4 className="text-sm font-extrabold text-white">
+                    Notificaciones en el Teléfono (PRs, Logros y Sesiones)
+                  </h4>
+                  <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                    !sysNotifEnabled
+                      ? 'bg-slate-800 text-slate-400 border-slate-700'
+                      : sysNotifGranted
+                        ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35'
+                        : 'bg-amber-500/15 text-amber-300 border-amber-500/35'
+                  }`}>
+                    {!sysNotifEnabled ? 'Desactivadas' : sysNotifGranted ? 'Activas' : 'Falta permiso'}
+                  </span>
+                </div>
+                <p className="text-xs text-slate-400 mt-1 leading-relaxed">
+                  Muestra avisos persistentes en la barra del teléfono cuando se registra un nuevo PR, logro o sesión. Permanecen visibles hasta que tocas para abrir la app o los descartas.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={async () => {
+                  const next = !sysNotifEnabled;
+                  setSysNotifEnabled(next);
+                  setSystemNotificationsEnabled(next);
+                  if (next) {
+                    const granted = await requestSystemNotificationPermission();
+                    setSysNotifGranted(granted);
+                    showNotification(
+                      granted
+                        ? 'Notificaciones del teléfono activadas.'
+                        : 'Activadas. Concede el permiso de notificaciones en tu teléfono si se solicita.'
+                    );
+                  } else {
+                    showNotification('Notificaciones del teléfono pausadas.');
+                  }
+                }}
+                className={`px-3.5 py-2 rounded-xl text-xs font-extrabold border transition-colors cursor-pointer ${
+                  sysNotifEnabled
+                    ? 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-200'
+                    : 'bg-amber-600 hover:bg-amber-500 border-amber-500 text-white'
+                }`}
+              >
+                {sysNotifEnabled ? 'Pausar' : 'Activar'}
+              </button>
+
+              {sysNotifEnabled && !sysNotifGranted && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const granted = await requestSystemNotificationPermission();
+                    setSysNotifGranted(granted);
+                    showNotification(
+                      granted
+                        ? 'Permiso concedido. Ya recibirás notificaciones en tu teléfono.'
+                        : 'Permiso no concedido aún. Acepta el diálogo del sistema o actívalo en Ajustes del teléfono.',
+                      !granted
+                    );
+                  }}
+                  className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black transition-colors cursor-pointer"
+                >
+                  Permitir Notificaciones
+                </button>
+              )}
+
+              {sysNotifEnabled && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const granted = await requestSystemNotificationPermission();
+                    setSysNotifGranted(granted);
+                    const res = await sendSystemNotification({
+                      title: '¡Máxima Potencia lista!',
+                      body: 'Así aparecerán tus avisos de nuevos PRs, logros y sesiones. Toca para abrir o desliza para borrar.',
+                      tag: `test_${Date.now()}`
+                    });
+                    if (res.shown) {
+                      showNotification('Notificación enviada a la barra de tu teléfono.');
+                    } else {
+                      showNotification('Concede el permiso de notificaciones y vuelve a presionar Probar.', true);
+                    }
+                  }}
+                  className="px-3.5 py-2 rounded-xl bg-sky-600/20 hover:bg-sky-600/30 border border-sky-500/40 text-sky-300 text-xs font-extrabold transition-colors cursor-pointer flex items-center gap-1.5"
+                >
+                  <Bell className="w-3.5 h-3.5" />
+                  <span>Probar Notificación</span>
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
 
         {/* Panel de Publicación para Head Coach */}
         {isHeadCoach && (
