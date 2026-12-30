@@ -30,6 +30,7 @@ export const PowerView = () => {
   const canEditRecord = (athleteId) => isStaffInActiveGym || Boolean(linkedAthlete && linkedAthlete.id === athleteId);
 
   const [rightTab, setRightTab] = useState('history'); // 'history' | 'jumps' | 'camera'
+  const [mobileTab, setMobileTab] = useState('register'); // 'register' | 'jumps' | 'history' | 'camera'
 
   // Estados de Registro Manual
   const [selectedAthlete, setSelectedAthlete] = useState('');
@@ -107,12 +108,77 @@ export const PowerView = () => {
   };
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 xl:gap-8 animate-in fade-in duration-150">
+    <div className="space-y-4 lg:space-y-0 animate-in fade-in duration-150">
+      {/* Barra de pestañas unificada para móvil (en escritorio se muestran ambas columnas lado a lado) */}
+      <div className="lg:hidden bg-slate-900 border border-slate-800 p-1.5 rounded-2xl shadow-xl grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+        <button
+          type="button"
+          onClick={() => setMobileTab('register')}
+          className={`flex items-center justify-center gap-1.5 px-2.5 py-2.5 rounded-xl text-xs font-bold transition-all truncate cursor-pointer ${
+            mobileTab === 'register'
+              ? 'bg-red-600 text-white shadow'
+              : 'text-slate-400 hover:text-white hover:bg-slate-800/70'
+          }`}
+        >
+          <Zap className="w-3.5 h-3.5 shrink-0" />
+          <span className="truncate">Registro VBT</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setRightTab('jumps');
+            setMobileTab('jumps');
+          }}
+          className={`flex items-center justify-center gap-1.5 px-2.5 py-2.5 rounded-xl text-xs font-bold transition-all truncate cursor-pointer ${
+            mobileTab === 'jumps'
+              ? 'bg-emerald-600 text-white shadow'
+              : 'text-emerald-300/85 hover:text-white hover:bg-slate-800/70'
+          }`}
+        >
+          <User className="w-3.5 h-3.5 shrink-0" />
+          <span className="truncate">Perfil Atleta</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setRightTab('history');
+            setMobileTab('history');
+          }}
+          className={`flex items-center justify-center gap-1.5 px-2.5 py-2.5 rounded-xl text-xs font-bold transition-all truncate cursor-pointer ${
+            mobileTab === 'history'
+              ? 'bg-amber-600 text-white shadow'
+              : 'text-slate-400 hover:text-white hover:bg-slate-800/70'
+          }`}
+        >
+          <History className="w-3.5 h-3.5 shrink-0" />
+          <span className="truncate">Registros ({powerRecords.length})</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setRightTab('camera');
+            setMobileTab('camera');
+          }}
+          className={`flex items-center justify-center gap-1.5 px-2.5 py-2.5 rounded-xl text-xs font-bold transition-all truncate cursor-pointer ${
+            mobileTab === 'camera'
+              ? 'bg-red-600 text-white shadow'
+              : 'text-slate-400 hover:text-white hover:bg-slate-800/70'
+          }`}
+        >
+          <Camera className="w-3.5 h-3.5 shrink-0" />
+          <span className="truncate">Video VBT</span>
+        </button>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 xl:gap-8">
       {/* COLUMNA IZQUIERDA (Principal — igual que Registro de 1RM): Registro de Potencia / Velocidad */}
-      <div className="lg:col-span-5 bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl h-fit">
+      <div className={`${mobileTab === 'register' ? 'block' : 'hidden lg:block'} lg:col-span-5 bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl h-fit`}>
         <h3 className="text-xl font-bold text-white mb-6 flex items-center gap-2.5">
           <Zap className="w-5 h-5 text-amber-400" />
-          <span>Registrar Potencia / Velocidad (VBT)</span>
+          <span>Registro VBT / Potencia</span>
         </h3>
 
         <form onSubmit={handleSubmit} className="space-y-5">
@@ -256,10 +322,10 @@ export const PowerView = () => {
         </form>
       </div>
 
-      {/* COLUMNA DERECHA: Todo lo demás (Historial, Saltos & Vóley, VBT Cam y Suite VBT Lab) */}
-      <div className="lg:col-span-7 space-y-5 flex flex-col min-w-0">
-        {/* Selector de pestañas de la columna derecha (ancho uniforme 3 columnas) */}
-        <div className="bg-slate-900 border border-slate-800 p-1.5 rounded-2xl shadow-xl grid grid-cols-3 gap-1.5">
+      {/* COLUMNA DERECHA: Todo lo demás (Historial, Perfil Atleta, Video VBT) */}
+      <div className={`${mobileTab !== 'register' ? 'flex' : 'hidden lg:flex'} lg:col-span-7 space-y-5 flex-col min-w-0`}>
+        {/* Selector de pestañas de la columna derecha en escritorio */}
+        <div className="hidden lg:grid bg-slate-900 border border-slate-800 p-1.5 rounded-2xl shadow-xl grid-cols-3 gap-1.5">
           <button
             type="button"
             onClick={() => setRightTab('history')}
@@ -399,9 +465,7 @@ export const PowerView = () => {
                 setSelectedExercise(exName);
                 setSelectedCategory(resolveCategoryForExercise(exName));
               }
-              if (typeof window !== 'undefined' && window.innerWidth < 1024) {
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-              }
+              setMobileTab('register');
             }}
           />
         )}
@@ -435,6 +499,7 @@ export const PowerView = () => {
           onClose={() => setTrajectoryModalRecord(null)}
         />
       )}
+      </div>
     </div>
   );
 };

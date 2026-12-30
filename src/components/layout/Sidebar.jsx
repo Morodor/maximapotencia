@@ -28,7 +28,7 @@ export const navItems = [
   { id: 'athletes', name: 'Atletas', icon: Users, subtitle: 'Gestiona y sigue el progreso de tus atletas.' },
   { id: 'exercises', name: 'Ejercicios', icon: Dumbbell, subtitle: 'Gestiona tu biblioteca de ejercicios.' },
   { id: '1rm', name: '1RM', icon: TrendingUp, subtitle: 'Calcula y registra tus récords de 1RM.' },
-  { id: 'power', name: 'Potencia', icon: Zap, subtitle: 'Monitoriza las métricas de potencia y velocidad.' },
+  { id: 'power', name: 'Potencia/VBT', icon: Zap, subtitle: 'Monitoriza las métricas de potencia, saltos y velocidad (VBT).' },
   { id: 'sessions', name: 'Sesiones', icon: CalendarPlus, subtitle: 'Registra y planifica sesiones de entrenamiento.' },
   { id: 'analysis', name: 'Análisis', icon: BarChart2, subtitle: 'Visualiza perfiles de rendimiento y VBT.' },
   { id: 'history', name: 'Historial', icon: History, subtitle: 'Explora el historial completo de datos.' },

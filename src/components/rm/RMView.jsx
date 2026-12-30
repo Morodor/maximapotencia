@@ -48,6 +48,7 @@ export const RMView = () => {
 
   const [selectedAthlete, setSelectedAthlete] = useState('');
   const [rightTab, setRightTab] = useState('profile'); // 'profile' | 'history'
+  const [mobileTab, setMobileTab] = useState('register'); // 'register' | 'profile' | 'history'
   const [profileAthleteId, setProfileAthleteId] = useState(
     (!isStaffInActiveGym && linkedAthlete?.id) ? linkedAthlete.id : (athletes[0]?.id || '')
   );
@@ -103,6 +104,7 @@ export const RMView = () => {
   const handleQuickFillLift = (exerciseName) => {
     if (profileAthleteId) setSelectedAthlete(profileAthleteId);
     setSelectedExercise(exerciseName);
+    setMobileTab('register');
   };
   const [selectedExercise, setSelectedExercise] = useState('');
   const [calcWeight, setCalcWeight] = useState('');
@@ -194,9 +196,56 @@ export const RMView = () => {
   };
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 animate-in fade-in duration-150">
+    <div className="space-y-4 lg:space-y-0 animate-in fade-in duration-150">
+      {/* Barra de pestañas unificada para móvil (en escritorio se muestran ambas columnas lado a lado) */}
+      <div className="lg:hidden bg-slate-900 border border-slate-800 p-1.5 rounded-2xl shadow-xl grid grid-cols-3 gap-1.5">
+        <button
+          type="button"
+          onClick={() => setMobileTab('register')}
+          className={`flex items-center justify-center gap-1.5 px-2 py-2.5 rounded-xl text-xs font-bold transition-all truncate cursor-pointer ${
+            mobileTab === 'register'
+              ? 'bg-red-600 text-white shadow'
+              : 'text-slate-400 hover:text-white hover:bg-slate-800/70'
+          }`}
+        >
+          <TrendingUp className="w-3.5 h-3.5 shrink-0" />
+          <span className="truncate">Registro 1RM</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setRightTab('profile');
+            setMobileTab('profile');
+          }}
+          className={`flex items-center justify-center gap-1.5 px-2 py-2.5 rounded-xl text-xs font-bold transition-all truncate cursor-pointer ${
+            mobileTab === 'profile'
+              ? 'bg-emerald-600 text-white shadow'
+              : 'text-slate-400 hover:text-white hover:bg-slate-800/70'
+          }`}
+        >
+          <User className="w-3.5 h-3.5 shrink-0" />
+          <span className="truncate">Perfil Atleta</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setRightTab('history');
+            setMobileTab('history');
+          }}
+          className={`flex items-center justify-center gap-1.5 px-2 py-2.5 rounded-xl text-xs font-bold transition-all truncate cursor-pointer ${
+            mobileTab === 'history'
+              ? 'bg-amber-600 text-white shadow'
+              : 'text-slate-400 hover:text-white hover:bg-slate-800/70'
+          }`}
+        >
+          <History className="w-3.5 h-3.5 shrink-0" />
+          <span className="truncate">Registros ({sortedRecords.length})</span>
+        </button>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
       {/* Formulario de Registro */}
-      <div className="lg:col-span-6 bg-slate-900 border border-slate-800 rounded-2xl p-6 lg:p-8 shadow-xl">
+      <div className={`${mobileTab === 'register' ? 'block' : 'hidden lg:block'} lg:col-span-6 bg-slate-900 border border-slate-800 rounded-2xl p-6 lg:p-8 shadow-xl`}>
         <h3 className="text-xl font-bold text-white mb-6 flex items-center gap-2.5">
           <TrendingUp className="w-5 h-5 text-red-500" />
           <span>Registrar 1RM (Fuerza Máxima)</span>
@@ -431,8 +480,8 @@ export const RMView = () => {
       </div>
 
       {/* Columna Derecha: Perfil Atleta (Ley de Hill + DLP) & Últimos Registros 1RM */}
-      <div className="lg:col-span-6 space-y-4 flex flex-col">
-        <div className="bg-slate-900 border border-slate-800 p-1.5 rounded-2xl shadow-xl grid grid-cols-2 gap-1.5">
+      <div className={`${mobileTab !== 'register' ? 'flex' : 'hidden lg:flex'} lg:col-span-6 space-y-4 flex-col`}>
+        <div className="hidden lg:grid bg-slate-900 border border-slate-800 p-1.5 rounded-2xl shadow-xl grid-cols-2 gap-1.5">
           <button
             type="button"
             onClick={() => setRightTab('profile')}
@@ -641,6 +690,7 @@ export const RMView = () => {
         onClose={() => setSharePRData(null)}
         prData={sharePRData}
       />
+      </div>
     </div>
   );
 };
