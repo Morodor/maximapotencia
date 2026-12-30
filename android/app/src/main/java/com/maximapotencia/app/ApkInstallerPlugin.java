@@ -69,26 +69,36 @@ public class ApkInstallerPlugin extends Plugin {
 
             try {
                 Log.d(TAG, "Iniciando descarga en background de APK desde: " + apkUrl);
-                URL url = new URL(apkUrl);
-                connection = (HttpURLConnection) url.openConnection();
-                connection.setConnectTimeout(15000);
-                connection.setReadTimeout(30000);
-                connection.setInstanceFollowRedirects(true);
-                connection.connect();
+                String currentUrl = apkUrl;
+                int responseCode = -1;
+                int redirectCount = 0;
 
-                int responseCode = connection.getResponseCode();
-                // Manejar posibles redirecciones HTTP 301, 302, 307, 308
-                if (responseCode == HttpURLConnection.HTTP_MOVED_PERM || 
-                    responseCode == HttpURLConnection.HTTP_MOVED_TEMP || 
-                    responseCode == 307 || responseCode == 308) {
-                    String redirectUrl = connection.getHeaderField("Location");
-                    connection.disconnect();
-                    url = new URL(redirectUrl);
+                while (redirectCount < 8) {
+                    URL url = new URL(currentUrl);
                     connection = (HttpURLConnection) url.openConnection();
                     connection.setConnectTimeout(15000);
                     connection.setReadTimeout(30000);
+                    connection.setInstanceFollowRedirects(false);
+                    connection.setRequestProperty("User-Agent", "MaximaPotencia-Android-Updater");
                     connection.connect();
+
                     responseCode = connection.getResponseCode();
+                    if (responseCode == HttpURLConnection.HTTP_MOVED_PERM ||
+                        responseCode == HttpURLConnection.HTTP_MOVED_TEMP ||
+                        responseCode == HttpURLConnection.HTTP_SEE_OTHER ||
+                        responseCode == 307 || responseCode == 308) {
+                        String location = connection.getHeaderField("Location");
+                        connection.disconnect();
+                        if (location == null || location.trim().isEmpty()) {
+                            break;
+                        }
+                        URL nextUrl = new URL(url, location);
+                        currentUrl = nextUrl.toString();
+                        redirectCount++;
+                        Log.d(TAG, "Redireccion #" + redirectCount + " hacia: " + currentUrl);
+                        continue;
+                    }
+                    break;
                 }
 
                 if (responseCode != HttpURLConnection.HTTP_OK) {

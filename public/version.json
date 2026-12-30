@@ -1,8 +1,8 @@
 {
-  "latestVersion": "3.1.1",
+  "latestVersion": "3.1.2",
   "releaseDate": "2026-12-30",
-  "downloadUrl": "https://maximapotencia.web.app/descargar",
-  "apkUrl": "https://maximapotencia.web.app/descargar",
+  "downloadUrl": "https://raw.githubusercontent.com/Morodor/maximapotencia/main/Maxima_Potencia.apk",
+  "apkUrl": "https://raw.githubusercontent.com/Morodor/maximapotencia/main/Maxima_Potencia.apk",
   "mandatory": false,
-  "releaseNotes": "• Nuevo Modo Entreno limpio para atletas: al abrir la app ven directo su sesión de hoy, registro de Wellness en 10 seg y sus marcas clave.\n• Carga ultra rápida del módulo Sesiones (96% más liviano en móviles) + banner automático de Modo Offline cuando se pierde señal en el gimnasio.\n• Subida optimizada de capturas VBT a Firebase Storage + aviso automático de instalación PWA en iPhone/iPad.\n• Reglas de seguridad Firestore endurecidas por rol y suite de tests automáticos (Vitest)."
+  "releaseNotes": "• Instalador APK nativo reparado con descarga directa desde servidor principal (sin bloqueos ni redirecciones fallidas).\n• Catálogo completo de 6 categorías con sub-filtros por familia, ficha técnica DLP (Salida, Recepción y Diferencia Clave), nueva categoría Velocidad & Agilidad y cero duplicados.\n• Perfil Atleta unificado en Potencia (tarjetas 1-clic sin formulario duplicado) y en 1RM.\n• Modo Entreno limpio para atletas, Sesiones 96% más livianas, banner Offline y soporte PWA para iPhone."
 }
