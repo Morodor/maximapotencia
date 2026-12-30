@@ -16,6 +16,7 @@ import {
   Gauge
 } from 'lucide-react';
 import { getExerciseVbtModel } from '../../utils/videoVbtEngine';
+import { saveImageUniversal } from '../../utils/nativeShare';
 
 export const VbtTrajectoryModal = ({ record, athleteName, onClose }) => {
   const snapshots = Array.isArray(record?.trajectorySnapshots) ? record.trajectorySnapshots : [];
@@ -33,15 +34,14 @@ export const VbtTrajectoryModal = ({ record, athleteName, onClose }) => {
     ? record.date.toDate().toLocaleDateString('es-ES')
     : (record.date || '--');
 
-  const handleDownloadImage = (snap) => {
+  const handleDownloadImage = async (snap) => {
     if (!snap?.imageDataUrl) return;
-    const link = document.createElement('a');
-    link.href = snap.imageDataUrl;
     const safeEx = String(record.exercise || 'vbt').replace(/[^a-zA-Z0-9_-]+/g, '_').slice(0, 32);
-    link.download = `VBT_${safeEx}_${snap.key}.jpg`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    await saveImageUniversal({
+      dataUrl: snap.imageDataUrl,
+      filename: `VBT_${safeEx}_${snap.key}.jpg`,
+      title: `Trayectoria VBT · ${record.exercise || 'VBT'}`
+    });
   };
 
   return (

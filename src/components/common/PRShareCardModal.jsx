@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { UserAvatar, AVATAR_PRESETS } from './UserAvatar';
 import { parseLocalDate } from '../../utils/dateUtils';
+import { saveImageUniversal, shareImageUniversal } from '../../utils/nativeShare';
 import { X, Download, Share2, MessageCircle, Trophy, Loader2, Check, Calendar } from 'lucide-react';
 
 const loadImageSafe = (src) => {
@@ -392,10 +393,20 @@ export const PRShareCardModal = ({ isOpen, onClose, prData }) => {
     try {
       const blob = await renderCardBlob();
       const filename = `PR_${safeSlug(athleteName)}_${safeSlug(exercise)}.png`;
-      triggerDownloadBlob(blob, filename);
+      const res = await saveImageUniversal({
+        blob,
+        filename,
+        title: `Nuevo PR • ${athleteName}`
+      });
       setDownloaded(true);
       setTimeout(() => setDownloaded(false), 2200);
-      showNotification?.('Tarjeta de PR descargada en PNG.');
+      showNotification?.(
+        res.mode === 'saved'
+          ? 'Tarjeta PNG guardada en Documentos/MaximaPotencia.'
+          : res.mode === 'shared'
+            ? 'Elige dónde guardar o enviar tu tarjeta PNG.'
+            : 'Tarjeta de PR descargada en PNG.'
+      );
     } catch (err) {
       console.error('Error al exportar tarjeta PR:', err);
       showNotification?.('No se pudo generar la imagen PNG.', true);
@@ -410,28 +421,21 @@ export const PRShareCardModal = ({ isOpen, onClose, prData }) => {
       const blob = await renderCardBlob();
       const filename = `PR_${safeSlug(athleteName)}_${safeSlug(exercise)}.png`;
       const shareText = buildShareText();
-
-      if (typeof File !== 'undefined' && navigator.share) {
-        const file = new File([blob], filename, { type: 'image/png' });
-        if (navigator.canShare && navigator.canShare({ files: [file] })) {
-          await navigator.share({
-            files: [file],
-            title: `Nuevo PR • ${athleteName}`,
-            text: shareText
-          });
-          return;
-        }
+      const res = await shareImageUniversal({
+        blob,
+        filename,
+        title: `Nuevo PR • ${athleteName}`,
+        text: shareText
+      });
+      if (res.mode === 'desktop_download') {
+        showNotification?.(
+          res.copied
+            ? 'Tarjeta PNG copiada al portapapeles y descargada para compartir.'
+            : 'Tarjeta PNG descargada para compartir.'
+        );
       }
-
-      const copied = await copyBlobToClipboard(blob);
-      triggerDownloadBlob(blob, filename);
-      showNotification?.(
-        copied
-          ? 'Tarjeta PNG copiada al portapapeles y descargada para compartir.'
-          : 'Tarjeta PNG descargada para compartir.'
-      );
     } catch (err) {
-      if (err?.name !== 'AbortError') {
+      if (err?.name !== 'AbortError' && !String(err?.message || '').toLowerCase().includes('cancel')) {
         console.error('Error al compartir PR:', err);
         showNotification?.('No se pudo compartir la tarjeta.', true);
       }
@@ -446,31 +450,22 @@ export const PRShareCardModal = ({ isOpen, onClose, prData }) => {
       const blob = await renderCardBlob();
       const filename = `PR_${safeSlug(athleteName)}_${safeSlug(exercise)}.png`;
       const msg = buildShareText();
-
-      // En móvil/navegadores compatibles: compartir nativamente CON la imagen PNG adjunta (permite elegir WhatsApp directo)
-      if (typeof File !== 'undefined' && navigator.share) {
-        const file = new File([blob], filename, { type: 'image/png' });
-        if (navigator.canShare && navigator.canShare({ files: [file] })) {
-          await navigator.share({
-            files: [file],
-            title: `Nuevo PR • ${athleteName}`,
-            text: msg
-          });
-          return;
-        }
+      const res = await shareImageUniversal({
+        blob,
+        filename,
+        title: `Nuevo PR • ${athleteName}`,
+        text: msg,
+        openWhatsAppFallbackOnDesktop: true
+      });
+      if (res.mode === 'desktop_download') {
+        showNotification?.(
+          res.copied
+            ? 'Imagen copiada y descargada: pega (Ctrl+V) o adjunta el PNG en WhatsApp.'
+            : 'Imagen PNG descargada: adjúntala en el chat de WhatsApp.'
+        );
       }
-
-      // En escritorio: copiar imagen al portapapeles + descargar PNG + abrir WhatsApp con el texto
-      const copied = await copyBlobToClipboard(blob);
-      triggerDownloadBlob(blob, filename);
-      window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank', 'noopener,noreferrer');
-      showNotification?.(
-        copied
-          ? 'Imagen copiada y descargada: pega (Ctrl+V) o adjunta el PNG en WhatsApp.'
-          : 'Imagen PNG descargada: adjúntala en el chat de WhatsApp.'
-      );
     } catch (err) {
-      if (err?.name !== 'AbortError') {
+      if (err?.name !== 'AbortError' && !String(err?.message || '').toLowerCase().includes('cancel')) {
         console.error('Error al enviar PR por WhatsApp:', err);
         showNotification?.('No se pudo preparar la tarjeta para WhatsApp.', true);
       }

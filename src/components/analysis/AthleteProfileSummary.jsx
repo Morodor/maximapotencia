@@ -22,6 +22,7 @@ import {
 import { parseLocalDate } from '../../utils/dateUtils';
 import { computeAthletePerformance } from '../../utils/athleteMetrics';
 import { computeUnilateralAsymmetries } from '../../utils/sportsScienceEngine';
+import { saveImageUniversal } from '../../utils/nativeShare';
 
 const norm = (s = '') =>
   String(s || '')
@@ -590,7 +591,7 @@ export const AthleteProfileSummary = ({
   const polygonStr8 = (scores) => scores.map((sc, i) => pointFor8(i, sc).join(',')).join(' ');
 
   // Exportar Ficha Científica 8D PNG HD para compartir por WhatsApp
-  const handleDownloadCard = () => {
+  const handleDownloadCard = async () => {
     setExporting(true);
     try {
       const canvas = document.createElement('canvas');
@@ -744,12 +745,11 @@ export const AthleteProfileSummary = ({
       ctx.fillText('Generado con Máxima Potencia · Radiografía 8D & Ciencia del Entrenamiento', 60, 1375);
 
       const url = canvas.toDataURL('image/png');
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `Ficha_8D_${String(displayName || 'Equipo').replace(/\s+/g, '_')}.png`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
+      await saveImageUniversal({
+        dataUrl: url,
+        filename: `Ficha_8D_${String(displayName || 'Equipo').replace(/\s+/g, '_')}.png`,
+        title: `Ficha 8D · ${displayName}`
+      });
     } finally {
       setExporting(false);
     }

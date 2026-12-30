@@ -13,6 +13,8 @@
     "@capacitor/browser": "^8.0.5",
     "@capacitor/cli": "^8.5.3",
     "@capacitor/core": "^8.5.3",
+    "@capacitor/filesystem": "^8.1.7",
+    "@capacitor/share": "^8.0.4",
     "chart.js": "^4.6.1",
     "firebase": "^12.14.0",
     "html2canvas": "^1.4.1",
