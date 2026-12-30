@@ -1,8 +1,8 @@
 {
-  "latestVersion": "3.1.0",
+  "latestVersion": "3.1.1",
   "releaseDate": "2026-12-30",
   "downloadUrl": "https://maximapotencia.web.app/descargar",
   "apkUrl": "https://maximapotencia.web.app/descargar",
   "mandatory": false,
-  "releaseNotes": "• Nuevo Perfil Atleta unificado en Potencia: consulta rápida de Velocidad de Barra (DLP · VP / Ley de Hill · VMP), Saltos (Verticales, Unilaterales, Técnicos y Longitudinal) y Lanzamientos (Balón Medicinal y Kettlebell).\n• Nuevo Perfil Atleta en 1RM: ficha estructurada de Ley de Hill (Fuerza Base) y DLP (Derivados Olímpicos) por atleta con registro manual en 1 clic.\n• Pestaña dedicada de Lanzamientos en Video VBT con Regla Óptica de 2 puntos calibrada por estatura o suelo.\n• Descarga y compartir PNG/WhatsApp nativo en Android (Tarjetas de PR, Ficha 8D y Trayectorias VBT) + atajos rápidos en kg y lb en Utilidades."
+  "releaseNotes": "• Nuevo Modo Entreno limpio para atletas: al abrir la app ven directo su sesión de hoy, registro de Wellness en 10 seg y sus marcas clave.\n• Carga ultra rápida del módulo Sesiones (96% más liviano en móviles) + banner automático de Modo Offline cuando se pierde señal en el gimnasio.\n• Subida optimizada de capturas VBT a Firebase Storage + aviso automático de instalación PWA en iPhone/iPad.\n• Reglas de seguridad Firestore endurecidas por rol y suite de tests automáticos (Vitest)."
 }
