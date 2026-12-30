@@ -116,11 +116,15 @@ describe('Integridad del Catálogo Oficial de Ejercicios', () => {
     expect(duplicates).toEqual([]);
   });
 
-  it('todas las variantes DLP tienen familia, posición de salida, recepción y diferencia clave', () => {
+  it('todos los ejercicios de todas las categorías tienen familia y todas las variantes DLP tienen ficha completa', () => {
+    for (const [cat, items] of Object.entries(DEFAULT_EXERCISES_DATA)) {
+      for (const ex of items) {
+        expect(ex.family, `Falta family en [${cat}] ${ex.name}`).toBeTruthy();
+      }
+    }
     const dlp = DEFAULT_EXERCISES_DATA['DLP (Derivados del Levantamiento Olímpico)'] || [];
     expect(dlp.length).toBeGreaterThan(40);
     for (const ex of dlp) {
-      expect(ex.family, `Falta family en ${ex.name}`).toBeTruthy();
       expect(ex.startPos, `Falta startPos en ${ex.name}`).toBeTruthy();
       expect(ex.catchPos, `Falta catchPos en ${ex.name}`).toBeTruthy();
       expect(ex.keyDiff, `Falta keyDiff en ${ex.name}`).toBeTruthy();

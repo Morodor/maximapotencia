@@ -17,11 +17,12 @@ const SHORT_CAT = {
   'DLP (Derivados del Levantamiento Olímpico)': 'DLP Olímpico',
   'Ley de Hill (Fuerza)': 'Pesos Libres',
   'Ley de Hill — Máquinas y Poleas': 'Máquinas / Poleas',
+  'Velocidad, Agilidad y Acondicionamiento': 'Velocidad & COD',
   'Core, Estabilidad y Prevención': 'Core & Prev.',
   'Movilidad y Activación': 'Movilidad'
 };
 
-const CAT_ORDER = ['DLP Olímpico', 'Pesos Libres', 'Máquinas / Poleas', 'Balístico', 'Core & Prev.', 'Movilidad'];
+const CAT_ORDER = ['DLP Olímpico', 'Pesos Libres', 'Máquinas / Poleas', 'Balístico', 'Velocidad & COD', 'Core & Prev.', 'Movilidad'];
 
 /**
  * Selector inteligente de ejercicios con modal espacioso estilo catálogo:

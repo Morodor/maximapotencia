@@ -23,6 +23,7 @@ const CATEGORY_ORDER = [
   'Ley de Hill (Fuerza)',
   'Ley de Hill — Máquinas y Poleas',
   'Balístico Explosivo',
+  'Velocidad, Agilidad y Acondicionamiento',
   'Core, Estabilidad y Prevención'
 ];
 
@@ -32,6 +33,7 @@ const CATEGORY_SHORT_LABELS = {
   'Complexes / Combinados (DLP)': 'Complexes (DLP)',
   'Ley de Hill (Fuerza)': 'Fuerza — Pesos Libres',
   'Ley de Hill — Máquinas y Poleas': 'Fuerza — Máquinas y Poleas',
+  'Velocidad, Agilidad y Acondicionamiento': 'Velocidad & Agilidad',
   'Core, Estabilidad y Prevención': 'Core & Prevención'
 };
 
@@ -96,13 +98,34 @@ export const ExercisesView = () => {
     if (normQuery) {
       const tokens = normQuery.split(' ').filter(Boolean);
       return categories
-        .map((category) => ({
-          category,
-          items: (exercises[category] || []).filter(ex => {
-            const hay = normalizeSearch(`${ex.name} ${ex.description || ''} ${category}`);
-            return tokens.every(t => hay.includes(t));
-          })
-        }))
+        .map((category) => {
+          const scored = (exercises[category] || [])
+            .map(ex => {
+              const normName = normalizeSearch(ex.name);
+              const normFam = normalizeSearch(ex.family || '');
+              const normMeta = normalizeSearch(`${ex.startPos || ''} ${ex.catchPos || ''} ${ex.keyDiff || ''} ${ex.description || ''} ${category}`);
+              const hay = `${normName} ${normFam} ${normMeta}`;
+              if (!tokens.every(t => hay.includes(t))) return null;
+
+              let score = 0;
+              if (normName === normQuery) score += 100;
+              else if (normName.startsWith(normQuery)) score += 60;
+              else if (normName.includes(normQuery)) score += 35;
+              if (normFam.includes(normQuery)) score += 20;
+              tokens.forEach(t => {
+                if (normName.startsWith(t)) score += 12;
+                else if (normName.includes(t)) score += 7;
+                else if (normFam.includes(t)) score += 5;
+                else score += 2;
+              });
+              return { ex, score };
+            })
+            .filter(Boolean)
+            .sort((a, b) => b.score - a.score || a.ex.name.localeCompare(b.ex.name, 'es'))
+            .map(x => x.ex);
+
+          return { category, items: scored };
+        })
         .filter(g => g.items.length > 0);
     }
 
@@ -270,11 +293,11 @@ export const ExercisesView = () => {
           )}
         </div>
 
-        <div className={`grid grid-cols-2 gap-2.5 ${
+        <div className={`grid grid-cols-2 sm:grid-cols-3 gap-2.5 ${
           categories.length === 5
             ? 'lg:grid-cols-5'
             : categories.length === 6
-              ? 'lg:grid-cols-3 xl:grid-cols-6'
+              ? 'lg:grid-cols-6'
               : categories.length === 3
                 ? 'lg:grid-cols-3'
                 : 'lg:grid-cols-4'
@@ -405,8 +428,13 @@ export const ExercisesView = () => {
                       <p className="font-bold text-sm text-white group-hover:text-red-400 transition-colors leading-snug">
                         {exercise.name}
                       </p>
-                      {(exercise.startPos || exercise.catchPos) && (
+                      {(exercise.startPos || exercise.catchPos || (exercise.family && (searchTerm || selectedDlpFamily === 'all'))) && (
                         <div className="flex flex-wrap gap-1 mt-1.5">
+                          {exercise.family && (searchTerm || selectedDlpFamily === 'all') && !exercise.startPos && (
+                            <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-950 border border-slate-700/80 text-slate-300 truncate max-w-full">
+                              {exercise.family}
+                            </span>
+                          )}
                           {exercise.startPos && (
                             <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-950 border border-slate-700/80 text-sky-300 truncate max-w-full">
                               Salida: {exercise.startPos}
