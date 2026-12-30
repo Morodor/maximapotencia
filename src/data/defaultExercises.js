@@ -1,3 +1,11 @@
+export const DEPRECATED_DUPLICATE_EXERCISES = [
+  { category: 'Balístico Explosivo', name: 'Lanzamiento Frontal de Balón Medicinal desde Pecho (Med Ball Chest Pass)' },
+  { category: 'Balístico Explosivo', name: 'Lanzamiento Lateral de Balón Medicinal con Giro (Rotational Med Ball Throw)' },
+  { category: 'Ley de Hill (Fuerza)', name: 'Sentadilla Búlgara con Mancuernas o Barra (Bulgarian Split Squat)' },
+  { category: 'Ley de Hill (Fuerza)', name: 'Peso Muerto Rumano Unipodal (Single-Leg Romanian Deadlift)' },
+  { category: 'Ley de Hill (Fuerza)', name: 'Jalón al Pecho (Lat Pulldown)' }
+];
+
 export const DEFAULT_EXERCISES_DATA = {
   'Balístico Explosivo': [
     { name: 'Abalakov', description: 'Salto vertical con contramovimiento y balanceo de brazos (Abalakov Jump), midiendo la diferencia entre el alcance máximo de pie y el punto más alto alcanzado en el salto.', requiresVelocity: false },
@@ -31,73 +39,502 @@ export const DEFAULT_EXERCISES_DATA = {
     { name: 'Saltos Laterales (Skater Jumps)', description: 'Desplazamientos pliométricos laterales de una pierna a otra con aterrizaje estable. Mejora potencia en plano frontal y cambios de dirección.', requiresVelocity: false },
     { name: 'Sentadilla con Salto (Jump Squat)', description: 'Sentadilla balística con barra o chaleco buscando máximo despegue vertical sin frenar la fase concéntrica.', requiresVelocity: true },
     { name: 'Sprints', description: 'Carreras de corta distancia a máxima velocidad para aceleración lineal (Linear Sprints 10m–30m).', requiresVelocity: true },
-    { name: 'Lanzamiento Frontal de Balón Medicinal desde Pecho (Med Ball Chest Pass)', description: 'Empuje balístico horizontal de balón medicinal desde el pecho buscando máxima velocidad de salida y potencia de tren superior.', requiresVelocity: true },
-    { name: 'Lanzamiento Lateral de Balón Medicinal con Giro (Rotational Med Ball Throw)', description: 'Lanzamiento rotacional lateral con transferencia de cadera y tronco para potencia de ataque y cambios de dirección.', requiresVelocity: true },
     { name: 'Lanzamiento de Balón Medicinal Hacia Arriba / Vertical (Vertical Med Ball Throw)', description: 'Lanzamiento explosivo vertical hacia arriba con triple extensión buscando máxima altura y velocidad de salida sin impacto de aterrizaje.', requiresVelocity: true },
     { name: 'Subida al Cajón Explosiva (Explosive Step Up)', description: 'Impulso unilateral explosivo desde un pie apoyado en el cajón buscando despegue vertical de la cadera y rodilla libre.', requiresVelocity: true }
   ],
   'DLP (Derivados del Levantamiento Olímpico)': [
-    { name: 'Arranque (Snatch)', description: 'Levantamiento olímpico desde el suelo hasta sobre la cabeza en un solo movimiento continuo con recepción en sentadilla profunda.', requiresVelocity: true },
-    { name: 'Arranque Colgante (Hang Snatch)', description: 'Variante comenzando con la barra colgando por encima de las rodillas.', requiresVelocity: true },
-    { name: 'Arranque Colgante por Debajo de Rodillas (Below Knee Hang Snatch)', description: 'Snatch iniciado justo bajo las rótulas, enfatizando el paso de rodillas y segundo tirón.', requiresVelocity: true },
-    { name: 'Arranque con Mancuerna (Dumbbell Snatch)', description: 'Arranque unilateral explosivo llevando una mancuerna desde el suelo hasta bloqueo completo sobre la cabeza.', requiresVelocity: true },
-    { name: 'Arranque con Pausa en Rodillas (Pause Snatch)', description: 'Snatch con pausa isométrica de 2 segundos a la altura de las rodillas para consolidar el ángulo de espalda y el paso de barra.', requiresVelocity: true },
-    { name: 'Arranque de Fuerza (Muscle Snatch)', description: 'Elevación continua hasta bloquear sobre la cabeza sin flexión de recepción ni rebote de piernas.', requiresVelocity: true },
-    { name: 'Arranque de Fuerza en Sentadilla Profunda (Deep-Squat Muscle Snatch)', description: 'Variante ejecutada sin despegar desde posición de sentadilla profunda para movilidad torácica, espalda alta y estabilidad en recepción.', requiresVelocity: true },
-    { name: 'Arranque de Fuerza Sentado (Seated Muscle Snatch)', description: 'Arranque de fuerza ejecutado sentado en banco o cajón para eliminar el impulso de piernas y aislar el tirón alto, rotación de codos y empuje.', requiresVelocity: true },
-    { name: 'Arranque desde Suspensión / sin Salto (Tall Snatch)', description: 'Inicio erguido sin impulso previo de piernas para entrenar la velocidad pura de entrada y caída bajo la barra hacia sentadilla profunda.', requiresVelocity: true },
-    { name: 'Arranque de Potencia (Power Snatch)', description: 'Snatch recibido en posición de sentadilla parcial (muslos por encima de la paralela).', requiresVelocity: true },
-    { name: 'Arranque de Potencia Colgante (Hang Power Snatch)', description: 'Snatch desde posición colgante con recepción parcial. Máxima producción de potencia neuromuscular.', requiresVelocity: true },
-    { name: 'Arranque de Potencia desde Bloques (Block Power Snatch)', description: 'Snatch desde bloques con recepción parcial por encima de 90°.', requiresVelocity: true },
-    { name: 'Arranque desde Bloques (Block Snatch)', description: 'Barra apoyada sobre bloques a nivel de rodillas o medio muslo. Elimina la fatiga del primer tirón.', requiresVelocity: true },
-    { name: 'Arranque desde Déficit (Deficit Snatch)', description: 'Snatch ejecutado de pie sobre una plataforma elevada (2–5 cm) para prolongar el primer tirón y fortalecer el despegue.', requiresVelocity: true },
-    { name: 'Balance de Arranque (Snatch Balance)', description: 'Desde trapecios, impulso de piernas y caída veloz bajo la barra hasta sentadilla profunda de snatch.', requiresVelocity: true },
-    { name: 'Cargada (Clean)', description: 'La barra se levanta desde el suelo hasta los hombros con recepción en sentadilla frontal profunda.', requiresVelocity: true },
-    { name: 'Cargada Colgante (Hang Clean)', description: 'Clean iniciado desde posición colgante sobre las rodillas.', requiresVelocity: true },
-    { name: 'Cargada Colgante desde Cadera (High Hang Clean)', description: 'Clean iniciado desde posición de potencia en cadera/pliegue inguinal para máxima aceleración vertical y entrada rápida.', requiresVelocity: true },
-    { name: 'Cargada sin Salto / Recepción Rápida (Tall Clean)', description: 'Inicio erguido sin impulso de piernas para entrenar velocidad pura de entrada, giro de codos y recepción en sentadilla frontal.', requiresVelocity: true },
-    { name: 'Cargada Colgante por Debajo de Rodillas (Below Knee Hang Clean)', description: 'Clean iniciado bajo las rodillas para trabajar el cambio de aceleración.', requiresVelocity: true },
-    { name: 'Cargada con Kettlebell (Kettlebell Clean)', description: 'Cargada unilateral o doble con pesas rusas hasta posición de rack frontal activando extensión rápida de cadera.', requiresVelocity: true },
-    { name: 'Cargada con Mancuerna (Dumbbell Clean)', description: 'Cargada unilateral explosiva llevando una mancuerna desde posición colgante o suelo hasta el hombro.', requiresVelocity: true },
-    { name: 'Cargada con Pausa en Rodillas (Pause Clean)', description: 'Clean con pausa isométrica a la altura de las rodillas para reforzar la tensión dorsal y trayectoria vertical.', requiresVelocity: true },
-    { name: 'Cargada de Fuerza (Muscle Clean)', description: 'Tirón continuo acelerando la barra hasta la clavícula sin amortiguación de piernas.', requiresVelocity: true },
-    { name: 'Cargada de Potencia (Power Clean)', description: 'Clean recibido en flexión parcial sobre hombros (muslos por encima de la paralela).', requiresVelocity: true },
-    { name: 'Cargada de Potencia Colgante (Hang Power Clean)', description: 'Derivado rey de potencia en deportes de conjunto. Recepción parcial desde posición colgante.', requiresVelocity: true },
-    { name: 'Cargada de Potencia desde Bloques (Block Power Clean)', description: 'Potencia explosiva vertical pura desde bloques estáticos con recepción parcial.', requiresVelocity: true },
-    { name: 'Cargada desde Bloques (Block Clean)', description: 'Clean iniciado con barra en bloques a nivel de rodilla o muslo para enfatizar la aceleración vertical.', requiresVelocity: true },
-    { name: 'Cargada desde Déficit (Deficit Clean)', description: 'Clean ejecutado sobre un pequeño déficit de altura para mejorar el empuje de piernas en el primer tirón.', requiresVelocity: true },
-    { name: 'Drop Snatch', description: 'Caída rápida en arranque sin impulso previo de piernas (Drop Snatch), entrenando velocidad pura de entrada y bloqueo.', requiresVelocity: true },
-    { name: 'Encogimiento con Salto (Jump Shrug / Mid-Thigh Pull)', description: 'Desde posición de potencia en medio muslo, triple extensión explosiva con salto y encogimiento de hombros para máxima velocidad pico.', requiresVelocity: true },
-    { name: 'Envión (Jerk)', description: 'Impulso desde hombros hasta por encima de la cabeza con extensión completa de brazos.', requiresVelocity: true },
-    { name: 'Envión sin Impulso / Recepción Rápida (Tall Jerk)', description: 'Caída rápida bajo la barra sin impulso previo de piernas para perfeccionar velocidad de pies y bloqueo sobre la cabeza.', requiresVelocity: true },
-    { name: 'Envión tras Nuca (Behind the Neck Jerk)', description: 'Jerk iniciado desde la espalda para perfeccionar la trayectoria vertical de la barra.', requiresVelocity: true },
-    { name: 'Power Jerk', description: 'Envión de potencia (Power Jerk) con recepción rápida en sentadilla parcial y pies en paralelo.', requiresVelocity: true },
-    { name: 'Push Jerk', description: 'Envión de empuje (Push Jerk) con flexión de amortiguación simultánea de piernas antes de extender completamente.', requiresVelocity: true },
-    { name: 'Push Press', description: 'Empuje dinámico de hombros con impulso de piernas (Push Press) y extensión continua de brazos.', requiresVelocity: true },
-    { name: 'Push Press con Mancuernas (Dumbbell Push Press)', description: 'Impulso de piernas transferido a un empuje explosivo bilateral o unilateral con mancuernas sobre la cabeza.', requiresVelocity: true },
-    { name: 'Push Press tras Nuca (Behind the Neck Push Press)', description: 'Salida desde trapecios con dip vertical y empuje fluido sobre la cabeza.', requiresVelocity: true },
-    { name: 'Sentadilla de Arranque (Overhead Squat)', description: 'Sentadilla profunda manteniendo la barra estabilizada sobre la cabeza con codos bloqueados.', requiresVelocity: true },
-    { name: 'Sots Press', description: 'Press estricto en sentadilla profunda (Sots Press), desarrollando movilidad torácica, estabilidad escapular y fuerza sobre la cabeza.', requiresVelocity: true },
-    { name: 'Split Jerk', description: 'Envión en tijera (Split Jerk) con recepción profunda, asimétrica y estable.', requiresVelocity: true },
-    { name: 'Tirón Alto de Arranque (Snatch High Pull)', description: 'Tirón explosivo de arranque buscando máxima aceleración vertical y elevación de codos arriba y afuera.', requiresVelocity: true },
-    { name: 'Tirón Alto de Cargada (Clean High Pull)', description: 'Tirón explosivo de clean llevando la barra con codos altos hacia el pecho.', requiresVelocity: true },
-    { name: 'Tirón de Arranque Colgante (Hang Snatch Pull)', description: 'Tirón de aceleración desde los muslos para velocidad del segundo tirón.', requiresVelocity: true },
-    { name: 'Tirón de Arranque con Pausa bajo Rodilla (Pause Snatch Pull)', description: 'Tirón de arranque con pausa isométrica de 2 segundos bajo la rodilla para consolidar tensión dorsal y ángulo de espalda.', requiresVelocity: true },
-    { name: 'Tirón de Arranque desde Bloques (Block Snatch Pull)', description: 'Tirón de arranque desde bloques estáticos para sobrecarga de extensión.', requiresVelocity: true },
-    { name: 'Tirón de Cargada Colgante (Hang Clean Pull)', description: 'Tirón de cargada desde posición colgante por encima de rodillas.', requiresVelocity: true },
-    { name: 'Tirón de Cargada desde Bloques (Block Clean Pull)', description: 'Tirón de clean desde bloques para trabajar la aceleración final.', requiresVelocity: true },
-    { name: 'Tirón Isométrico en Medio Muslo (IMTP)', description: 'Tracción máxima isométrica contra barra fija en posición de segundo tirón (Isometric Mid-Thigh Pull). Estándar científico para evaluar fuerza pico y RFD.', requiresVelocity: false },
-    { name: 'Tirones de Arranque (Snatch Pulls)', description: 'Fase de tirón del Snatch enfocada en la triple extensión completa de tobillos, rodillas y cadera.', requiresVelocity: true },
-    { name: 'Tirones de Cargada (Clean Pulls)', description: 'Fase de tirón del Clean con triple extensión vertical y encogimiento potente de trapecios.', requiresVelocity: true },
-    { name: 'Cargada y Envión (Clean & Jerk)', description: 'El levantamiento olímpico clásico de dos tiempos: Cargada desde el suelo a hombros + Envión sobre la cabeza en la misma serie.', requiresVelocity: true }
+    // --- FAMILIA: ARRANQUE (SNATCH) ---
+    {
+      name: 'Arranque (Snatch)',
+      family: 'Arranque (Snatch)',
+      startPos: 'Suelo (discos apoyados)',
+      catchPos: 'Sentadilla profunda',
+      keyDiff: 'Es el levantamiento completo oficial: sale desde el suelo y se recibe abajo en sentadilla profunda (a diferencia del Power Snatch que se recibe parcial).',
+      description: 'Levantamiento olímpico completo desde el suelo hasta bloqueo sobre la cabeza en un solo tiempo, recibiendo la barra en sentadilla profunda.',
+      requiresVelocity: true
+    },
+    {
+      name: 'Arranque Colgante (Hang Snatch)',
+      family: 'Arranque (Snatch)',
+      startPos: 'Colgante sobre rodillas (muslo)',
+      catchPos: 'Sentadilla profunda',
+      keyDiff: 'Elimina el primer tirón desde el suelo: inicia con la barra colgando sobre las rodillas y se recibe en sentadilla profunda.',
+      description: 'Variante técnica iniciada con la barra suspendida sobre las rodillas para enfatizar el segundo tirón y la entrada rápida en sentadilla profunda.',
+      requiresVelocity: true
+    },
+    {
+      name: 'Arranque Colgante por Debajo de Rodillas (Below Knee Hang Snatch)',
+      family: 'Arranque (Snatch)',
+      startPos: 'Colgante bajo rodillas (espinilla alta)',
+      catchPos: 'Sentadilla profunda',
+      keyDiff: 'Más exigente que el Hang Snatch sobre rodillas: obliga a mantener la espalda tensa mientras rodeas las rodillas antes de acelerar en el muslo.',
+      description: 'Snatch iniciado justo por debajo de las rótulas, trabajando el paso limpio de rodillas, la tensión dorsal y la transición al segundo tirón.',
+      requiresVelocity: true
+    },
+    {
+      name: 'Arranque de Potencia (Power Snatch)',
+      family: 'Arranque (Snatch)',
+      startPos: 'Suelo (discos apoyados)',
+      catchPos: 'Sentadilla parcial (muslos > 90°)',
+      keyDiff: 'Sale desde el suelo igual que el Snatch completo, pero se recibe arriba en cuarto de sentadilla (>90°), exigiendo mayor altura y velocidad pico de barra.',
+      description: 'Snatch desde el suelo recibido en sentadilla parcial (muslos por encima de la paralela), priorizando altura de tirón y velocidad pico.',
+      requiresVelocity: true
+    },
+    {
+      name: 'Arranque de Potencia Colgante (Hang Power Snatch)',
+      family: 'Arranque (Snatch)',
+      startPos: 'Colgante sobre rodillas',
+      catchPos: 'Sentadilla parcial (muslos > 90°)',
+      keyDiff: 'Combina salida colgante (sin primer tirón) + recepción parcial alta: máxima producción de potencia explosiva con menor demanda técnica que el Snatch completo.',
+      description: 'Snatch iniciado desde muslos con recepción parcial sobre 90°. Derivado clave de potencia neuromuscular en deportes de salto y velocidad.',
+      requiresVelocity: true
+    },
+    {
+      name: 'Arranque desde Bloques (Block Snatch)',
+      family: 'Arranque (Snatch)',
+      startPos: 'Bloques (rodilla o medio muslo)',
+      catchPos: 'Sentadilla profunda',
+      keyDiff: 'A diferencia del Hang Snatch, la barra parte muerta sobre bloques (sin reflejo excéntrico previo), desarrollando aceleración concéntrica pura desde cero.',
+      description: 'Snatch con la barra apoyada en reposo sobre bloques a altura de rodillas o muslo, eliminando el primer tirón y el reflejo de estiramiento.',
+      requiresVelocity: true
+    },
+    {
+      name: 'Arranque de Potencia desde Bloques (Block Power Snatch)',
+      family: 'Arranque (Snatch)',
+      startPos: 'Bloques (rodilla o medio muslo)',
+      catchPos: 'Sentadilla parcial (muslos > 90°)',
+      keyDiff: 'Igual que el Block Snatch (salida muerta desde bloques), pero recibido arriba en sentadilla parcial para máxima tasa de desarrollo de fuerza (RFD).',
+      description: 'Snatch desde bloques estáticos con recepción parcial por encima de la paralela, enfocado en aceleración vertical concéntrica pura.',
+      requiresVelocity: true
+    },
+    {
+      name: 'Arranque con Pausa en Rodillas (Pause Snatch)',
+      family: 'Arranque (Snatch)',
+      startPos: 'Suelo + pausa 2 s en rodillas',
+      catchPos: 'Sentadilla profunda',
+      keyDiff: 'Interrumpe el tirón con una pausa estática de 2 segundos en las rodillas para corregir ángulos de espalda y evitar jalar anticipadamente con los brazos.',
+      description: 'Snatch desde el suelo con pausa isométrica de 2 segundos a la altura de las rodillas para consolidar postura, equilibrio en el pie y paso de barra.',
+      requiresVelocity: true
+    },
+    {
+      name: 'Arranque desde Déficit (Deficit Snatch)',
+      family: 'Arranque (Snatch)',
+      startPos: 'Suelo sobre tarima (+2 a 5 cm)',
+      catchPos: 'Sentadilla profunda',
+      keyDiff: 'El atleta se para sobre una elevación de 2–5 cm, alargando el primer tirón y obligando a empujar más tiempo con las piernas desde abajo.',
+      description: 'Snatch ejecutado de pie sobre una plataforma elevada para prolongar el recorrido del primer tirón y fortalecer el despegue desde el suelo.',
+      requiresVelocity: true
+    },
+    {
+      name: 'Arranque de Fuerza (Muscle Snatch)',
+      family: 'Arranque (Snatch)',
+      startPos: 'Suelo o colgante',
+      catchPos: 'De pie (SIN segunda flexión de piernas)',
+      keyDiff: 'A diferencia del Power Snatch, NO hay rebote ni flexión de rodillas al recibir: extiendes piernas una vez y rotas/empujas la barra continuo con brazos hasta bloquear.',
+      description: 'Elevación continua de snatch hasta bloqueo sobre la cabeza sin volver a flexionar las rodillas en la recepción. Fortalece tirón alto y rotación de codos.',
+      requiresVelocity: true
+    },
+    {
+      name: 'Arranque de Fuerza Sentado (Seated Muscle Snatch)',
+      family: 'Arranque (Snatch)',
+      startPos: 'Sentado en banco/cajón (muslos)',
+      catchPos: 'Sentado (brazos bloqueados arriba)',
+      keyDiff: 'Anula por completo el impulso de piernas para aislar la fuerza de espalda alta, tirón vertical de codos y velocidad de rotación de muñecas.',
+      description: 'Muscle Snatch ejecutado sentado en banco o cajón para eliminar la ayuda del tren inferior y aislar el tirón alto y empuje sobre la cabeza.',
+      requiresVelocity: true
+    },
+    {
+      name: 'Arranque de Fuerza en Sentadilla Profunda (Deep-Squat Muscle Snatch)',
+      family: 'Arranque (Snatch)',
+      startPos: 'Sentadilla profunda estática',
+      catchPos: 'Sentadilla profunda (bloqueo arriba)',
+      keyDiff: 'A diferencia del Muscle Snatch de pie, todo el movimiento ocurre abajo en sentadilla profunda, exigiendo movilidad torácica extrema y estabilidad escapular.',
+      description: 'Variante técnica ejecutada permaneciendo en sentadilla profunda para desarrollar movilidad torácica, fuerza de espalda alta y solidez en recepción.',
+      requiresVelocity: true
+    },
+    {
+      name: 'Arranque desde Suspensión / sin Salto (Tall Snatch)',
+      family: 'Arranque (Snatch)',
+      startPos: 'De pie erguido en cadera (SIN dip)',
+      catchPos: 'Sentadilla profunda',
+      keyDiff: 'No tiene impulso de piernas ni extensión de cadera: te jalas hacia abajo bajo la barra desde posición erguida para entrenar velocidad pura de entrada.',
+      description: 'Inicio completamente erguido sin contramovimiento de piernas, usando solo el tirón de brazos y la caída activa hacia sentadilla profunda.',
+      requiresVelocity: true
+    },
+    {
+      name: 'Drop Snatch',
+      family: 'Arranque (Snatch)',
+      startPos: 'Barra tras nuca (SIN impulso de piernas)',
+      catchPos: 'Sentadilla profunda',
+      keyDiff: 'A diferencia del Snatch Balance, aquí NO haces dip/impulso previo con las piernas: simplemente desplazas pies y te dejas caer velozmente bajo la barra.',
+      description: 'Con la barra apoyada tras nuca y sin impulso previo de piernas, caída ultrarrápida a sentadilla profunda empujando la barra a bloqueo.',
+      requiresVelocity: true
+    },
+    {
+      name: 'Balance de Arranque (Snatch Balance)',
+      family: 'Arranque (Snatch)',
+      startPos: 'Barra tras nuca + dip de piernas',
+      catchPos: 'Sentadilla profunda',
+      keyDiff: 'A diferencia del Drop Snatch, SÍ usas un impulso vertical (dip & drive) de piernas antes de meterte abajo, permitiendo cargas iguales o superiores al 1RM de Snatch.',
+      description: 'Desde trapecios, impulso vertical de piernas seguido de una caída agresiva bajo la barra hasta recepción estable en sentadilla profunda de snatch.',
+      requiresVelocity: true
+    },
+    {
+      name: 'Arranque con Mancuerna (Dumbbell Snatch)',
+      family: 'Arranque (Snatch)',
+      startPos: 'Suelo o colgante (1 mano)',
+      catchPos: 'Sentadilla parcial o extensión',
+      keyDiff: 'Variante unilateral con mancuerna que elimina la complejidad técnica de la barra y corrige asimetrías de extensión de cadera y bloqueo overhead.',
+      description: 'Arranque unilateral explosivo llevando una mancuerna desde el suelo o colgante hasta bloqueo completo sobre la cabeza en un solo impulso.',
+      requiresVelocity: true
+    },
+    {
+      name: 'Sentadilla de Arranque (Overhead Squat)',
+      family: 'Arranque (Snatch)',
+      startPos: 'Barra bloqueada arriba (agarre ancho)',
+      catchPos: 'Sentadilla profunda controlada',
+      keyDiff: 'No tiene fase de tirón ni recepción dinámica: aísla la fuerza, movilidad y estabilidad exacta de la posición inferior del Arranque.',
+      description: 'Sentadilla profunda manteniendo la barra estabilizada sobre la cabeza con agarre de snatch y codos completamente bloqueados.',
+      requiresVelocity: true
+    },
+
+    // --- FAMILIA: CARGADA (CLEAN) ---
+    {
+      name: 'Cargada (Clean)',
+      family: 'Cargada (Clean)',
+      startPos: 'Suelo (discos apoyados)',
+      catchPos: 'Sentadilla frontal profunda',
+      keyDiff: 'Levantamiento completo desde el suelo con recepción abajo en sentadilla frontal profunda (permite mover más kilos que el Power Clean).',
+      description: 'La barra se levanta desde el suelo hasta los hombros en un movimiento continuo con recepción en sentadilla frontal profunda.',
+      requiresVelocity: true
+    },
+    {
+      name: 'Cargada Colgante (Hang Clean)',
+      family: 'Cargada (Clean)',
+      startPos: 'Colgante sobre rodillas (muslo)',
+      catchPos: 'Sentadilla frontal profunda',
+      keyDiff: 'Inicia colgando sobre las rodillas (sin primer tirón desde el suelo) y recibe en sentadilla frontal profunda.',
+      description: 'Clean iniciado desde posición colgante sobre las rodillas para enfocarse en el segundo tirón y la entrada veloz en sentadilla frontal.',
+      requiresVelocity: true
+    },
+    {
+      name: 'Cargada Colgante desde Cadera (High Hang Clean)',
+      family: 'Cargada (Clean)',
+      startPos: 'Pliegue de cadera / posición de potencia',
+      catchPos: 'Sentadilla frontal profunda',
+      keyDiff: 'Salida más alta que el Hang Clean tradicional: solo hay un pequeño dip vertical en cadera, maximizando la velocidad del segundo tirón y la entrada rápida.',
+      description: 'Clean iniciado directamente desde la posición de potencia en cadera/pliegue inguinal para máxima aceleración vertical y giro veloz de codos.',
+      requiresVelocity: true
+    },
+    {
+      name: 'Cargada Colgante por Debajo de Rodillas (Below Knee Hang Clean)',
+      family: 'Cargada (Clean)',
+      startPos: 'Colgante bajo rodillas (espinilla alta)',
+      catchPos: 'Sentadilla frontal profunda',
+      keyDiff: 'Inicia más abajo que el Hang Clean normal: entrena el paso de rodillas manteniendo la barra pegada al cuerpo antes de la aceleración final.',
+      description: 'Clean iniciado bajo las rodillas para trabajar el cambio de aceleración y mantener la espalda bloqueada al pasar las rótulas.',
+      requiresVelocity: true
+    },
+    {
+      name: 'Cargada de Potencia (Power Clean)',
+      family: 'Cargada (Clean)',
+      startPos: 'Suelo (discos apoyados)',
+      catchPos: 'Sentadilla frontal parcial (> 90°)',
+      keyDiff: 'Sale desde el suelo igual que el Clean completo, pero se recibe arriba en cuarto de sentadilla (>90°), exigiendo mayor potencia de extensión.',
+      description: 'Clean desde el suelo recibido en flexión parcial sobre hombros (muslos por encima de la paralela).',
+      requiresVelocity: true
+    },
+    {
+      name: 'Cargada de Potencia Colgante (Hang Power Clean)',
+      family: 'Cargada (Clean)',
+      startPos: 'Colgante sobre rodillas',
+      catchPos: 'Sentadilla frontal parcial (> 90°)',
+      keyDiff: 'Derivado rey en preparación física deportiva: salida colgante sobre rodillas + recepción parcial alta (>90°), ideal para transferir potencia al salto.',
+      description: 'Derivado rey de potencia en deportes de conjunto. Salida colgante sobre rodillas con recepción parcial sobre hombros.',
+      requiresVelocity: true
+    },
+    {
+      name: 'Cargada desde Bloques (Block Clean)',
+      family: 'Cargada (Clean)',
+      startPos: 'Bloques (rodilla o medio muslo)',
+      catchPos: 'Sentadilla frontal profunda',
+      keyDiff: 'La barra inicia en reposo sobre bloques (sin reflejo de estiramiento), desarrollando potencia concéntrica pura y recepción profunda.',
+      description: 'Clean iniciado con la barra apoyada en bloques a nivel de rodilla o muslo para enfatizar la aceleración vertical desde reposo.',
+      requiresVelocity: true
+    },
+    {
+      name: 'Cargada de Potencia desde Bloques (Block Power Clean)',
+      family: 'Cargada (Clean)',
+      startPos: 'Bloques (rodilla o medio muslo)',
+      catchPos: 'Sentadilla frontal parcial (> 90°)',
+      keyDiff: 'Salida muerta desde bloques + recepción parcial alta (>90°): máximo estímulo de fuerza explosiva concéntrica sin fatiga lumbar del primer tirón.',
+      description: 'Potencia explosiva vertical pura desde bloques estáticos recibiendo la barra por encima de la paralela.',
+      requiresVelocity: true
+    },
+    {
+      name: 'Cargada con Pausa en Rodillas (Pause Clean)',
+      family: 'Cargada (Clean)',
+      startPos: 'Suelo + pausa 2 s en rodillas',
+      catchPos: 'Sentadilla frontal profunda',
+      keyDiff: 'Agrega una pausa isométrica de 2 segundos en las rodillas para corregir la trayectoria de la barra y evitar que se separe del cuerpo.',
+      description: 'Clean desde el suelo con pausa isométrica a la altura de las rodillas para reforzar tensión dorsal y trayectoria vertical.',
+      requiresVelocity: true
+    },
+    {
+      name: 'Cargada desde Déficit (Deficit Clean)',
+      family: 'Cargada (Clean)',
+      startPos: 'Suelo sobre tarima (+2 a 5 cm)',
+      catchPos: 'Sentadilla frontal profunda',
+      keyDiff: 'Parado sobre una elevación de 2–5 cm para extender el recorrido inicial y ganar fuerza de piernas en el despegue desde el suelo.',
+      description: 'Clean ejecutado sobre un pequeño déficit de altura para mejorar el empuje de piernas y la postura en el primer tirón.',
+      requiresVelocity: true
+    },
+    {
+      name: 'Cargada de Fuerza (Muscle Clean)',
+      family: 'Cargada (Clean)',
+      startPos: 'Suelo o colgante',
+      catchPos: 'De pie (SIN segunda flexión de piernas)',
+      keyDiff: 'A diferencia del Power Clean, NO hay flexión de amortiguación al recibir: la barra sube continua hasta los hombros con piernas extendidas.',
+      description: 'Tirón continuo acelerando la barra hasta las clavículas sin rebote ni flexión de piernas en la recepción.',
+      requiresVelocity: true
+    },
+    {
+      name: 'Cargada sin Salto / Recepción Rápida (Tall Clean)',
+      family: 'Cargada (Clean)',
+      startPos: 'De pie erguido (SIN impulso de piernas)',
+      catchPos: 'Sentadilla frontal profunda',
+      keyDiff: 'Elimina por completo el tirón de piernas: desde pie erguido te metes bajo la barra a máxima velocidad para automatizar el giro rápido de codos.',
+      description: 'Inicio erguido sin impulso de piernas para entrenar velocidad pura de entrada, giro de codos y recepción en sentadilla frontal.',
+      requiresVelocity: true
+    },
+    {
+      name: 'Cargada con Mancuerna (Dumbbell Clean)',
+      family: 'Cargada (Clean)',
+      startPos: 'Suelo o colgante (1 mano)',
+      catchPos: 'Hombro (rack unilateral)',
+      keyDiff: 'Versión unilateral con mancuerna, menor demanda de movilidad de muñeca y útil para equilibrar potencia entre ambos hemicuerpos.',
+      description: 'Cargada unilateral explosiva llevando una mancuerna desde posición colgante o suelo hasta el hombro.',
+      requiresVelocity: true
+    },
+    {
+      name: 'Cargada con Kettlebell (Kettlebell Clean)',
+      family: 'Cargada (Clean)',
+      startPos: 'Colgante entre piernas (1 o 2 KB)',
+      catchPos: 'Rack frontal (antebrazo vertical)',
+      keyDiff: 'En lugar de trayectoria recta como la barra, utiliza una bisagra de cadera tipo swing con inserción suave de la mano en el asa al llegar al rack.',
+      description: 'Cargada unilateral o doble con pesas rusas hasta posición de rack frontal activando extensión rápida de cadera.',
+      requiresVelocity: true
+    },
+
+    // --- FAMILIA: ENVIÓN / EMPUJE (JERK & PRESS) ---
+    {
+      name: 'Envión (Jerk)',
+      family: 'Envión / Empuje (Jerk & Press)',
+      startPos: 'Hombros (Front Rack)',
+      catchPos: 'Sobre la cabeza (Split o Power)',
+      keyDiff: 'Término general del segundo tiempo del levantamiento olímpico (usa este cuando el atleta elige libremente su estilo de recepción o como marca global de Jerk).',
+      description: 'Impulso explosivo de piernas desde los hombros para proyectar y bloquear la barra sobre la cabeza con recepción debajo de ella.',
+      requiresVelocity: true
+    },
+    {
+      name: 'Split Jerk',
+      family: 'Envión / Empuje (Jerk & Press)',
+      startPos: 'Hombros (Front Rack) + dip vertical',
+      catchPos: 'Tijera asimétrica (1 pie adelante, 1 atrás)',
+      keyDiff: 'Es el Jerk que permite levantar más kilos: la recepción en tijera baja más el centro de gravedad y ofrece mayor estabilidad anteroposterior que el Power/Push Jerk.',
+      description: 'Envión olímpico con recepción en tijera profunda y estable (un pie adelantado y el otro retrasado) bloqueando brazos simultáneamente.',
+      requiresVelocity: true
+    },
+    {
+      name: 'Power Jerk',
+      family: 'Envión / Empuje (Jerk & Press)',
+      startPos: 'Hombros (Front Rack) + dip vertical',
+      catchPos: 'Sentadilla parcial (pies se abren lateralmente)',
+      keyDiff: 'A diferencia del Split Jerk, los pies aterrizan en paralelo (no en tijera); a diferencia del Push Jerk, los pies SÍ despegan y se reubican lateralmente con entrada agresiva.',
+      description: 'Envión de potencia con impulso vertical, despegue/reubicación lateral de pies y recepción rápida en sentadilla parcial paralela (>90°).',
+      requiresVelocity: true
+    },
+    {
+      name: 'Push Jerk',
+      family: 'Envión / Empuje (Jerk & Press)',
+      startPos: 'Hombros (Front Rack) + dip vertical',
+      catchPos: 'Sentadilla parcial (pies fijos o mínimo desplazamiento)',
+      keyDiff: 'Puente técnico entre Push Press y Power Jerk: SÍ haces una segunda flexión de rodillas para meterte bajo la barra (a diferencia del Push Press), pero con pies prácticamente fijos.',
+      description: 'Envión de empuje con amortiguación simultánea de rodillas bajo la barra manteniendo la base de los pies fija antes de extender completamente.',
+      requiresVelocity: true
+    },
+    {
+      name: 'Push Press',
+      family: 'Envión / Empuje (Jerk & Press)',
+      startPos: 'Hombros (Front Rack) + dip vertical',
+      catchPos: 'De pie (SIN segunda flexión de rodillas)',
+      keyDiff: 'A diferencia de TODOS los Jerks (Push/Power/Split), aquí NO te metes debajo de la barra: impulsas con piernas una sola vez y terminas empujando continuo con brazos y piernas extendidas.',
+      description: 'Empuje dinámico sobre la cabeza usando un impulso vertical de piernas (dip & drive) seguido de extensión continua de brazos sin volver a flexionar rodillas.',
+      requiresVelocity: true
+    },
+    {
+      name: 'Envión sin Impulso / Recepción Rápida (Tall Jerk)',
+      family: 'Envión / Empuje (Jerk & Press)',
+      startPos: 'Barra a altura de frente/ojos (SIN dip)',
+      catchPos: 'Tijera (Split) o Power rápido',
+      keyDiff: 'Se elimina el impulso de piernas para entrenar exclusivamente la velocidad de desplazamiento de pies y el empuje activo hacia abajo bajo la barra.',
+      description: 'Con la barra sostenida frente al rostro y sin dip previo, caída ultrarrápida a posición de recepción bloqueando codos al instante.',
+      requiresVelocity: true
+    },
+    {
+      name: 'Envión tras Nuca (Behind the Neck Jerk)',
+      family: 'Envión / Empuje (Jerk & Press)',
+      startPos: 'Barra apoyada tras nuca (trapecios)',
+      catchPos: 'Split o Power sobre la cabeza',
+      keyDiff: 'Al salir desde los trapecios la barra ya está alineada sobre la columna (no hay que esquivar la barbilla), ideal para corregir trayectorias adelantadas y cargar más peso.',
+      description: 'Jerk iniciado desde la espalda alta para perfeccionar la línea vertical de empuje y fortalecer la estabilidad del bloqueo overhead.',
+      requiresVelocity: true
+    },
+    {
+      name: 'Push Press tras Nuca (Behind the Neck Push Press)',
+      family: 'Envión / Empuje (Jerk & Press)',
+      startPos: 'Barra tras nuca + dip vertical',
+      catchPos: 'De pie (SIN segunda flexión de rodillas)',
+      keyDiff: 'Igual que el Push Press (sin meterse bajo la barra), pero saliendo desde trapecios para reforzar fuerza overhead en línea vertical.',
+      description: 'Salida desde trapecios con dip vertical de piernas y empuje continuo sobre la cabeza sin segunda flexión de rodillas.',
+      requiresVelocity: true
+    },
+    {
+      name: 'Push Press con Mancuernas (Dumbbell Push Press)',
+      family: 'Envión / Empuje (Jerk & Press)',
+      startPos: 'Mancuernas en hombros + dip vertical',
+      catchPos: 'De pie (SIN segunda flexión de rodillas)',
+      keyDiff: 'Versión con mancuernas (bilateral o unilateral) que da libertad al hombro y corrige asimetrías de empuje explosivo.',
+      description: 'Impulso vertical de piernas transferido a un empuje explosivo bilateral o unilateral con mancuernas sobre la cabeza.',
+      requiresVelocity: true
+    },
+    {
+      name: 'Sots Press',
+      family: 'Envión / Empuje (Jerk & Press)',
+      startPos: 'Sentadilla profunda (rack frontal o tras nuca)',
+      catchPos: 'Sentadilla profunda (bloqueo arriba)',
+      keyDiff: 'Press estricto ejecutado sin mover las piernas desde el fondo de la sentadilla: evalúa y entrena movilidad torácica y estabilidad de recepción.',
+      description: 'Press estricto en sentadilla profunda (Sots Press), desarrollando movilidad torácica, estabilidad escapular y fuerza sobre la cabeza.',
+      requiresVelocity: true
+    },
+
+    // --- FAMILIA: TIRONES Y DERIVADOS DE EXTENSIÓN (PULLS) ---
+    {
+      name: 'Tirones de Arranque (Snatch Pulls)',
+      family: 'Tirones (Pulls)',
+      startPos: 'Suelo (agarre ancho de Snatch)',
+      catchPos: 'Solo triple extensión (SIN recepción)',
+      keyDiff: 'Sobrecarga la fuerza del tirón de Snatch (90–115% del 1RM) sin la exigencia técnica de meterse bajo la barra; brazos rectos hasta el encogimiento final.',
+      description: 'Fase de tirón del Snatch desde el suelo enfocada en la triple extensión completa de tobillos, rodillas y cadera con encogimiento de hombros.',
+      requiresVelocity: true
+    },
+    {
+      name: 'Tirón Alto de Arranque (Snatch High Pull)',
+      family: 'Tirones (Pulls)',
+      startPos: 'Suelo o colgante (agarre Snatch)',
+      catchPos: 'Codos altos hasta pecho (SIN recepción)',
+      keyDiff: 'A diferencia del Snatch Pull normal (brazos rectos), aquí continúas flexionando codos hacia arriba y afuera tras la triple extensión para maximizar velocidad pico.',
+      description: 'Tirón explosivo de arranque continuando la aceleración con elevación alta de codos arriba y afuera hasta línea del esternón.',
+      requiresVelocity: true
+    },
+    {
+      name: 'Tirón de Arranque Colgante (Hang Snatch Pull)',
+      family: 'Tirones (Pulls)',
+      startPos: 'Colgante sobre rodillas (agarre Snatch)',
+      catchPos: 'Solo triple extensión (SIN recepción)',
+      keyDiff: 'Aísla la velocidad y potencia del segundo tirón de Snatch sin la fatiga del despegue desde el suelo.',
+      description: 'Tirón de aceleración desde los muslos con agarre de arranque para potenciar la velocidad del segundo tirón.',
+      requiresVelocity: true
+    },
+    {
+      name: 'Tirón de Arranque con Pausa bajo Rodilla (Pause Snatch Pull)',
+      family: 'Tirones (Pulls)',
+      startPos: 'Suelo + pausa 2 s bajo rodilla',
+      catchPos: 'Solo triple extensión (SIN recepción)',
+      keyDiff: 'Pausa de 2 segundos bajo las rodillas para fijar el ángulo de espalda y evitar elevar la cadera antes de tiempo en el Snatch.',
+      description: 'Tirón de arranque con pausa isométrica de 2 segundos bajo la rodilla para consolidar tensión dorsal y equilibrio sobre el pie completo.',
+      requiresVelocity: true
+    },
+    {
+      name: 'Tirón de Arranque desde Bloques (Block Snatch Pull)',
+      family: 'Tirones (Pulls)',
+      startPos: 'Bloques (rodilla o muslo)',
+      catchPos: 'Solo triple extensión (SIN recepción)',
+      keyDiff: 'Permite sobrecargar al máximo la extensión final desde reposo (sin reflejo de estiramiento ni fatiga de espalda baja).',
+      description: 'Tirón de arranque desde bloques estáticos para sobrecarga pesada de la fase de extensión.',
+      requiresVelocity: true
+    },
+    {
+      name: 'Tirones de Cargada (Clean Pulls)',
+      family: 'Tirones (Pulls)',
+      startPos: 'Suelo (agarre de Clean)',
+      catchPos: 'Solo triple extensión (SIN recepción)',
+      keyDiff: 'Sobrecarga pesada del tirón de Clean (95–120% del 1RM) sin recepción sobre hombros; brazos largos hasta el encogimiento de trapecios.',
+      description: 'Fase de tirón del Clean desde el suelo con triple extensión vertical completa y encogimiento potente de trapecios.',
+      requiresVelocity: true
+    },
+    {
+      name: 'Tirón Alto de Cargada (Clean High Pull)',
+      family: 'Tirones (Pulls)',
+      startPos: 'Suelo o colgante (agarre Clean)',
+      catchPos: 'Codos altos hacia pecho (SIN recepción)',
+      keyDiff: 'A diferencia del Clean Pull pesado (brazos rectos), usa cargas más ligeras/rápidas continuando el impulso con codos altos para máxima velocidad pico.',
+      description: 'Tirón explosivo de clean llevando la barra pegada al cuerpo con codos altos hacia la línea del pecho.',
+      requiresVelocity: true
+    },
+    {
+      name: 'Tirón de Cargada Colgante (Hang Clean Pull)',
+      family: 'Tirones (Pulls)',
+      startPos: 'Colgante sobre rodillas (agarre Clean)',
+      catchPos: 'Solo triple extensión (SIN recepción)',
+      keyDiff: 'Aísla la fase explosiva del segundo tirón de Clean desde los muslos sin recepción en hombros.',
+      description: 'Tirón de cargada desde posición colgante por encima de rodillas enfocado en la aceleración vertical.',
+      requiresVelocity: true
+    },
+    {
+      name: 'Tirón de Cargada desde Bloques (Block Clean Pull)',
+      family: 'Tirones (Pulls)',
+      startPos: 'Bloques (rodilla o muslo)',
+      catchPos: 'Solo triple extensión (SIN recepción)',
+      keyDiff: 'Extensión concéntrica pura desde bloques con cargas supramáximas para transferir fuerza al despegue vertical.',
+      description: 'Tirón de clean desde bloques estáticos para trabajar la aceleración final sin reflejo excéntrico.',
+      requiresVelocity: true
+    },
+    {
+      name: 'Encogimiento con Salto (Jump Shrug / Mid-Thigh Pull)',
+      family: 'Tirones (Pulls)',
+      startPos: 'Posición de potencia en medio muslo',
+      catchPos: 'Despegue vertical (salto + encogimiento)',
+      keyDiff: 'A diferencia del Clean Pull (pies permanecen en el suelo o apenas despegan), aquí buscas saltar activamente con cargas ligeras (30–50% 1RM) para máxima velocidad pico.',
+      description: 'Desde posición de potencia en medio muslo, triple extensión explosiva con salto y encogimiento de hombros para máxima velocidad pico.',
+      requiresVelocity: true
+    },
+    {
+      name: 'Tirón Isométrico en Medio Muslo (IMTP)',
+      family: 'Tirones (Pulls)',
+      startPos: 'Barra fija inamovible en medio muslo',
+      catchPos: 'Isométrico máximo (3–5 s)',
+      keyDiff: 'No hay desplazamiento de la barra: es el test estándar de laboratorio para medir fuerza máxima isométrica y tasa de desarrollo de fuerza (RFD).',
+      description: 'Tracción máxima isométrica contra barra fija en posición de segundo tirón (Isometric Mid-Thigh Pull). Estándar científico para evaluar fuerza pico y RFD.',
+      requiresVelocity: false
+    },
+
+    // --- FAMILIA: COMBINADOS ---
+    {
+      name: 'Cargada y Envión (Clean & Jerk)',
+      family: 'Combinados',
+      startPos: 'Suelo (discos apoyados)',
+      catchPos: 'Hombros → Sobre la cabeza',
+      keyDiff: 'Es el segundo movimiento oficial de competencia en halterofilia: encadena Cargada completa + Envión sobre la cabeza en la misma repetición.',
+      description: 'El levantamiento olímpico clásico de dos tiempos: Cargada desde el suelo a hombros + Envión sobre la cabeza en la misma serie.',
+      requiresVelocity: true
+    }
   ],
   'Ley de Hill (Fuerza)': [
     // --- Dominantes de Rodilla (Pesos Libres) ---
     { name: 'Bajada Excéntrica desde Cajón (Poliquin / Petersen Step-Up)', description: 'Descenso y ascenso unilateral corto enfatizando el avance de rodilla y tendón rotuliano; clave en prevención y readaptación de Jumper’s Knee.', requiresVelocity: false },
     { name: 'Sentadilla (Squat)', description: 'Sentadilla trasera con barra (Back Squat): ejercicio rey para fuerza máxima de tren inferior con extensión de rodillas y cadera.', requiresVelocity: true },
     { name: 'Sentadilla al Cajón (Box Squat)', description: 'Sentadilla descendiendo hasta apoyar brevemente la cadera sobre un cajón para romper el ciclo estiramiento-acortamiento y trabajar salida concéntrica.', requiresVelocity: true },
-    { name: 'Sentadilla Búlgara con Mancuernas o Barra (Bulgarian Split Squat)', description: 'Sentadilla unilateral con pie posterior elevado en banco usando mancuernas, kettlebells o barra; desarrolla fuerza unilateral de cuádriceps y glúteo.', requiresVelocity: true },
-    { name: 'Peso Muerto Rumano Unipodal (Single-Leg Romanian Deadlift)', description: 'Bisagra de cadera unilateral con mancuerna, kettlebell o barra para estabilidad pélvica, isquiotibiales y prevención de asimetrías.', requiresVelocity: true },
     { name: 'Sentadilla Anterior (Front Squat)', description: 'Sentadilla frontal con barra sobre deltoides anteriores, demandando tronco vertical, gran activación de cuádriceps y core torácico.', requiresVelocity: true },
     { name: 'Sentadilla Barra Baja (Low-Bar Back Squat)', description: 'Variante de sentadilla trasera apoyando la barra sobre deltoides posteriores, aumentando la participación de cadena posterior y cadera.', requiresVelocity: true },
     { name: 'Sentadilla con Barra de Seguridad (Safety Bar Squat / SSB)', description: 'Sentadilla con barra acolchada y agarres frontales que protege el hombro de ataque manteniendo alta carga axial en tren inferior.', requiresVelocity: true },
@@ -162,8 +599,7 @@ export const DEFAULT_EXERCISES_DATA = {
     { name: 'Dominadas (Pull-ups)', description: 'Tracción vertical con agarre prono (peso corporal, lastradas o asistidas con banda) para dorsal ancho, escápulas y flexores de codo.', requiresVelocity: true },
     { name: 'Dominadas Agarre Neutro (Neutral-Grip Pull-ups)', description: 'Tracción vertical con palmas enfrentadas (peso corporal o lastradas), posición ergonómica óptima para hombro y braquiorradial.', requiresVelocity: true },
     { name: 'Dominadas Supinas (Chin-ups)', description: 'Tracción vertical con agarre supino (palmas hacia el cuerpo, peso corporal o lastradas), aumentando la demanda de bíceps y dorsal inferior.', requiresVelocity: true },
-    { name: 'Face Pull', description: 'Tracción horizontal alta hacia el rostro con rotación externa (banda o polea), fortaleciendo deltoides posterior, trapecio medio y manguito rotador.', requiresVelocity: false },
-    { name: 'Jalón al Pecho (Lat Pulldown)', description: 'Tracción vertical en polea alta llevando la barra al pecho con control escapular, ideal para volumen de fuerza dorsal.', requiresVelocity: true },
+    { name: 'Face Pull', description: 'Tracción horizontal alta hacia el rostro con banda elástica (versión libre sin polea), fortaleciendo deltoides posterior, trapecio medio y manguito rotador.', requiresVelocity: false },
     { name: 'Remo al Mentón (Upright Row)', description: 'Tracción vertical con barra, mancuernas o kettlebell hasta línea clavicular trabajando deltoides lateral y trapecio superior.', requiresVelocity: true },
     { name: 'Remo con Apoyo al Pecho con Mancuernas (Chest-Supported Dumbbell Row)', description: 'Remo bilateral o alterno tumbado boca abajo sobre banco inclinado, eliminando la inercia lumbar para aislar espalda alta y dorsal.', requiresVelocity: true },
     { name: 'Remo con Barra (Barbell Row)', description: 'Tracción horizontal inclinada con barra hacia el torso fortaleciendo dorsal ancho, romboides, trapecio e isometría posterior.', requiresVelocity: true },

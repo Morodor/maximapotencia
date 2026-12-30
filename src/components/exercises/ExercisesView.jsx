@@ -12,7 +12,10 @@ import {
   RotateCcw,
   ChevronRight,
   Layers,
-  Smartphone
+  Smartphone,
+  ArrowUpRight,
+  Target,
+  Info
 } from 'lucide-react';
 
 const CATEGORY_SHORT_LABELS = {
@@ -45,6 +48,7 @@ export const ExercisesView = () => {
 
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedCategory, setSelectedCategory] = useState(null);
+  const [selectedDlpFamily, setSelectedDlpFamily] = useState('all');
   const [activeExerciseDetail, setActiveExerciseDetail] = useState(null);
 
   // Estados para Modal de Crear / Editar (solo admins / entrenadores designados, guardado local)
@@ -64,6 +68,7 @@ export const ExercisesView = () => {
     if (selectedCategory && !categories.includes(selectedCategory)) {
       setSelectedCategory(categories[0] || null);
     }
+    setSelectedDlpFamily('all');
   }, [categories, selectedCategory]);
 
   // Lista visible según búsqueda global (insensible a tildes y orden de palabras) o categoría seleccionada
@@ -296,13 +301,20 @@ export const ExercisesView = () => {
       {/* Lista correspondiente a la categoría seleccionada o resultados de búsqueda */}
       {visibleGroups.length > 0 && (
         <div className="space-y-6">
-          {visibleGroups.map(({ category, items }) => (
+          {visibleGroups.map(({ category, items }) => {
+            const families = Array.from(new Set(items.map(ex => ex.family).filter(Boolean)));
+            const hasFamilies = !searchTerm && families.length > 1;
+            const displayedItems = hasFamilies && selectedDlpFamily !== 'all'
+              ? items.filter(ex => ex.family === selectedDlpFamily)
+              : items;
+
+            return (
             <div key={category} className="space-y-3 animate-in fade-in duration-150">
               <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-800">
                 <h3 className="text-base sm:text-lg font-bold text-white flex items-center gap-2 min-w-0">
                   <Dumbbell className="w-4 h-4 sm:w-5 sm:h-5 text-red-500 shrink-0" />
                   <span className="truncate">{category}</span>
-                  <span className="text-xs text-slate-400 font-mono shrink-0">({items.length})</span>
+                  <span className="text-xs text-slate-400 font-mono shrink-0">({displayedItems.length})</span>
                 </h3>
 
                 {canEditExercises && (
@@ -317,20 +329,68 @@ export const ExercisesView = () => {
                 )}
               </div>
 
-              {/* Lista compacta: en móvil muestra únicamente el nombre del ejercicio y al pinchar abre su descripción */}
+              {/* Sub-filtros por familia técnica (DLP: Arranque, Cargada, Envión/Jerk, Tirones) */}
+              {hasFamilies && (
+                <div className="flex flex-wrap gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedDlpFamily('all')}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
+                      selectedDlpFamily === 'all'
+                        ? 'bg-red-600 border-red-500 text-white'
+                        : 'bg-slate-900 border-slate-800 text-slate-300 hover:bg-slate-800'
+                    }`}
+                  >
+                    Todos ({items.length})
+                  </button>
+                  {families.map((fam) => {
+                    const famCount = items.filter(ex => ex.family === fam).length;
+                    return (
+                      <button
+                        key={fam}
+                        type="button"
+                        onClick={() => setSelectedDlpFamily(fam)}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
+                          selectedDlpFamily === fam
+                            ? 'bg-red-600 border-red-500 text-white'
+                            : 'bg-slate-900 border-slate-800 text-slate-300 hover:bg-slate-800'
+                        }`}
+                      >
+                        {fam} ({famCount})
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* Lista compacta: muestra badges de Salida y Recepción en DLP para diferenciar variantes al instante */}
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-3.5">
-                {items.map((exercise) => (
+                {displayedItems.map((exercise) => (
                   <button
                     key={exercise.name}
                     type="button"
                     onClick={() => setActiveExerciseDetail({ ...exercise, category })}
-                    className="group w-full text-left bg-slate-900 border border-slate-800 hover:border-slate-700/90 px-4 py-3 sm:p-4 rounded-xl hover:bg-slate-800/50 transition-all flex items-center sm:items-start justify-between gap-3 shadow-sm active:scale-99"
+                    className="group w-full text-left bg-slate-900 border border-slate-800 hover:border-slate-700/90 px-4 py-3 sm:p-4 rounded-xl hover:bg-slate-800/50 transition-all flex items-center sm:items-start justify-between gap-3 shadow-sm active:scale-99 cursor-pointer"
                   >
                     <div className="min-w-0 flex-1">
                       <p className="font-bold text-sm text-white group-hover:text-red-400 transition-colors leading-snug">
                         {exercise.name}
                       </p>
-                      {/* Descripción resumida solo en pantallas grandes; en móvil solo el nombre */}
+                      {(exercise.startPos || exercise.catchPos) && (
+                        <div className="flex flex-wrap gap-1 mt-1.5">
+                          {exercise.startPos && (
+                            <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-950 border border-slate-700/80 text-sky-300 truncate max-w-full">
+                              Salida: {exercise.startPos}
+                            </span>
+                          )}
+                          {exercise.catchPos && (
+                            <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-950 border border-slate-700/80 text-amber-300 truncate max-w-full">
+                              Recepción: {exercise.catchPos}
+                            </span>
+                          )}
+                        </div>
+                      )}
+                      {/* Descripción resumida solo en pantallas grandes */}
                       {exercise.description && (
                         <p className="hidden sm:line-clamp-2 text-xs text-slate-400 mt-1.5 leading-relaxed">
                           {exercise.description}
@@ -342,7 +402,8 @@ export const ExercisesView = () => {
                 ))}
               </div>
             </div>
-          ))}
+            );
+          })}
         </div>
       )}
 
@@ -352,44 +413,96 @@ export const ExercisesView = () => {
         </div>
       )}
 
-      {/* Modal de Detalle y Descripción (al pinchar un ejercicio) */}
+      {/* Modal de Detalle y Ficha Técnica (tamaño fijo sin saltos) */}
       {activeExerciseDetail && (
         <div
-          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
           onClick={() => setActiveExerciseDetail(null)}
         >
           <div
-            className="bg-slate-900 border border-slate-800 rounded-2xl p-5 sm:p-6 w-full max-w-md shadow-2xl relative animate-in fade-in zoom-in-95 duration-150"
+            className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-lg h-[78dvh] sm:h-[540px] max-h-[90dvh] flex flex-col overflow-hidden shadow-2xl relative animate-in fade-in zoom-in-95 duration-150"
             onClick={e => e.stopPropagation()}
           >
-            <button
-              type="button"
-              onClick={() => setActiveExerciseDetail(null)}
-              className="absolute top-4 right-4 text-slate-400 hover:text-white p-1.5 rounded-lg hover:bg-slate-800 transition-colors"
-            >
-              <X className="w-5 h-5" />
-            </button>
+            {/* Cabecera fija */}
+            <div className="px-5 py-4 border-b border-slate-800 bg-slate-950/60 flex items-start justify-between gap-3 shrink-0">
+              <div className="flex items-start gap-3 text-red-500 min-w-0">
+                <Dumbbell className="w-5 h-5 shrink-0 mt-0.5" />
+                <div className="min-w-0">
+                  <h3 className="text-base sm:text-lg font-black text-white leading-snug">{activeExerciseDetail.name}</h3>
+                  <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                    <span className="text-[11px] text-slate-400 font-medium">
+                      {CATEGORY_SHORT_LABELS[activeExerciseDetail.category] || activeExerciseDetail.category}
+                    </span>
+                    {activeExerciseDetail.family && (
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-red-600/15 text-red-300 border border-red-500/30">
+                        {activeExerciseDetail.family}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveExerciseDetail(null)}
+                className="text-slate-400 hover:text-white p-1.5 rounded-lg hover:bg-slate-800 transition-colors shrink-0"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
 
-            <div className="flex items-start gap-3 text-red-500 mb-3 pr-8">
-              <Dumbbell className="w-6 h-6 shrink-0 mt-0.5" />
+            {/* Contenido scrolleable */}
+            <div className="flex-1 overflow-y-auto custom-scrollbar p-5 space-y-4">
+              {(activeExerciseDetail.startPos || activeExerciseDetail.catchPos) && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {activeExerciseDetail.startPos && (
+                    <div className="p-3 rounded-xl bg-slate-950/80 border border-sky-500/25">
+                      <span className="text-[10px] font-black uppercase tracking-wider text-sky-400 flex items-center gap-1">
+                        <ArrowUpRight className="w-3 h-3" />
+                        <span>Posición de Salida</span>
+                      </span>
+                      <p className="text-xs font-bold text-white mt-1 leading-snug">
+                        {activeExerciseDetail.startPos}
+                      </p>
+                    </div>
+                  )}
+                  {activeExerciseDetail.catchPos && (
+                    <div className="p-3 rounded-xl bg-slate-950/80 border border-amber-500/25">
+                      <span className="text-[10px] font-black uppercase tracking-wider text-amber-400 flex items-center gap-1">
+                        <Target className="w-3 h-3" />
+                        <span>Recepción / Final</span>
+                      </span>
+                      <p className="text-xs font-bold text-white mt-1 leading-snug">
+                        {activeExerciseDetail.catchPos}
+                      </p>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {activeExerciseDetail.keyDiff && (
+                <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 space-y-1">
+                  <span className="text-[10px] font-black uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
+                    <Info className="w-3.5 h-3.5" />
+                    <span>Diferencia Clave vs. Otras Variantes</span>
+                  </span>
+                  <p className="text-xs sm:text-sm text-amber-100 leading-relaxed">
+                    {activeExerciseDetail.keyDiff}
+                  </p>
+                </div>
+              )}
+
               <div>
-                <h3 className="text-lg font-bold text-white leading-snug">{activeExerciseDetail.name}</h3>
-                <span className="text-xs text-slate-400 font-medium block mt-0.5">
-                  {activeExerciseDetail.category}
+                <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block mb-1.5">
+                  Descripción y Guía de Ejecución
                 </span>
+                <p className="text-sm text-slate-200 leading-relaxed whitespace-pre-line bg-slate-950/70 p-4 rounded-xl border border-slate-800">
+                  {activeExerciseDetail.description || 'Sin descripción detallada.'}
+                </p>
               </div>
             </div>
 
-            <div className="mt-3">
-              <span className="text-xs font-bold text-slate-400 uppercase tracking-wider block mb-1.5">
-                Descripción y Guía de Ejecución
-              </span>
-              <p className="text-sm text-slate-200 leading-relaxed whitespace-pre-line bg-slate-800/60 p-4 rounded-xl border border-slate-700/50 max-h-60 overflow-y-auto custom-scrollbar">
-                {activeExerciseDetail.description || 'Sin descripción detallada.'}
-              </p>
-            </div>
-
-            <div className="mt-5 pt-3 border-t border-slate-800 flex flex-wrap justify-between items-center gap-2">
+            {/* Pie fijo */}
+            <div className="px-5 py-3.5 border-t border-slate-800 bg-slate-950/60 flex flex-wrap justify-between items-center gap-2 shrink-0">
               {canEditExercises ? (
                 <div className="flex items-center gap-2">
                   <button

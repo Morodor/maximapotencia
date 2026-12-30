@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { calculateVideoJumpMetrics } from '../videoVbtEngine';
 import { computeUnilateralAsymmetries } from '../sportsScienceEngine';
 import { isSameExercise, getCanonicalExerciseKey } from '../vbtAnalysis';
+import { DEFAULT_EXERCISES_DATA } from '../../data/defaultExercises';
 
 describe('Motor de Saltos por Video (calculateVideoJumpMetrics)', () => {
   it('calcula correctamente altura CMJ y potencia pico (Sayers) a 1x', () => {
@@ -98,5 +99,31 @@ describe('Normalización estricta de ejercicios (vbtAnalysis)', () => {
     expect(isSameExercise('Back Squat', 'Front Squat')).toBe(false);
     expect(isSameExercise('CMJ (Derecha)', 'CMJ (Izquierda)')).toBe(false);
     expect(getCanonicalExerciseKey('CMJ (Derecha)')).not.toBe(getCanonicalExerciseKey('CMJ (Izquierda)'));
+  });
+});
+
+describe('Integridad del Catálogo Oficial de Ejercicios', () => {
+  it('no contiene nombres duplicados en todo el catálogo', () => {
+    const seen = new Set();
+    const duplicates = [];
+    for (const items of Object.values(DEFAULT_EXERCISES_DATA)) {
+      for (const ex of items) {
+        const key = ex.name.toLowerCase().trim();
+        if (seen.has(key)) duplicates.push(ex.name);
+        seen.add(key);
+      }
+    }
+    expect(duplicates).toEqual([]);
+  });
+
+  it('todas las variantes DLP tienen familia, posición de salida, recepción y diferencia clave', () => {
+    const dlp = DEFAULT_EXERCISES_DATA['DLP (Derivados del Levantamiento Olímpico)'] || [];
+    expect(dlp.length).toBeGreaterThan(40);
+    for (const ex of dlp) {
+      expect(ex.family, `Falta family en ${ex.name}`).toBeTruthy();
+      expect(ex.startPos, `Falta startPos en ${ex.name}`).toBeTruthy();
+      expect(ex.catchPos, `Falta catchPos en ${ex.name}`).toBeTruthy();
+      expect(ex.keyDiff, `Falta keyDiff en ${ex.name}`).toBeTruthy();
+    }
   });
 });

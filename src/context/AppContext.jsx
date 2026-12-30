@@ -38,7 +38,7 @@ import {
   orderBy,
   limit
 } from '../config/firebase';
-import { DEFAULT_EXERCISES_DATA } from '../data/defaultExercises';
+import { DEFAULT_EXERCISES_DATA, DEPRECATED_DUPLICATE_EXERCISES } from '../data/defaultExercises';
 import { sendPlanNotificationEmail } from '../utils/emailNotifier';
 import { 
   CURRENT_APP_VERSION, 
@@ -1163,12 +1163,55 @@ export const AppProvider = ({ children }) => {
             merged[cat] = [...defaultList];
             hasNew = true;
           } else {
-            const existingNames = new Set((merged[cat] || []).map(e => e.name?.toLowerCase().trim()));
+            // 1. Retirar duplicados oficiales deprecados en esta categoría
+            const deprecatedInCat = new Set(
+              DEPRECATED_DUPLICATE_EXERCISES
+                .filter(d => d.category === cat)
+                .map(d => d.name.toLowerCase().trim())
+            );
+            let nextList = (merged[cat] || []).filter(e => {
+              const key = e?.name?.toLowerCase().trim();
+              if (deprecatedInCat.has(key)) {
+                hasRemoved = true;
+                return false;
+              }
+              return true;
+            });
+
+            // 2. Hidratar metadatos técnicos DLP (family, startPos, catchPos, keyDiff) en ejercicios existentes
+            const defaultByName = new Map(
+              defaultList.map(d => [d.name.toLowerCase().trim(), d])
+            );
+            nextList = nextList.map(ex => {
+              const def = defaultByName.get(ex?.name?.toLowerCase().trim());
+              if (!def) return ex;
+              const needsMeta =
+                (def.family && !ex.family) ||
+                (def.startPos && !ex.startPos) ||
+                (def.catchPos && !ex.catchPos) ||
+                (def.keyDiff && !ex.keyDiff);
+              if (needsMeta) {
+                hasNew = true;
+                return {
+                  ...ex,
+                  family: def.family || ex.family,
+                  startPos: def.startPos || ex.startPos,
+                  catchPos: def.catchPos || ex.catchPos,
+                  keyDiff: def.keyDiff || ex.keyDiff,
+                  description: def.description || ex.description
+                };
+              }
+              return ex;
+            });
+
+            // 3. Agregar ejercicios oficiales faltantes
+            const existingNames = new Set(nextList.map(e => e?.name?.toLowerCase().trim()));
             const missing = defaultList.filter(e => !existingNames.has(e.name?.toLowerCase().trim()));
             if (missing.length > 0) {
-              merged[cat] = [...merged[cat], ...missing];
+              nextList = [...nextList, ...missing];
               hasNew = true;
             }
+            merged[cat] = nextList;
           }
         }
         return { merged, hasNew, hasRemoved };
