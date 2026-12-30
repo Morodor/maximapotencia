@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useApp } from '../../context/AppContext';
-import { Dumbbell, Zap, SkipForward } from 'lucide-react';
+import { Dumbbell, Zap, SkipForward, Target } from 'lucide-react';
 import { ExerciseSearchSelect } from '../common/ExerciseSearchSelect';
 import { VideoVbtJumpAnalyzer } from './VideoVbtJumpAnalyzer';
 import { playBeep } from '../../utils/feedback';
@@ -50,31 +50,44 @@ export const BarbellCameraTracker = ({ onRecordSaved }) => {
       {/* Selector de Modo + Configuración de Atleta y Serie (compacto, sin botones de cámara duplicados) */}
       <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-xl space-y-3.5">
         <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-800">
-          <div className="flex p-1 bg-slate-950 rounded-xl border border-slate-800">
+          <div className="grid grid-cols-3 p-1 bg-slate-950 rounded-xl border border-slate-800 w-full sm:w-auto sm:min-w-[420px] gap-1">
             <button
               type="button"
               onClick={() => setTrackerMode('barbell')}
-              className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold transition-all ${
+              className={`flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold transition-all ${
                 trackerMode === 'barbell'
                   ? 'bg-sky-600 text-white shadow'
                   : 'text-slate-400 hover:text-white hover:bg-slate-800/60'
               }`}
             >
               <Dumbbell className="w-4 h-4 shrink-0" />
-              <span>Medir Barra (VBT)</span>
+              <span className="truncate">Barra (VBT)</span>
             </button>
 
             <button
               type="button"
               onClick={() => setTrackerMode('jump')}
-              className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold transition-all ${
+              className={`flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold transition-all ${
                 trackerMode === 'jump'
                   ? 'bg-emerald-600 text-white shadow'
                   : 'text-slate-400 hover:text-white hover:bg-slate-800/60'
               }`}
             >
               <Zap className="w-4 h-4 shrink-0" />
-              <span>Medir Salto (Vuelo)</span>
+              <span className="truncate">Saltos</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setTrackerMode('throw')}
+              className={`flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold transition-all ${
+                trackerMode === 'throw'
+                  ? 'bg-amber-500 text-slate-950 shadow'
+                  : 'text-slate-400 hover:text-white hover:bg-slate-800/60'
+              }`}
+            >
+              <Target className="w-4 h-4 shrink-0" />
+              <span className="truncate">Lanzamientos</span>
             </button>
           </div>
 
@@ -173,14 +186,18 @@ export const BarbellCameraTracker = ({ onRecordSaved }) => {
 
           <div>
             <label className="block text-slate-400 font-semibold mb-1 uppercase tracking-wider text-[10px]">
-              {trackerMode === 'barbell' ? 'Carga en Barra (kg)' : 'Lastre Adicional (opcional kg)'}
+              {trackerMode === 'barbell'
+                ? 'Carga en Barra (kg)'
+                : trackerMode === 'throw'
+                  ? 'Peso Implemento (kg)'
+                  : 'Lastre Adicional (opcional kg)'}
             </label>
             <input
               type="number"
               step="0.5"
               value={load}
               onChange={e => setLoad(e.target.value)}
-              placeholder={trackerMode === 'barbell' ? '100' : '0 (Peso corporal)'}
+              placeholder={trackerMode === 'barbell' ? '100' : trackerMode === 'throw' ? 'Ej: 5' : '0 (Peso corporal)'}
               className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-white font-mono font-bold focus:outline-none focus:ring-2 focus:ring-sky-500"
             />
           </div>

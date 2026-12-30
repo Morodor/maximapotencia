@@ -28,7 +28,9 @@ import {
   Crosshair,
   Camera,
   MessageSquare,
-  Maximize2
+  Maximize2,
+  Ruler,
+  Target
 } from 'lucide-react';
 import { VbtTrajectoryModal } from './VbtTrajectoryModal';
 import {
@@ -56,6 +58,20 @@ const JUMP_GROUPS = [
   { id: 'vertical', title: 'Verticales' },
   { id: 'unilateral', title: 'Asimetría Unilateral' },
   { id: 'technical', title: 'Técnicos & Longitudinal' }
+];
+
+const THROW_TYPES = [
+  { id: 'MEDBALL_VERT', axis: 'vertical', label: 'Balón Vertical (Altura)', exerciseName: 'Lanzamiento Balón Medicinal Hacia Arriba (Vertical)' },
+  { id: 'MEDBALL_HORIZ', axis: 'horizontal', label: 'Balón Horizontal (Frente)', exerciseName: 'Lanzamiento Balón Medicinal Horizontal (Frente)' },
+  { id: 'MEDBALL_BACK', axis: 'horizontal', label: 'Balón Hacia Atrás', exerciseName: 'Lanzamiento Balón Medicinal Hacia Atrás (Overhead Back)' },
+  { id: 'KETTLEBELL_VERT', axis: 'vertical', label: 'Kettlebell Altura / Potencia', exerciseName: 'Lanzamiento Kettlebell Vertical (Altura)' }
+];
+
+const OPTICAL_REF_PRESETS = [
+  { id: 'athlete_height', label: 'Estatura del Atleta', cm: null },
+  { id: 'bar_220', label: 'Barra Olímpica (220 cm)', cm: 220 },
+  { id: 'cones_200', label: 'Conos en Suelo (200 cm)', cm: 200 },
+  { id: 'meter_100', label: 'Referencia 100 cm', cm: 100 }
 ];
 
 const PLATE_DIAMETERS_M = [
@@ -139,6 +155,78 @@ export const VideoVbtJumpAnalyzer = ({
   const [technicalReachCm, setTechnicalReachCm] = useState('');
   const [sessionJumps, setSessionJumps] = useState({}); // { CMJ, SJ, CMJ_RIGHT, CMJ_LEFT }
   const [isCapturingJumpSnaps, setIsCapturingJumpSnaps] = useState(false);
+
+  // Throw & Optical 2-Point Ruler state (usado en mode === 'throw' y en Salto Longitudinal)
+  const [throwType, setThrowType] = useState('MEDBALL_VERT');
+  const [opticalRefPreset, setOpticalRefPreset] = useState('athlete_height');
+  const [opticalRefCm, setOpticalRefCm] = useState(() => String(Number(athlete?.height) > 100 ? Number(athlete.height) : 175));
+  const [rulerStage, setRulerStage] = useState('calib'); // 'calib' | 'measure'
+  const [calibP1, setCalibP1] = useState(null); // { x, y } normalized [0..1]
+  const [calibP2, setCalibP2] = useState(null);
+  const [measP1, setMeasP1] = useState(null); // { x, y, t }
+  const [measP2, setMeasP2] = useState(null);
+  const [throwComment, setThrowComment] = useState('');
+  const [throwSnapshots, setThrowSnapshots] = useState([]);
+
+  const isOpticalRulerActive = mode === 'throw' || (mode === 'jump' && jumpType === 'BROAD_JUMP');
+  const activeThrowMeta = THROW_TYPES.find(t => t.id === throwType) || THROW_TYPES[0];
+  const rulerAxis = mode === 'throw' ? activeThrowMeta.axis : 'horizontal';
+
+  useEffect(() => {
+    if (opticalRefPreset === 'athlete_height') {
+      const h = Number(athlete?.height);
+      setOpticalRefCm(String(h > 100 && h < 240 ? h : 175));
+    } else {
+      const found = OPTICAL_REF_PRESETS.find(p => p.id === opticalRefPreset);
+      if (found?.cm) setOpticalRefCm(String(found.cm));
+    }
+  }, [opticalRefPreset, athlete?.height]);
+
+  // Cálculo óptico de distancia/altura con regla de 2 puntos
+  const opticalResult = useMemo(() => {
+    const refCm = parseFloat(opticalRefCm) || 0;
+    if (!calibP1 || !calibP2 || !measP1 || !measP2 || refCm <= 0 || !videoMeta.width || !videoMeta.height) {
+      return null;
+    }
+    const calibDxPx = (calibP2.x - calibP1.x) * videoMeta.width;
+    const calibDyPx = (calibP2.y - calibP1.y) * videoMeta.height;
+    const calibLenPx = Math.hypot(calibDxPx, calibDyPx);
+    if (calibLenPx < 8) return null;
+
+    const cmPerPx = refCm / calibLenPx;
+    const measDxPx = Math.abs(measP2.x - measP1.x) * videoMeta.width;
+    const measDyPx = Math.abs(measP2.y - measP1.y) * videoMeta.height;
+    const measTotalPx = Math.hypot(measDxPx, measDyPx);
+
+    const primaryPx = rulerAxis === 'vertical' ? measDyPx : measDxPx;
+    const distanceCm = Math.round(primaryPx * cmPerPx * 10) / 10;
+    const totalVectorCm = Math.round(measTotalPx * cmPerPx * 10) / 10;
+    const distanceM = Math.round((distanceCm / 100) * 100) / 100;
+
+    const safeSlowMo = Math.max(0.25, Number(slowMoFactor) || 1);
+    const dtSec = Math.abs((measP2.t || 0) - (measP1.t || 0)) / safeSlowMo;
+    const flightTimeMs = dtSec > 0.04 ? Math.round(dtSec * 1000) : null;
+    const velocityMs = rulerAxis === 'vertical'
+      ? Math.round(Math.sqrt(2 * 9.81 * (distanceCm / 100)) * 100) / 100
+      : (dtSec > 0.05 ? Math.round(((distanceCm / 100) / dtSec) * 100) / 100 : null);
+
+    return {
+      distanceCm,
+      distanceM,
+      totalVectorCm,
+      flightTimeMs,
+      velocityMs,
+      axis: rulerAxis,
+      refCm
+    };
+  }, [calibP1, calibP2, measP1, measP2, opticalRefCm, videoMeta.width, videoMeta.height, rulerAxis, slowMoFactor]);
+
+  // Sincronizar automáticamente la distancia óptica medida al campo de Salto Longitudinal
+  useEffect(() => {
+    if (mode === 'jump' && jumpType === 'BROAD_JUMP' && opticalResult?.distanceCm > 0) {
+      setHorizontalDistCm(String(opticalResult.distanceCm));
+    }
+  }, [mode, jumpType, opticalResult?.distanceCm]);
 
   // DOM & media refs
   const liveVideoRef = useRef(null);
@@ -299,6 +387,13 @@ export const VideoVbtJumpAnalyzer = ({
     setJumpResult(null);
     setJumpSnapshots([]);
     setJumpComment('');
+    setCalibP1(null);
+    setCalibP2(null);
+    setMeasP1(null);
+    setMeasP2(null);
+    setRulerStage('calib');
+    setThrowSnapshots([]);
+    setThrowComment('');
     setSavedBanner('');
   };
 
@@ -329,11 +424,102 @@ export const VideoVbtJumpAnalyzer = ({
     const ctx = canvas.getContext('2d');
     ctx.clearRect(0, 0, cw, ch);
 
-    if (mode !== 'barbell') return;
-
     const bounds = calculateVideoRenderBounds(cw, ch, video.videoWidth, video.videoHeight);
     const toScreenX = (nx) => bounds.left + nx * bounds.renderW;
     const toScreenY = (ny) => bounds.top + ny * bounds.renderH;
+
+    // 0) Regla Óptica de 2 Puntos (para Lanzamientos y Salto Longitudinal)
+    if (isOpticalRulerActive) {
+      ctx.save();
+      // Línea de calibración (Cian)
+      if (calibP1) {
+        const x1 = toScreenX(calibP1.x);
+        const y1 = toScreenY(calibP1.y);
+        ctx.fillStyle = '#00FFCC';
+        ctx.beginPath();
+        ctx.arc(x1, y1, 6 * dpr, 0, Math.PI * 2);
+        ctx.fill();
+        if (calibP2) {
+          const x2 = toScreenX(calibP2.x);
+          const y2 = toScreenY(calibP2.y);
+          ctx.strokeStyle = '#00FFCC';
+          ctx.lineWidth = 2.5 * dpr;
+          ctx.setLineDash([6 * dpr, 4 * dpr]);
+          ctx.beginPath();
+          ctx.moveTo(x1, y1);
+          ctx.lineTo(x2, y2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          ctx.fillStyle = '#00FFCC';
+          ctx.beginPath();
+          ctx.arc(x2, y2, 6 * dpr, 0, Math.PI * 2);
+          ctx.fill();
+
+          const mx = (x1 + x2) / 2;
+          const my = (y1 + y2) / 2;
+          const txt = `Ref: ${opticalRefCm} cm`;
+          ctx.font = `800 ${11 * dpr}px monospace`;
+          const tw = ctx.measureText(txt).width + 14 * dpr;
+          ctx.fillStyle = 'rgba(2, 6, 23, 0.85)';
+          ctx.beginPath();
+          ctx.roundRect(mx - tw / 2, my - 11 * dpr, tw, 22 * dpr, 6 * dpr);
+          ctx.fill();
+          ctx.fillStyle = '#00FFCC';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(txt, mx, my);
+        }
+      }
+
+      // Línea de medición (Ámbar / Verde)
+      if (measP1) {
+        const x1 = toScreenX(measP1.x);
+        const y1 = toScreenY(measP1.y);
+        ctx.fillStyle = '#f59e0b';
+        ctx.beginPath();
+        ctx.arc(x1, y1, 7 * dpr, 0, Math.PI * 2);
+        ctx.fill();
+        if (measP2) {
+          const x2 = toScreenX(measP2.x);
+          const y2 = toScreenY(measP2.y);
+          ctx.strokeStyle = '#10b981';
+          ctx.lineWidth = 3 * dpr;
+          ctx.beginPath();
+          ctx.moveTo(x1, y1);
+          ctx.lineTo(x2, y2);
+          ctx.stroke();
+
+          ctx.fillStyle = '#10b981';
+          ctx.beginPath();
+          ctx.arc(x2, y2, 7 * dpr, 0, Math.PI * 2);
+          ctx.fill();
+
+          if (opticalResult) {
+            const mx = (x1 + x2) / 2;
+            const my = (y1 + y2) / 2 - 18 * dpr;
+            const txt = `${opticalResult.distanceCm} cm (${opticalResult.distanceM} m)`;
+            ctx.font = `900 ${12 * dpr}px monospace`;
+            const tw = ctx.measureText(txt).width + 18 * dpr;
+            ctx.fillStyle = 'rgba(2, 6, 23, 0.90)';
+            ctx.strokeStyle = '#10b981';
+            ctx.lineWidth = 1.4 * dpr;
+            ctx.beginPath();
+            ctx.roundRect(mx - tw / 2, my - 13 * dpr, tw, 26 * dpr, 7 * dpr);
+            ctx.fill();
+            ctx.stroke();
+            ctx.fillStyle = '#34d399';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(txt, mx, my);
+          }
+        }
+      }
+      ctx.restore();
+      return;
+    }
+
+    if (mode !== 'barbell') return;
 
     // 1) Resultados: Trayectoria + círculo siguiendo el disco + HUD VBT Lab
     if (vbtStep === 'results' && barbellResult?.samples?.length > 1) {
@@ -463,7 +649,7 @@ export const VideoVbtJumpAnalyzer = ({
       ctx.fillText(label, cx, ty + th / 2);
       ctx.restore();
     }
-  }, [mode, vbtStep, calibCenter, calibRadiusNorm, plateDiameterM, barbellResult, currentTime]);
+  }, [mode, vbtStep, calibCenter, calibRadiusNorm, plateDiameterM, barbellResult, currentTime, isOpticalRulerActive, calibP1, calibP2, measP1, measP2, opticalRefCm, opticalResult]);
 
   useEffect(() => {
     drawOverlay();
@@ -486,6 +672,35 @@ export const VideoVbtJumpAnalyzer = ({
   };
 
   const handlePointerDown = (e) => {
+    // Regla óptica 2 puntos para Lanzamientos y Salto Longitudinal
+    if (isOpticalRulerActive) {
+      const pt = pointerToVideoNorm(e);
+      if (!pt) return;
+      const clampedX = Math.max(0.01, Math.min(0.99, pt.nx));
+      const clampedY = Math.max(0.01, Math.min(0.99, pt.ny));
+      if (rulerStage === 'calib') {
+        if (!calibP1 || (calibP1 && calibP2)) {
+          setCalibP1({ x: clampedX, y: clampedY });
+          setCalibP2(null);
+          playBeep(640, 0.05);
+        } else {
+          setCalibP2({ x: clampedX, y: clampedY });
+          setRulerStage('measure');
+          playBeep(840, 0.07);
+        }
+      } else {
+        if (!measP1 || (measP1 && measP2)) {
+          setMeasP1({ x: clampedX, y: clampedY, t: currentTime });
+          setMeasP2(null);
+          playBeep(740, 0.05);
+        } else {
+          setMeasP2({ x: clampedX, y: clampedY, t: currentTime });
+          playBeep(980, 0.09);
+        }
+      }
+      return;
+    }
+
     if (mode !== 'barbell' || vbtStep !== 'calibrate' || isAnalyzing) return;
     const pt = pointerToVideoNorm(e);
     if (!pt) return;
@@ -1071,6 +1286,100 @@ export const VideoVbtJumpAnalyzer = ({
     }
   };
 
+  // Guardar registro de Lanzamiento (Balón Medicinal / Kettlebell) con 2 capturas anotadas
+  const handleSaveThrowRecord = async () => {
+    if (!athlete?.id || !opticalResult || !addPowerRecord) return;
+    setIsSaving(true);
+    try {
+      const video = playbackVideoRef.current;
+      let snaps = throwSnapshots;
+      if (snaps.length === 0 && video && video.videoWidth && measP1 && measP2) {
+        const snapCanvas = document.createElement('canvas');
+        const maxSide = 520;
+        const sc = Math.min(1, maxSide / Math.max(video.videoWidth, video.videoHeight));
+        const sw = Math.max(160, Math.round(video.videoWidth * sc));
+        const sh = Math.max(160, Math.round(video.videoHeight * sc));
+        snapCanvas.width = sw;
+        snapCanvas.height = sh;
+        const ctx = snapCanvas.getContext('2d');
+        const seekF = (t) =>
+          new Promise((resolve) => {
+            const onS = () => { video.removeEventListener('seeked', onS); resolve(); };
+            video.addEventListener('seeked', onS, { once: true });
+            video.currentTime = Math.max(0, Math.min(video.duration || t, t));
+          });
+        const prevT = video.currentTime;
+        const phases = [
+          { key: 'start', shortLabel: 'Suelta', label: 'Suelta / Inicio', t: measP1.t || 0, accent: '#f59e0b' },
+          { key: 'peak', shortLabel: rulerAxis === 'vertical' ? 'Ápice' : 'Impacto', label: `${rulerAxis === 'vertical' ? 'Altura Máx.' : 'Impacto'} · ${opticalResult.distanceCm} cm`, t: measP2.t || 0, accent: '#10b981' }
+        ];
+        const captured = [];
+        for (let i = 0; i < phases.length; i++) {
+          const ph = phases[i];
+          await seekF(ph.t);
+          ctx.clearRect(0, 0, sw, sh);
+          ctx.drawImage(video, 0, 0, sw, sh);
+          // Dibujar línea de medición
+          ctx.strokeStyle = '#10b981';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.moveTo(measP1.x * sw, measP1.y * sh);
+          ctx.lineTo(measP2.x * sw, measP2.y * sh);
+          ctx.stroke();
+          ctx.fillStyle = 'rgba(2, 6, 23, 0.86)';
+          ctx.strokeStyle = ph.accent;
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.roundRect(8, 8, Math.min(sw - 16, 250), 42, 8);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = ph.accent;
+          ctx.font = 'bold 12px monospace';
+          ctx.fillText(`${i + 1}. ${ph.shortLabel.toUpperCase()} · ${opticalResult.distanceCm} cm`, 16, 24);
+          ctx.fillStyle = '#e2e8f0';
+          ctx.font = 'bold 10px sans-serif';
+          ctx.fillText(`${activeThrowMeta.label} · ${loadKg || 0} kg`, 16, 40);
+          captured.push({
+            key: ph.key,
+            shortLabel: ph.shortLabel,
+            label: ph.label,
+            timeSec: Math.round(ph.t * 100) / 100,
+            velocity: opticalResult.velocityMs,
+            imageDataUrl: snapCanvas.toDataURL('image/jpeg', 0.66)
+          });
+        }
+        await seekF(prevT);
+        snaps = captured;
+        setThrowSnapshots(captured);
+      }
+
+      const cleanComment = (throwComment || '').trim();
+      const baseNote = `Video Lanzamiento (${activeThrowMeta.label} · ${opticalResult.distanceCm} cm / ${opticalResult.distanceM} m${opticalResult.velocityMs ? ` · ${opticalResult.velocityMs} m/s` : ''}${loadKg ? ` · ${loadKg} kg` : ''})`;
+      const ok = await addPowerRecord({
+        recordType: 'throw',
+        userId: athlete.id,
+        exercise: activeThrowMeta.exerciseName,
+        category: 'Balístico Explosivo',
+        date: toLocalISODate(new Date()),
+        distance: opticalResult.distanceCm,
+        load: parseFloat(loadKg) || 0,
+        velocity: opticalResult.velocityMs || 0,
+        flightTimeMs: opticalResult.flightTimeMs,
+        source: 'video_throw',
+        comment: cleanComment,
+        notes: cleanComment ? `${cleanComment} — ${baseNote}` : baseNote,
+        trajectorySnapshots: snaps
+      });
+      if (ok) {
+        hapticSuccess();
+        setSavedBanner(`Lanzamiento guardado en ficha de ${athlete.name}: ${opticalResult.distanceCm} cm (${opticalResult.distanceM} m)`);
+        if (onRecordSaved) onRecordSaved();
+      }
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
   const velocityZone = barbellResult?.summary ? getVelocityZone(barbellResult.summary.primaryVelocity) : null;
 
   return (
@@ -1079,19 +1388,27 @@ export const VideoVbtJumpAnalyzer = ({
       <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-800">
         <div>
           <h4 className="text-sm sm:text-base font-black text-white flex items-center gap-2">
-            {mode === 'barbell'
-              ? <Dumbbell className="w-4 h-4 text-sky-400 shrink-0" />
-              : <ArrowUpRight className="w-4 h-4 text-emerald-400 shrink-0" />}
+            {mode === 'barbell' ? (
+              <Dumbbell className="w-4 h-4 text-sky-400 shrink-0" />
+            ) : mode === 'throw' ? (
+              <Target className="w-4 h-4 text-amber-400 shrink-0" />
+            ) : (
+              <ArrowUpRight className="w-4 h-4 text-emerald-400 shrink-0" />
+            )}
             <span>
               {mode === 'barbell'
                 ? 'Análisis de Video VBT (Recorte → Calibrar Disco → Medir)'
-                : 'Análisis de Salto por Video (Frame a Frame · Tiempo de Vuelo)'}
+                : mode === 'throw'
+                  ? 'Análisis de Lanzamientos (Balón Medicinal / Kettlebell · Regla Óptica)'
+                  : 'Análisis de Salto por Video (Frame a Frame · Tiempo de Vuelo)'}
             </span>
           </h4>
           <p className="text-[11px] text-slate-400 mt-0.5">
             {mode === 'barbell'
               ? 'Graba o carga tu video, recorta el levantamiento, ajusta la retícula sobre el disco y guarda directo en la ficha.'
-              : 'Graba o carga el salto, avanza cuadro a cuadro y marca Despegue y Aterrizaje para calcular altura y potencia.'}
+              : mode === 'throw'
+                ? 'Calibra con la estatura del atleta (2 puntos) y marca suelta + ápice/impacto para medir altura o distancia exacta.'
+                : 'Graba o carga el salto, avanza cuadro a cuadro y marca Despegue y Aterrizaje para calcular altura y potencia.'}
           </p>
         </div>
 
@@ -1166,6 +1483,40 @@ export const VideoVbtJumpAnalyzer = ({
           >
             OK
           </button>
+        </div>
+      )}
+
+      {/* Selector de Tipo de Lanzamiento SIEMPRE VISIBLE en modo Lanzamientos */}
+      {mode === 'throw' && (
+        <div className="bg-slate-950/75 border border-slate-800 rounded-xl p-3 space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-black uppercase tracking-wider text-amber-400">
+              1. Selecciona el Tipo de Lanzamiento
+            </span>
+            <span className="text-[11px] font-bold text-white">
+              {activeThrowMeta.label}
+            </span>
+          </div>
+          <div className="grid grid-cols-2 gap-1.5">
+            {THROW_TYPES.map(tt => (
+              <button
+                key={tt.id}
+                type="button"
+                onClick={() => {
+                  setThrowType(tt.id);
+                  setMeasP1(null);
+                  setMeasP2(null);
+                }}
+                className={`px-2.5 py-2 rounded-lg text-[11px] font-bold border text-center transition-all truncate ${
+                  throwType === tt.id
+                    ? 'bg-amber-500/20 border-amber-500/60 text-amber-300 shadow-sm'
+                    : 'bg-slate-900/90 border-slate-800 text-slate-400 hover:text-white hover:border-slate-700'
+                }`}
+              >
+                {tt.label}
+              </button>
+            ))}
+          </div>
         </div>
       )}
 
@@ -1341,7 +1692,7 @@ export const VideoVbtJumpAnalyzer = ({
               onEnded={() => setIsPlaying(false)}
               className="w-full max-h-[420px] object-contain mx-auto block"
             />
-            {mode === 'barbell' && (vbtStep === 'calibrate' || vbtStep === 'results') && (
+            {((mode === 'barbell' && (vbtStep === 'calibrate' || vbtStep === 'results')) || isOpticalRulerActive) && (
               <canvas
                 ref={overlayCanvasRef}
                 onMouseDown={handlePointerDown}
@@ -1352,7 +1703,9 @@ export const VideoVbtJumpAnalyzer = ({
                 onTouchMove={handlePointerMove}
                 onTouchEnd={() => setDragMode(null)}
                 className={`absolute inset-0 w-full h-full touch-none ${
-                  vbtStep === 'calibrate' ? 'cursor-crosshair' : 'pointer-events-none'
+                  (mode === 'barbell' && vbtStep === 'calibrate') || isOpticalRulerActive
+                    ? 'cursor-crosshair'
+                    : 'pointer-events-none'
                 }`}
               />
             )}
@@ -1770,24 +2123,207 @@ export const VideoVbtJumpAnalyzer = ({
             </div>
           )}
 
-          {/* ==================== MODO SALTO (FRAME A FRAME) ==================== */}
-          {mode === 'jump' && (
+          {/* ==================== MODO LANZAMIENTOS (REGLA ÓPTICA 2 PUNTOS) ==================== */}
+          {mode === 'throw' && (
             <div className="space-y-3.5">
-              {/* Campo adicional para Salto Longitudinal o Alcance Técnico (Remache / Bloqueo) */}
-              {jumpType === 'BROAD_JUMP' && (
-                <div className="bg-slate-950/70 border border-sky-500/35 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                  <div>
-                    <span className="text-xs font-bold text-sky-300 block">Distancia Horizontal Medida (cm)</span>
-                    <span className="text-[10px] text-slate-400">El video mide el tiempo de vuelo; ingresa la distancia en suelo (ej. 245 cm).</span>
-                  </div>
+              <div className="bg-slate-950/80 border border-amber-500/35 rounded-xl p-3.5 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-black text-amber-300 flex items-center gap-1.5">
+                    <Ruler className="w-4 h-4" />
+                    <span>Regla Óptica sobre Video ({rulerAxis === 'vertical' ? 'Altura Vertical' : 'Distancia Horizontal'})</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => { setCalibP1(null); setCalibP2(null); setMeasP1(null); setMeasP2(null); setRulerStage('calib'); setThrowSnapshots([]); }}
+                    className="text-[11px] font-bold text-slate-400 hover:text-white inline-flex items-center gap-1"
+                  >
+                    <RotateCcw className="w-3 h-3" />
+                    <span>Reiniciar puntos</span>
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+                  <select
+                    value={opticalRefPreset}
+                    onChange={e => setOpticalRefPreset(e.target.value)}
+                    className="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white font-semibold"
+                  >
+                    {OPTICAL_REF_PRESETS.map(p => (
+                      <option key={p.id} value={p.id}>{p.label}</option>
+                    ))}
+                  </select>
                   <input
                     type="number"
                     step="0.5"
-                    placeholder="Ej: 245"
-                    value={horizontalDistCm}
-                    onChange={e => setHorizontalDistCm(e.target.value)}
-                    className="w-full sm:w-32 bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-sm font-mono font-bold text-white"
+                    value={opticalRefCm}
+                    onChange={e => setOpticalRefCm(e.target.value)}
+                    placeholder="Ref. cm (ej. 178)"
+                    className="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white font-mono font-bold"
                   />
+                  <div className="grid grid-cols-2 gap-1 bg-slate-900 p-0.5 rounded-lg border border-slate-700">
+                    <button
+                      type="button"
+                      onClick={() => setRulerStage('calib')}
+                      className={`py-1 rounded text-[10px] font-black ${rulerStage === 'calib' ? 'bg-sky-600 text-white' : 'text-slate-400'}`}
+                    >
+                      1. Calibrar
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setRulerStage('measure')}
+                      className={`py-1 rounded text-[10px] font-black ${rulerStage === 'measure' ? 'bg-emerald-600 text-white' : 'text-slate-400'}`}
+                    >
+                      2. Medir A→B
+                    </button>
+                  </div>
+                </div>
+
+                <p className="text-[11px] text-slate-300 leading-relaxed">
+                  {rulerStage === 'calib'
+                    ? 'Paso 1 (Calibrar): Toca 2 puntos en el video sobre la estatura del atleta (cabeza y pies) o tu referencia conocida.'
+                    : rulerAxis === 'vertical'
+                      ? 'Paso 2 (Medir Altura): En el cuadro de suelta toca las manos/balón (A); avanza al punto más alto del vuelo y toca el balón (B).'
+                      : 'Paso 2 (Medir Distancia): En el cuadro de suelta toca la línea de pies (A); avanza al primer impacto en el suelo y toca el balón (B).'}
+                </p>
+              </div>
+
+              {opticalResult && (
+                <div className="bg-slate-950 border border-emerald-500/40 rounded-2xl p-4 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[10px] font-black uppercase text-emerald-400">
+                      Resultado · {activeThrowMeta.label}
+                    </span>
+                    <span className="text-[11px] font-mono text-slate-400">
+                      Implemento: {loadKg || 0} kg · Escala {opticalResult.refCm} cm
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                    <div className="p-2.5 rounded-xl bg-slate-900 border border-slate-800">
+                      <span className="text-[10px] text-slate-400 uppercase block font-bold">
+                        {rulerAxis === 'vertical' ? 'Altura Alcanzada' : 'Distancia Horizontal'}
+                      </span>
+                      <span className="text-lg font-mono font-black text-emerald-400">
+                        {opticalResult.distanceCm} cm
+                      </span>
+                      <span className="text-[10px] text-slate-400 font-mono block">{opticalResult.distanceM} m</span>
+                    </div>
+                    <div className="p-2.5 rounded-xl bg-slate-900 border border-slate-800">
+                      <span className="text-[10px] text-slate-400 uppercase block font-bold">Velocidad Est.</span>
+                      <span className="text-lg font-mono font-black text-amber-400">
+                        {opticalResult.velocityMs != null ? `${opticalResult.velocityMs} m/s` : '--'}
+                      </span>
+                    </div>
+                    <div className="p-2.5 rounded-xl bg-slate-900 border border-slate-800">
+                      <span className="text-[10px] text-slate-400 uppercase block font-bold">Tiempo Vuelo</span>
+                      <span className="text-lg font-mono font-black text-sky-400">
+                        {opticalResult.flightTimeMs != null ? `${opticalResult.flightTimeMs} ms` : '--'}
+                      </span>
+                    </div>
+                  </div>
+
+                  <textarea
+                    rows={2}
+                    value={throwComment}
+                    onChange={e => setThrowComment(e.target.value)}
+                    placeholder="Comentario técnico del lanzamiento (ej: buena extensión de cadera, ángulo óptimo)..."
+                    className="w-full bg-slate-900 border border-slate-800 focus:border-amber-500 rounded-xl px-3 py-2 text-xs text-white placeholder-slate-500 outline-none resize-none"
+                  />
+
+                  <button
+                    type="button"
+                    disabled={isSaving || !athlete?.id}
+                    onClick={handleSaveThrowRecord}
+                    className="w-full py-2.5 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-slate-950 text-xs font-black inline-flex items-center justify-center gap-2 shadow"
+                  >
+                    <Save className="w-4 h-4" />
+                    <span>
+                      {isSaving
+                        ? 'Guardando...'
+                        : `Guardar Lanzamiento + fotos en ficha de ${athlete?.name || 'Atleta'}`}
+                    </span>
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* ==================== MODO SALTO (FRAME A FRAME) ==================== */}
+          {mode === 'jump' && (
+            <div className="space-y-3.5">
+              {/* Regla Óptica de 2 Puntos para Salto Longitudinal (o ingreso manual) */}
+              {jumpType === 'BROAD_JUMP' && (
+                <div className="bg-slate-950/75 border border-sky-500/35 rounded-xl p-3 space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-black text-sky-300 flex items-center gap-1.5">
+                      <Ruler className="w-4 h-4" />
+                      <span>Medición Óptica Salto Longitudinal (2 pasos sobre el video)</span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => { setCalibP1(null); setCalibP2(null); setMeasP1(null); setMeasP2(null); setRulerStage('calib'); }}
+                      className="text-[11px] font-bold text-slate-400 hover:text-white inline-flex items-center gap-1"
+                    >
+                      <RotateCcw className="w-3 h-3" />
+                      <span>Reiniciar regla</span>
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+                    <select
+                      value={opticalRefPreset}
+                      onChange={e => setOpticalRefPreset(e.target.value)}
+                      className="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white font-semibold"
+                    >
+                      {OPTICAL_REF_PRESETS.map(p => (
+                        <option key={p.id} value={p.id}>{p.label}</option>
+                      ))}
+                    </select>
+                    <input
+                      type="number"
+                      step="0.5"
+                      value={opticalRefCm}
+                      onChange={e => setOpticalRefCm(e.target.value)}
+                      placeholder="Ref. cm (ej. 178)"
+                      className="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white font-mono font-bold"
+                    />
+                    <div className="grid grid-cols-2 gap-1 bg-slate-900 p-0.5 rounded-lg border border-slate-700">
+                      <button
+                        type="button"
+                        onClick={() => setRulerStage('calib')}
+                        className={`py-1 rounded text-[10px] font-black ${rulerStage === 'calib' ? 'bg-sky-600 text-white' : 'text-slate-400'}`}
+                      >
+                        1. Calibrar
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setRulerStage('measure')}
+                        className={`py-1 rounded text-[10px] font-black ${rulerStage === 'measure' ? 'bg-emerald-600 text-white' : 'text-slate-400'}`}
+                      >
+                        2. Medir A→B
+                      </button>
+                    </div>
+                  </div>
+
+                  <p className="text-[11px] text-slate-400">
+                    {rulerStage === 'calib'
+                      ? 'Paso 1: Toca 2 puntos en el video sobre tu referencia (ej. cabeza y pies del atleta de pie).'
+                      : 'Paso 2: En el despegue toca la punta del pie (A); avanza al aterrizaje y toca el talón más atrasado (B).'}
+                  </p>
+
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1 border-t border-slate-800/80">
+                    <span className="text-xs font-bold text-emerald-300">
+                      Distancia Horizontal (auto-calculada o manual en cm):
+                    </span>
+                    <input
+                      type="number"
+                      step="0.5"
+                      placeholder="Ej: 245"
+                      value={horizontalDistCm}
+                      onChange={e => setHorizontalDistCm(e.target.value)}
+                      className="w-full sm:w-32 bg-slate-900 border border-emerald-500/40 rounded-lg px-3 py-1.5 text-sm font-mono font-black text-emerald-300"
+                    />
+                  </div>
                 </div>
               )}
 
