@@ -42,8 +42,11 @@ export const JumpAssessmentPanel = () => {
   const [abalakovCm, setAbalakovCm] = useState('');
   const [dropJumpHeightCm, setDropJumpHeightCm] = useState('');
   const [contactTimeMs, setContactTimeMs] = useState('');
+  const [attackJumpHeightCm, setAttackJumpHeightCm] = useState('');
+  const [blockJumpHeightCm, setBlockJumpHeightCm] = useState('');
   const [attackReachCm, setAttackReachCm] = useState('');
   const [blockReachCm, setBlockReachCm] = useState('');
+  const [horizontalDistanceCm, setHorizontalDistanceCm] = useState('');
   const [notes, setNotes] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -219,7 +222,7 @@ export const JumpAssessmentPanel = () => {
   const handleSaveJump = async (e) => {
     e.preventDefault();
     if (!selectedAthleteId) return;
-    if (!cmjCm && !sjCm && !abalakovCm && !dropJumpHeightCm && !attackReachCm && !blockReachCm) return;
+    if (!cmjCm && !sjCm && !abalakovCm && !dropJumpHeightCm && !attackJumpHeightCm && !blockJumpHeightCm && !attackReachCm && !blockReachCm && !horizontalDistanceCm) return;
 
     setSaving(true);
     try {
@@ -228,8 +231,11 @@ export const JumpAssessmentPanel = () => {
       const parsedAbk = abalakovCm ? parseFloat(abalakovCm) : null;
       const parsedDjH = dropJumpHeightCm ? parseFloat(dropJumpHeightCm) : null;
       const parsedDjCt = contactTimeMs ? parseFloat(contactTimeMs) : null;
+      const parsedAtkJumpH = attackJumpHeightCm ? parseFloat(attackJumpHeightCm) : null;
+      const parsedBlkJumpH = blockJumpHeightCm ? parseFloat(blockJumpHeightCm) : null;
       const parsedAtk = attackReachCm ? parseFloat(attackReachCm) : null;
       const parsedBlk = blockReachCm ? parseFloat(blockReachCm) : null;
+      const parsedHoriz = horizontalDistanceCm ? parseFloat(horizontalDistanceCm) : null;
 
       const ie = parsedCmj && parsedSj ? Math.round(calculateElasticityIndex(parsedCmj, parsedSj) * 10) / 10 : null;
       const rsi = parsedDjH && parsedDjCt ? Math.round(((parsedDjH / 100) / (parsedDjCt / 1000)) * 100) / 100 : null;
@@ -241,14 +247,17 @@ export const JumpAssessmentPanel = () => {
         exercise: 'Salto Vertical (CMJ / SJ / Abalakov)',
         category: 'Saltos & Vóleibol',
         date,
-        distance: parsedCmj || parsedAbk || parsedSj || null,
+        distance: parsedCmj || parsedAbk || parsedSj || parsedAtkJumpH || parsedBlkJumpH || parsedHoriz || null,
         cmjCm: parsedCmj,
         sjCm: parsedSj,
         abalakovCm: parsedAbk,
         dropJumpHeightCm: parsedDjH,
         contactTimeMs: parsedDjCt,
+        attackJumpHeightCm: parsedAtkJumpH,
+        blockJumpHeightCm: parsedBlkJumpH,
         attackReachCm: parsedAtk,
         blockReachCm: parsedBlk,
+        horizontalDistanceCm: parsedHoriz,
         elasticityIndex: ie,
         rsi,
         peakPowerWatts: watts,
@@ -262,8 +271,11 @@ export const JumpAssessmentPanel = () => {
         setAbalakovCm('');
         setDropJumpHeightCm('');
         setContactTimeMs('');
+        setAttackJumpHeightCm('');
+        setBlockJumpHeightCm('');
         setAttackReachCm('');
         setBlockReachCm('');
+        setHorizontalDistanceCm('');
         setNotes('');
       }
     } finally {
@@ -382,6 +394,30 @@ export const JumpAssessmentPanel = () => {
               />
             </div>
             <div>
+              <label className="block text-[10px] font-bold text-amber-300 uppercase mb-1">Altura Salto Remache (cm)</label>
+              <input
+                type="number"
+                step="0.1"
+                min="0"
+                value={attackJumpHeightCm}
+                onChange={e => setAttackJumpHeightCm(e.target.value)}
+                placeholder="Ej. 62.0"
+                className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs font-mono font-bold text-white"
+              />
+            </div>
+            <div>
+              <label className="block text-[10px] font-bold text-sky-300 uppercase mb-1">Altura Salto Bloqueo (cm)</label>
+              <input
+                type="number"
+                step="0.1"
+                min="0"
+                value={blockJumpHeightCm}
+                onChange={e => setBlockJumpHeightCm(e.target.value)}
+                placeholder="Ej. 52.0"
+                className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs font-mono font-bold text-white"
+              />
+            </div>
+            <div>
               <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Alcance Ataque (cm)</label>
               <input
                 type="number"
@@ -393,9 +429,6 @@ export const JumpAssessmentPanel = () => {
                 className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs font-mono font-bold text-white"
               />
             </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
               <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Alcance Bloqueo (cm)</label>
               <input
@@ -405,6 +438,21 @@ export const JumpAssessmentPanel = () => {
                 value={blockReachCm}
                 onChange={e => setBlockReachCm(e.target.value)}
                 placeholder="Ej. 310"
+                className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs font-mono font-bold text-white"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label className="block text-[10px] font-bold text-emerald-300 uppercase mb-1">Salto Longitudinal (cm)</label>
+              <input
+                type="number"
+                step="0.5"
+                min="0"
+                value={horizontalDistanceCm}
+                onChange={e => setHorizontalDistanceCm(e.target.value)}
+                placeholder="Ej. 245"
                 className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs font-mono font-bold text-white"
               />
             </div>

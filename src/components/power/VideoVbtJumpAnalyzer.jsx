@@ -1169,6 +1169,43 @@ export const VideoVbtJumpAnalyzer = ({
         </div>
       )}
 
+      {/* Selector de Tipo de Salto SIEMPRE VISIBLE en modo Salto (antes de grabar o subir el video) */}
+      {mode === 'jump' && (
+        <div className="bg-slate-950/75 border border-slate-800 rounded-xl p-3 space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-black uppercase tracking-wider text-emerald-400">
+              1. Selecciona el Tipo de Salto a Medir
+            </span>
+            <span className="text-[11px] font-bold text-white">
+              {JUMP_TYPES.find(j => j.id === jumpType)?.label}
+            </span>
+          </div>
+          {JUMP_GROUPS.map(grp => (
+            <div key={grp.id} className="space-y-1.5">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">
+                {grp.title}
+              </span>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                {JUMP_TYPES.filter(jt => jt.group === grp.id).map(jt => (
+                  <button
+                    key={jt.id}
+                    type="button"
+                    onClick={() => setJumpType(jt.id)}
+                    className={`px-2.5 py-2 rounded-lg text-[11px] font-bold border text-center transition-all truncate ${
+                      jumpType === jt.id
+                        ? 'bg-emerald-600/20 border-emerald-500/60 text-emerald-300 shadow-sm'
+                        : 'bg-slate-900/90 border-slate-800 text-slate-400 hover:text-white hover:border-slate-700'
+                    }`}
+                  >
+                    {jt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
       {/* VISTA 1: Cámara en vivo para grabar */}
       {isCameraOpen && (
         <div className="space-y-3">
@@ -1736,33 +1773,6 @@ export const VideoVbtJumpAnalyzer = ({
           {/* ==================== MODO SALTO (FRAME A FRAME) ==================== */}
           {mode === 'jump' && (
             <div className="space-y-3.5">
-              {/* Selector ordenado por categorías */}
-              <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-3 space-y-2.5">
-                {JUMP_GROUPS.map(grp => (
-                  <div key={grp.id} className="space-y-1.5">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">
-                      {grp.title}
-                    </span>
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-                      {JUMP_TYPES.filter(jt => jt.group === grp.id).map(jt => (
-                        <button
-                          key={jt.id}
-                          type="button"
-                          onClick={() => setJumpType(jt.id)}
-                          className={`px-2.5 py-2 rounded-lg text-[11px] font-bold border text-center transition-all truncate ${
-                            jumpType === jt.id
-                              ? 'bg-emerald-600/20 border-emerald-500/60 text-emerald-300 shadow-sm'
-                              : 'bg-slate-900/90 border-slate-800 text-slate-400 hover:text-white hover:border-slate-700'
-                          }`}
-                        >
-                          {jt.label}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                ))}
-              </div>
-
               {/* Campo adicional para Salto Longitudinal o Alcance Técnico (Remache / Bloqueo) */}
               {jumpType === 'BROAD_JUMP' && (
                 <div className="bg-slate-950/70 border border-sky-500/35 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
