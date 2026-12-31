@@ -1,6 +1,6 @@
 import React, { useMemo, useState, useEffect } from 'react';
 import { useApp } from '../../context/AppContext';
-import { isSameExercise } from '../../utils/vbtAnalysis';
+import { isSameExercise, resolveAthlete1RM } from '../../utils/vbtAnalysis';
 import { roundToPlate } from '../../utils/sportsScienceEngine';
 import { parseLocalDate, toLocalISODate } from '../../utils/dateUtils';
 import {
@@ -243,6 +243,9 @@ export const SessionExecutionModal = ({ session, isOpen, onClose }) => {
     );
     return matches.reduce((max, r) => Math.max(max, Number(r.weight) || 0), 0);
   };
+
+  // 1RM para cálculo de cargas de trabajo (usa coincidencia exacta y, si es derivado, referencia del levantamiento base)
+  const getResolved1RM = (athleteId, exerciseName) => resolveAthlete1RM(athleteId, exerciseName, rmRecords);
 
   // Último Máximo Diario (MD) registrado para este atleta y ejercicio (referencia vigente para la siguiente sesión MD)
   const getLatestDailyMax = (athleteId, exerciseName) => {
@@ -800,9 +803,10 @@ export const SessionExecutionModal = ({ session, isOpen, onClose }) => {
                       block.setDetailsByAthlete[currentAthlete.id].length > 0
                         ? block.setDetailsByAthlete[currentAthlete.id]
                         : null;
+                    const hasBlockSetDetails = Array.isArray(block.setDetails) && block.setDetails.length > 0;
                     const effectiveSetDetails =
                       athleteCustomSetDetails ||
-                      (block.setScheme === 'variable' && Array.isArray(block.setDetails) && block.setDetails.length > 0
+                      ((block.setScheme === 'variable' || block.setScheme === 'progression' || block.setScheme === 'daily_max' || hasBlockSetDetails) && hasBlockSetDetails
                         ? block.setDetails
                         : (isDailyMaxBlock ? DEFAULT_MD_RAMP : []));
                     const isVariable = effectiveSetDetails.length > 0;
@@ -839,13 +843,47 @@ export const SessionExecutionModal = ({ session, isOpen, onClose }) => {
                             <div className="space-y-2">
                               {(exList.length > 0 ? exList : ['Ejercicio sin nombre']).map((exName, eIdx) => {
                                 const exKey = `${blockKey}_${eIdx}`;
-                                const best1RM = currentAthlete ? getBest1RM(currentAthlete.id, exName) : 0;
+                                const rmInfo = currentAthlete ? getResolved1RM(currentAthlete.id, exName) : { weight: 0, sourceExercise: null, isFallback: false };
+                                const best1RM = rmInfo.weight;
+                                const shortRefName = rmInfo.sourceExercise ? rmInfo.sourceExercise.split('(')[0].trim() : '';
                                 const latestMD = currentAthlete ? getLatestDailyMax(currentAthlete.id, exName) : null;
                                 const activeBaseMode = mdBaseMode[exKey] || (latestMD ? 'last_md' : 'hist_1rm');
                                 const workingRef1RM = isDailyMaxBlock
                                   ? (activeBaseMode === 'last_md' && latestMD ? latestMD.weight : (best1RM || latestMD?.weight || 0))
                                   : best1RM;
                                 const uniformKg = pct > 0 && best1RM > 0 ? roundToPlate((best1RM * pct) / 100, 2.5) : 0;
+
+                                // Resumen de pesos específicos por atleta presente (para entrenadores en bloques con %1RM)
+                                const hasPctSets = isVariable && effectiveSetDetails.some(sd => sd.mode !== 'kg' && Number(sd.value) > 0);
+                                const teamAthleteWeights = (isStaffInActiveGym && sessionAttendees.length > 1 && (pct > 0 || hasPctSets))
+                                  ? sessionAttendees
+                                      .map(ath => {
+                                        const athRm = getResolved1RM(ath.id, exName);
+                                        if (athRm.weight <= 0) return null;
+                                        const shortAth = ath.name?.split(' ')[0] || ath.name;
+                                        if (hasPctSets) {
+                                          const athSets = (Array.isArray(block.setDetailsByAthlete?.[ath.id]) && block.setDetailsByAthlete[ath.id].length > 0)
+                                            ? block.setDetailsByAthlete[ath.id]
+                                            : effectiveSetDetails;
+                                          const wList = athSets
+                                            .map(sd => {
+                                              const v = Number(sd.value) || 0;
+                                              if (!v) return null;
+                                              if (sd.mode === 'kg') return `${v}kg`;
+                                              const c = roundToPlate((athRm.weight * v) / 100, 2.5);
+                                              return c > 0 ? `${c}kg` : null;
+                                            })
+                                            .filter(Boolean);
+                                          if (wList.length === 0) return null;
+                                          const uniq = Array.from(new Set(wList));
+                                          const label = uniq.length <= 3 ? uniq.join(' / ') : `${wList[0]} → ${wList[wList.length - 1]}`;
+                                          return { id: ath.id, name: shortAth, fullName: ath.name, rm: athRm.weight, isFallback: athRm.isFallback, source: athRm.sourceExercise, label };
+                                        }
+                                        const kg = roundToPlate((athRm.weight * pct) / 100, 2.5);
+                                        return { id: ath.id, name: shortAth, fullName: ath.name, rm: athRm.weight, isFallback: athRm.isFallback, source: athRm.sourceExercise, label: `${kg} kg` };
+                                      })
+                                      .filter(Boolean)
+                                  : [];
 
                                 return (
                                   <div key={eIdx} className="bg-slate-900/90 border border-slate-800/80 rounded-lg p-2.5 space-y-1.5">
@@ -854,8 +892,13 @@ export const SessionExecutionModal = ({ session, isOpen, onClose }) => {
                                         {exName}
                                       </p>
                                       <div className="flex items-center gap-2">
-                                        <span className="text-[10px] font-mono text-slate-400">
-                                          {best1RM > 0 ? `1RM: ${best1RM} kg` : 'Sin 1RM'}
+                                        <span
+                                          className={`text-[10px] font-mono ${rmInfo.isFallback ? 'text-sky-300' : 'text-slate-400'}`}
+                                          title={rmInfo.isFallback ? `Calculado usando tu 1RM base de ${rmInfo.sourceExercise} (${best1RM} kg)` : undefined}
+                                        >
+                                          {best1RM > 0
+                                            ? (rmInfo.isFallback ? `Ref. ${shortRefName}: ${best1RM} kg` : `1RM: ${best1RM} kg`)
+                                            : 'Sin 1RM'}
                                         </span>
                                         {currentAthlete && (
                                           <button
@@ -1092,6 +1135,34 @@ export const SessionExecutionModal = ({ session, isOpen, onClose }) => {
                                         ) : block.intensity ? (
                                           <span className="text-slate-300 text-xs">{block.intensity}</span>
                                         ) : null}
+                                      </div>
+                                    )}
+
+                                    {/* Resumen de pesos por atleta presente (para vista de entrenador en cualquier bloque con %1RM) */}
+                                    {teamAthleteWeights.length > 0 && (
+                                      <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-slate-800/70">
+                                        <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wide">
+                                          Por atleta:
+                                        </span>
+                                        {teamAthleteWeights.map(tw => {
+                                          const isSelectedAth = currentAthlete?.id === tw.id;
+                                          return (
+                                            <button
+                                              key={tw.id}
+                                              type="button"
+                                              onClick={() => setSelectedAthleteId(tw.id)}
+                                              title={`${tw.fullName} — ${tw.isFallback ? `Ref. 1RM ${tw.source}` : '1RM'}: ${tw.rm} kg`}
+                                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[10px] font-mono font-bold transition-colors ${
+                                                isSelectedAth
+                                                  ? 'bg-emerald-500/25 border-emerald-400/70 text-emerald-200'
+                                                  : 'bg-slate-950/80 border-slate-700/80 text-emerald-300 hover:border-emerald-500/50'
+                                              }`}
+                                            >
+                                              <span className="font-sans text-slate-200">{tw.name}:</span>
+                                              <span>{tw.label}</span>
+                                            </button>
+                                          );
+                                        })}
                                       </div>
                                     )}
 

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { calculateVideoJumpMetrics } from '../videoVbtEngine';
 import { computeUnilateralAsymmetries } from '../sportsScienceEngine';
-import { isSameExercise, getCanonicalExerciseKey } from '../vbtAnalysis';
+import { isSameExercise, getCanonicalExerciseKey, resolveAthlete1RM } from '../vbtAnalysis';
 import { DEFAULT_EXERCISES_DATA } from '../../data/defaultExercises';
 
 describe('Motor de Saltos por Video (calculateVideoJumpMetrics)', () => {
@@ -99,6 +99,38 @@ describe('Normalización estricta de ejercicios (vbtAnalysis)', () => {
     expect(isSameExercise('Back Squat', 'Front Squat')).toBe(false);
     expect(isSameExercise('CMJ (Derecha)', 'CMJ (Izquierda)')).toBe(false);
     expect(getCanonicalExerciseKey('CMJ (Derecha)')).not.toBe(getCanonicalExerciseKey('CMJ (Izquierda)'));
+  });
+
+  it('resolveAthlete1RM prioriza coincidencia exacta y usa levantamiento base para derivados', () => {
+    const records = [
+      { userId: 'u1', exercise: 'Sentadilla (Squat)', weight: 160 },
+      { userId: 'u1', exercise: 'Cargada (Clean)', weight: 100 },
+      { userId: 'u1', exercise: 'Arranque de Potencia (Power Snatch)', weight: 62 }
+    ];
+
+    // Exacto siempre gana
+    const exact = resolveAthlete1RM('u1', 'Arranque de Potencia (Power Snatch)', records);
+    expect(exact).toEqual({ weight: 62, sourceExercise: 'Arranque de Potencia (Power Snatch)', isFallback: false });
+
+    // Derivado de Sentadilla usa Sentadilla base
+    const pauseSq = resolveAthlete1RM('u1', 'Sentadilla con Pausa (Pause Squat)', records);
+    expect(pauseSq.weight).toBe(160);
+    expect(pauseSq.isFallback).toBe(true);
+
+    // Derivado de Clean usa Cargada base
+    const blockClean = resolveAthlete1RM('u1', 'Cargada de Potencia desde Bloques (Block Power Clean)', records);
+    expect(blockClean.weight).toBe(100);
+    expect(blockClean.isFallback).toBe(true);
+
+    // Derivado de Snatch usa Power Snatch si no hay Snatch completo
+    const blockSnatch = resolveAthlete1RM('u1', 'Arranque desde Bloques (Block Snatch)', records);
+    expect(blockSnatch.weight).toBe(62);
+    expect(blockSnatch.isFallback).toBe(true);
+
+    // Unilateral / accesorio NO hereda 1RM de Sentadilla
+    const bulgarian = resolveAthlete1RM('u1', 'Sentadillas Búlgaras (Bulgarian Split Squats)', records);
+    expect(bulgarian.weight).toBe(0);
+    expect(bulgarian.isFallback).toBe(false);
   });
 });
 

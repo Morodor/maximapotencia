@@ -91,6 +91,119 @@ export const isSameExercise = (ex1, ex2) => {
   return Boolean(k1 && k2 && k1 === k2);
 };
 
+// Mapeo de ejercicios derivados -> levantamientos base para cálculo de %1RM cuando no existe 1RM exacto del derivado
+const getBaseLiftFallbacks = (exerciseName = '') => {
+  const norm = stripAccents(exerciseName).replace(/\s+/g, ' ');
+  if (!norm) return [];
+
+  // 1. Derivados de Arranque / Snatch (excluyendo Overhead Squat)
+  if ((/\barranque\b|\bsnatch\b/.test(norm)) && !/sentadilla de arranque|overhead squat/.test(norm)) {
+    return ['Arranque (Snatch)', 'Arranque de Potencia (Power Snatch)'];
+  }
+
+  // 2. Complejos Clean + Jerk / Cargada y Envión
+  if ((/\bcargada\b|\bclean\b|\bclin\b/.test(norm)) && (/\benvion\b|\bjerk\b/.test(norm))) {
+    return ['Cargada y Envión (Clean & Jerk)', 'Cargada (Clean)', 'Envión (Jerk)'];
+  }
+
+  // 3. Derivados de Cargada / Clean / Clin
+  if (/\bcargada\b|\bclean\b|\bclin\b/.test(norm)) {
+    return ['Cargada (Clean)', 'Cargada de Potencia (Power Clean)', 'Cargada y Envión (Clean & Jerk)'];
+  }
+
+  // 4. Derivados de Envión / Jerk / Empuje de Fuerza
+  if (/\benvion\b|\bjerk\b|empuje de fuerza|push press/.test(norm)) {
+    return ['Envión (Jerk)', 'Cargada y Envión (Clean & Jerk)'];
+  }
+
+  // 5. Derivados de Sentadilla Anterior / Frontal
+  if (/sentadilla anterior|sentadilla frontal|front squat/.test(norm)) {
+    return ['Sentadilla Anterior (Front Squat)', 'Sentadilla (Squat)'];
+  }
+
+  // 6. Derivados de Sentadilla Trasera (excluyendo unilaterales, máquinas, saltos e isométricos en pared)
+  if (
+    (/\bsentadilla\b|\bsquat\b/.test(norm)) &&
+    !/bulgara|split|unilateral|unipodal|copa|goblet|arranque|overhead|hack|pendulo|pared|wall sit|salto|jump|multipower|smith/.test(norm)
+  ) {
+    return ['Sentadilla (Squat)'];
+  }
+
+  // 7. Derivados de Press Banca (con barra)
+  if (
+    (/press banca|press de banca|bench press|floor press|press en suelo/.test(norm)) &&
+    !/mancuerna|dumbbell|maquina|machine|multipower|smith/.test(norm)
+  ) {
+    return ['Press Banca (Bench Press)'];
+  }
+
+  // 8. Derivados de Peso Muerto (con barra, excluyendo rumano/unipodal/mancuernas)
+  if (
+    (/peso muerto|deadlift/.test(norm)) &&
+    !/rumano|romanian|\brdl\b|unipodal|unilateral|single-leg|mancuerna|dumbbell/.test(norm)
+  ) {
+    return ['Peso Muerto (Deadlift)'];
+  }
+
+  // 9. Derivados de Press Militar
+  if (
+    (/press militar|military press|overhead press/.test(norm)) &&
+    !/mancuerna|dumbbell|maquina|machine/.test(norm)
+  ) {
+    return ['Press Militar (Military Press)'];
+  }
+
+  return [];
+};
+
+/**
+ * Resuelve el mejor 1RM del atleta para un ejercicio.
+ * Prioridad 1: coincidencia exacta canónica (isSameExercise).
+ * Prioridad 2: si es un derivado (ej. Block Snatch, Pause Squat, Snatch Pull, Push Jerk),
+ * usa el 1RM del levantamiento base registrado (isFallback: true).
+ */
+export const resolveAthlete1RM = (athleteId, exerciseName, rmRecords = []) => {
+  if (!athleteId || !exerciseName || !Array.isArray(rmRecords) || rmRecords.length === 0) {
+    return { weight: 0, sourceExercise: null, isFallback: false };
+  }
+
+  let exactMax = 0;
+  let exactSource = null;
+  for (const r of rmRecords) {
+    if (r.userId !== athleteId) continue;
+    if (!isSameExercise(r.exercise, exerciseName)) continue;
+    const w = parseFloat(r.weight) || 0;
+    if (w > exactMax) {
+      exactMax = w;
+      exactSource = r.exercise;
+    }
+  }
+  if (exactMax > 0) {
+    return { weight: exactMax, sourceExercise: exactSource, isFallback: false };
+  }
+
+  const fallbacks = getBaseLiftFallbacks(exerciseName);
+  for (const baseName of fallbacks) {
+    if (isSameExercise(baseName, exerciseName)) continue;
+    let fbMax = 0;
+    let fbSource = null;
+    for (const r of rmRecords) {
+      if (r.userId !== athleteId) continue;
+      if (!isSameExercise(r.exercise, baseName)) continue;
+      const w = parseFloat(r.weight) || 0;
+      if (w > fbMax) {
+        fbMax = w;
+        fbSource = r.exercise;
+      }
+    }
+    if (fbMax > 0) {
+      return { weight: fbMax, sourceExercise: fbSource || baseName, isFallback: true };
+    }
+  }
+
+  return { weight: 0, sourceExercise: null, isFallback: false };
+};
+
 // Umbrales de Velocidad Mínima (MVT o V1RM) según literatura científica (en m/s)
 export const EXERCISE_MVT = {
   // Tren Inferior

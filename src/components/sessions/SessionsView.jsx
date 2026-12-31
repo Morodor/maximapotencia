@@ -3,7 +3,7 @@ import { useApp } from '../../context/AppContext';
 import { ProFeatureGate } from '../common/ProFeatureGate';
 import { PRShareCardModal } from '../common/PRShareCardModal';
 import { parseLocalDate, toLocalISODate } from '../../utils/dateUtils';
-import { isSameExercise } from '../../utils/vbtAnalysis';
+import { isSameExercise, resolveAthlete1RM } from '../../utils/vbtAnalysis';
 
 const SessionEditor = lazy(() => import('./SessionEditor').then(m => ({ default: m.SessionEditor })));
 const MesocyclePlanner = lazy(() => import('./MesocyclePlanner').then(m => ({ default: m.MesocyclePlanner })));
@@ -91,15 +91,8 @@ export const SessionsView = () => {
     [sessions, executionSessionId]
   );
 
-  const getBestRMForAthlete = (athleteId, exerciseName) => {
-    if (!athleteId || !exerciseName) return 0;
-    return (rmRecords || []).reduce((max, r) => {
-      if (r.userId !== athleteId) return max;
-      if (!isSameExercise(r.exercise, exerciseName)) return max;
-      const w = parseFloat(r.weight) || 0;
-      return w > max ? w : max;
-    }, 0);
-  };
+  const getResolvedRMForAthlete = (athleteId, exerciseName) =>
+    resolveAthlete1RM(athleteId, exerciseName, rmRecords);
 
   // Sesiones visibles según rol: atletas ven las sesiones asignadas a ellos (o abiertas a toda la sede)
   const roleScopedSessions = useMemo(() => {
@@ -252,7 +245,7 @@ export const SessionsView = () => {
           .filter(Boolean);
         const exName = exList.length > 0 ? exList.join(' + ') : 'Ejercicio';
         text += `\n*Bloque ${idx + 1}${b.supersetTag ? ` (${b.supersetTag})` : ''}:* ${exName}\n`;
-        if (b.setScheme === 'variable' && Array.isArray(b.setDetails) && b.setDetails.length > 0) {
+        if (Array.isArray(b.setDetails) && b.setDetails.length > 0) {
           text += `• Progresión por serie:\n`;
           b.setDetails.forEach((sd, sIdx) => {
             text += `  - Serie ${sIdx + 1}: ${sd.reps} reps @ ${sd.value}${sd.mode === 'kg' ? ' kg' : '% 1RM'}\n`;
@@ -587,33 +580,54 @@ export const SessionsView = () => {
                   .filter(Boolean);
                 const primaryEx = exNames[0] || '';
                 const pctNum = parseFloat(b.percentage);
+                const hasVarSets = Array.isArray(b.setDetails) && b.setDetails.length > 0;
+                const hasVarPct = hasVarSets && b.setDetails.some(sd => sd.mode !== 'kg' && parseFloat(sd.value) > 0);
 
-                // Determinar atletas relevantes para mostrar peso específico (kg) junto al %1RM
+                // Determinar atletas relevantes para mostrar peso específico (kg) junto al %1RM (uniforme, progresión o MD)
                 const targetIds = (!isStaffInActiveGym && linkedAthlete?.id)
                   ? [linkedAthlete.id]
                   : (Array.isArray(s.attendees) && s.attendees.length > 0
                       ? s.attendees
                       : (linkedAthlete?.id ? [linkedAthlete.id] : []));
 
-                const athleteKgList = (primaryEx && pctNum > 0)
+                const athleteKgList = (primaryEx && (pctNum > 0 || hasVarPct))
                   ? targetIds
                       .map(athId => {
                         const ath = (athletes || []).find(a => a.id === athId);
                         if (!ath) return null;
-                        const bestRM = getBestRMForAthlete(athId, primaryEx);
-                        if (bestRM <= 0) return null;
-                        const kg = Math.round((bestRM * pctNum / 100) * 2) / 2;
-                        return { id: athId, shortName: ath.name?.split(' ')[0] || ath.name, kg, rm: bestRM };
+                        const rmInfo = getResolvedRMForAthlete(athId, primaryEx);
+                        if (rmInfo.weight <= 0) return null;
+                        const shortName = ath.name?.split(' ')[0] || ath.name;
+                        if (hasVarPct) {
+                          const athSets = (Array.isArray(b.setDetailsByAthlete?.[athId]) && b.setDetailsByAthlete[athId].length > 0)
+                            ? b.setDetailsByAthlete[athId]
+                            : b.setDetails;
+                          const wList = athSets
+                            .map(sd => {
+                              const v = parseFloat(sd.value);
+                              if (!v) return null;
+                              if (sd.mode === 'kg') return `${v}kg`;
+                              const kg = Math.round((rmInfo.weight * v / 100) * 2) / 2;
+                              return `${kg}kg`;
+                            })
+                            .filter(Boolean);
+                          if (wList.length === 0) return null;
+                          const uniq = Array.from(new Set(wList));
+                          const label = uniq.length <= 3 ? uniq.join(' / ') : `${wList[0]} → ${wList[wList.length - 1]}`;
+                          return { id: athId, shortName, label, rm: rmInfo.weight, isFallback: rmInfo.isFallback, source: rmInfo.sourceExercise };
+                        }
+                        const kg = Math.round((rmInfo.weight * pctNum / 100) * 2) / 2;
+                        return { id: athId, shortName, label: `${kg} kg`, rm: rmInfo.weight, isFallback: rmInfo.isFallback, source: rmInfo.sourceExercise };
                       })
                       .filter(Boolean)
                   : [];
 
                 const singleInlineKg = (targetIds.length === 1 && athleteKgList.length === 1)
-                  ? ` · ${athleteKgList[0].kg} kg`
+                  ? ` · ${athleteKgList[0].label}`
                   : '';
 
-                const schemeTxt = (b.setScheme === 'variable' && Array.isArray(b.setDetails) && b.setDetails.length > 0)
-                  ? ` (${b.setDetails.map(sd => `${sd.reps}@${sd.value}${sd.mode === 'kg' ? 'kg' : '%'}`).join(' / ')})`
+                const schemeTxt = hasVarSets
+                  ? ` (${b.setDetails.map(sd => `${sd.reps}@${sd.value}${sd.mode === 'kg' ? 'kg' : '%'}`).join(' / ')}${singleInlineKg})`
                   : `${b.sets || b.reps ? ` ${b.sets || 3}×${b.reps || 5}` : ''}${b.fixedWeightKg ? ` (${b.fixedWeightKg} kg)` : b.percentage ? ` (@ ${b.percentage}%${singleInlineKg})` : ''}`;
 
                 return (
@@ -629,10 +643,10 @@ export const SessionsView = () => {
                         {athleteKgList.slice(0, 4).map(item => (
                           <span
                             key={item.id}
-                            title={`1RM registrado: ${item.rm} kg`}
+                            title={`${item.isFallback ? `Ref. 1RM ${item.source}` : '1RM registrado'}: ${item.rm} kg`}
                             className="text-[10px] font-mono font-bold px-1.5 py-0.2 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30"
                           >
-                            {item.shortName}: {item.kg} kg
+                            {item.shortName}: {item.label}
                           </span>
                         ))}
                         {athleteKgList.length > 4 && (

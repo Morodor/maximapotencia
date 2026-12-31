@@ -3,7 +3,7 @@ import { useApp } from '../../context/AppContext';
 import { PlateVisualizer } from '../common/PlateVisualizer';
 import { ExerciseSearchSelect } from '../common/ExerciseSearchSelect';
 import { toLocalISODate } from '../../utils/dateUtils';
-import { isSameExercise } from '../../utils/vbtAnalysis';
+import { isSameExercise, resolveAthlete1RM } from '../../utils/vbtAnalysis';
 import { 
   ArrowLeft, 
   Save, 
@@ -347,25 +347,22 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
     return null;
   }, [blockPercentage, sessionNotes]);
 
-  const getBestRMForAthlete = (athleteId, exerciseName) => {
-    if (!athleteId || !exerciseName) return 0;
-    return (rmRecords || []).reduce((max, r) => {
-      if (r.userId !== athleteId) return max;
-      if (!isSameExercise(r.exercise, exerciseName)) return max;
-      const w = parseFloat(r.weight) || 0;
-      return w > max ? w : max;
-    }, 0);
-  };
+  const getResolvedRMForAthlete = (athleteId, exerciseName) =>
+    resolveAthlete1RM(athleteId, exerciseName, rmRecords);
 
-  // Calcular pesos específicos por atleta para un bloque con %1RM (uniforme o series variables/progresión)
+  const getBestRMForAthlete = (athleteId, exerciseName) =>
+    getResolvedRMForAthlete(athleteId, exerciseName).weight;
+
+  // Calcular pesos específicos por atleta para un bloque con %1RM (uniforme, progresión, variable o MD)
   const getBlockAthleteLoads = (block) => {
     const exList = normalizeBlockExercises(block?.exercises);
     const primaryEx = exList[0];
     if (!primaryEx) return [];
 
     const pctVal = parseFloat(block?.percentage);
-    const hasVarPct = (block?.setScheme === 'variable' || block?.setScheme === 'progression' || block?.setScheme === 'daily_max') &&
-      Array.isArray(block?.setDetails) && block.setDetails.some(sd => sd.mode !== 'kg' && parseFloat(sd.value) > 0);
+    const hasVarDetails = Array.isArray(block?.setDetails) && block.setDetails.length > 0;
+    const hasVarPct = (block?.setScheme === 'variable' || block?.setScheme === 'progression' || block?.setScheme === 'daily_max' || hasVarDetails) &&
+      hasVarDetails && block.setDetails.some(sd => sd.mode !== 'kg' && parseFloat(sd.value) > 0);
     if ((!pctVal || Number.isNaN(pctVal)) && !hasVarPct) return [];
 
     const targetIds = selectedAttendees.length > 0
@@ -376,7 +373,8 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
     targetIds.forEach(athId => {
       const ath = athletes.find(a => a.id === athId);
       if (!ath) return;
-      const bestRM = getBestRMForAthlete(athId, primaryEx);
+      const rmInfo = getResolvedRMForAthlete(athId, primaryEx);
+      const bestRM = rmInfo.weight;
       if (bestRM <= 0) return;
 
       const shortName = ath.name?.split(' ')[0] || ath.name;
@@ -394,27 +392,50 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
         if (weights.length > 0) {
           const uniqueW = Array.from(new Set(weights));
           const summary = uniqueW.length <= 4 ? weights.join(' / ') : `${weights[0]} → ${weights[weights.length - 1]}`;
-          results.push({ id: athId, name: shortName, fullName: ath.name, rm: bestRM, label: summary });
+          results.push({ id: athId, name: shortName, fullName: ath.name, rm: bestRM, isFallback: rmInfo.isFallback, sourceExercise: rmInfo.sourceExercise, label: summary });
         }
       } else {
         const targetKg = Math.round((bestRM * pctVal / 100) * 2) / 2;
-        results.push({ id: athId, name: shortName, fullName: ath.name, rm: bestRM, label: `${targetKg} kg` });
+        results.push({ id: athId, name: shortName, fullName: ath.name, rm: bestRM, isFallback: rmInfo.isFallback, sourceExercise: rmInfo.sourceExercise, label: `${targetKg} kg` });
       }
     });
     return results;
   };
 
-  // Calcular 1RM y carga objetivo para los ejercicios del bloque actual
+  // Calcular 1RM y carga objetivo para los ejercicios del bloque actual (atleta seleccionado + todos los asistentes)
   const exerciseTargets = useMemo(() => {
     if (!effectivePct || currentBlockExercises.length === 0) return [];
     const targetAthleteId = calcAthleteId || selectedAttendees[0] || athletes[0]?.id;
+    const attendeeIds = selectedAttendees.length > 0 ? selectedAttendees : [];
     return currentBlockExercises.map(exName => {
-      const bestRM = getBestRMForAthlete(targetAthleteId, exName);
+      const rmInfo = getResolvedRMForAthlete(targetAthleteId, exName);
+      const bestRM = rmInfo.weight;
       const targetWeight = bestRM > 0 ? Math.round((bestRM * effectivePct / 100) * 2) / 2 : 0;
+      const attendeeWeights = attendeeIds
+        .map(athId => {
+          const ath = athletes.find(a => a.id === athId);
+          if (!ath) return null;
+          const aRm = getResolvedRMForAthlete(athId, exName);
+          if (aRm.weight <= 0) return null;
+          const kg = Math.round((aRm.weight * effectivePct / 100) * 2) / 2;
+          return {
+            id: athId,
+            name: ath.name?.split(' ')[0] || ath.name,
+            fullName: ath.name,
+            rm: aRm.weight,
+            isFallback: aRm.isFallback,
+            sourceExercise: aRm.sourceExercise,
+            kg
+          };
+        })
+        .filter(Boolean);
       return {
         exercise: exName,
         bestRM,
-        targetWeight
+        isFallback: rmInfo.isFallback,
+        sourceExercise: rmInfo.sourceExercise,
+        targetWeight,
+        attendeeWeights
       };
     });
   }, [effectivePct, currentBlockExercises, calcAthleteId, selectedAttendees, athletes, rmRecords]);
@@ -2172,40 +2193,58 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
                 <div className="space-y-1.5">
                   {exerciseTargets.map(item => {
                     const isPreviewOpen = activePlatePreview?.exercise === item.exercise;
+                    const shortSrc = item.sourceExercise ? item.sourceExercise.split('(')[0].trim() : '';
                     return (
                       <div
                         key={item.exercise}
-                        className="flex flex-wrap items-center justify-between gap-2 bg-slate-900/80 border border-slate-700/60 rounded-lg px-3 py-2 text-xs"
+                        className="bg-slate-900/80 border border-slate-700/60 rounded-lg px-3 py-2 text-xs space-y-1.5"
                       >
-                        <div className="min-w-0">
-                          <p className="font-bold text-white truncate">{item.exercise}</p>
-                          {item.bestRM > 0 ? (
-                            <p className="text-[11px] text-slate-400 font-mono">
-                              1RM {item.bestRM} kg →{' '}
-                              <span className="text-amber-400 font-bold">
-                                {item.targetWeight} kg ({effectivePct}%)
-                              </span>
-                            </p>
-                          ) : (
-                            <p className="text-[11px] text-slate-500 italic">Sin 1RM registrado para este atleta</p>
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="font-bold text-white truncate">{item.exercise}</p>
+                            {item.bestRM > 0 ? (
+                              <p className="text-[11px] text-slate-400 font-mono">
+                                {item.isFallback ? `Ref. ${shortSrc}` : '1RM'} {item.bestRM} kg →{' '}
+                                <span className="text-amber-400 font-bold">
+                                  {item.targetWeight} kg ({effectivePct}%)
+                                </span>
+                              </p>
+                            ) : (
+                              <p className="text-[11px] text-slate-500 italic">Sin 1RM registrado para este atleta</p>
+                            )}
+                          </div>
+
+                          {item.targetWeight > 0 && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setActivePlatePreview(isPreviewOpen ? null : { exercise: item.exercise, targetWeight: item.targetWeight })
+                              }
+                              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors shrink-0 ${
+                                isPreviewOpen
+                                  ? 'bg-red-600 text-white border-red-500'
+                                  : 'bg-slate-800 text-slate-200 border-slate-600 hover:border-amber-400'
+                              }`}
+                            >
+                              <Dumbbell className="w-3.5 h-3.5" />
+                              <span>{isPreviewOpen ? 'Ocultar Barra' : 'Ver Barra'}</span>
+                            </button>
                           )}
                         </div>
-
-                        {item.targetWeight > 0 && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setActivePlatePreview(isPreviewOpen ? null : { exercise: item.exercise, targetWeight: item.targetWeight })
-                            }
-                            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors shrink-0 ${
-                              isPreviewOpen
-                                ? 'bg-red-600 text-white border-red-500'
-                                : 'bg-slate-800 text-slate-200 border-slate-600 hover:border-amber-400'
-                            }`}
-                          >
-                            <Dumbbell className="w-3.5 h-3.5" />
-                            <span>{isPreviewOpen ? 'Ocultar Barra' : 'Ver Barra'}</span>
-                          </button>
+                        {item.attendeeWeights && item.attendeeWeights.length > 1 && (
+                          <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-slate-800/70">
+                            <span className="text-[10px] font-bold text-slate-500 uppercase">Asistentes:</span>
+                            {item.attendeeWeights.map(aw => (
+                              <span
+                                key={aw.id}
+                                title={`${aw.fullName} — ${aw.isFallback ? `Ref. 1RM ${aw.sourceExercise}` : '1RM'}: ${aw.rm} kg`}
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 font-mono text-[10px] font-bold"
+                              >
+                                <span className="font-sans text-slate-200">{aw.name}:</span>
+                                <span>{aw.kg} kg</span>
+                              </span>
+                            ))}
+                          </div>
                         )}
                       </div>
                     );
@@ -2326,21 +2365,21 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
                             {b.supersetTag}
                           </span>
                         )}
-                        {b.setScheme === 'variable' && Array.isArray(b.setDetails) && b.setDetails.length > 0 ? (
+                        {(Array.isArray(b.setDetails) && b.setDetails.length > 0) ? (
                           <span className="text-[10px] font-mono bg-sky-500/15 text-sky-300 border border-sky-500/30 px-1.5 py-0.5 rounded font-bold">
-                            {b.setDetails.length} series variables
+                            {b.setDetails.length} series {b.isDailyMax || b.setScheme === 'daily_max' ? 'MD' : 'progresivas'}
                           </span>
                         ) : (b.sets || b.reps) ? (
                           <span className="text-[10px] font-mono bg-slate-900 text-slate-200 border border-slate-700 px-1.5 py-0.5 rounded font-bold">
                             {b.sets || 3}×{b.reps || 5}
                           </span>
                         ) : null}
-                        {b.setScheme !== 'variable' && b.percentage && (
+                        {!(Array.isArray(b.setDetails) && b.setDetails.length > 0) && b.percentage && (
                           <span className="text-[10px] font-mono bg-amber-500/15 text-amber-300 border border-amber-500/30 px-1.5 py-0.5 rounded font-bold">
                             {b.percentage}% 1RM
                           </span>
                         )}
-                        {b.setScheme !== 'variable' && b.fixedWeightKg && (
+                        {!(Array.isArray(b.setDetails) && b.setDetails.length > 0) && b.fixedWeightKg && (
                           <span className="text-[10px] font-mono bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 px-1.5 py-0.5 rounded font-bold">
                             {b.fixedWeightKg} kg
                           </span>
@@ -2356,7 +2395,7 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
                           ? normalizeBlockExercises(b.exercises).join(' + ')
                           : <span className="text-slate-500 italic">Bloque sin ejercicios (toca editar o eliminar)</span>}
                       </p>
-                      {b.setScheme === 'variable' && Array.isArray(b.setDetails) && b.setDetails.length > 0 && (
+                      {Array.isArray(b.setDetails) && b.setDetails.length > 0 && (
                         <p className="text-[11px] font-mono text-sky-300/90 mt-1 break-words">
                           {b.setDetails.map((sd, i) => `S${i + 1}: ${sd.reps}r@${sd.value}${sd.mode === 'kg' ? 'kg' : '%'}`).join(' · ')}
                         </p>
@@ -2369,7 +2408,7 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
                             {athLoads.map(al => (
                               <span
                                 key={al.id}
-                                title={`${al.fullName} — 1RM registrado: ${al.rm} kg`}
+                                title={`${al.fullName} — ${al.isFallback ? `Ref. 1RM ${al.sourceExercise}` : '1RM registrado'}: ${al.rm} kg`}
                                 className="inline-flex items-center gap-1 text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 border border-emerald-500/35"
                               >
                                 <span className="font-sans text-slate-200">{al.name}:</span>
