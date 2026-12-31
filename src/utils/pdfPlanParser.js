@@ -357,6 +357,7 @@ export const extractStructuredTextFromPdf = async (file) => {
           }
         }
 
+        const extractedRows = [];
         for (let rIdx = 0; rIdx < cleanAnchors.length; rIdx++) {
           const curY = cleanAnchors[rIdx].y;
           const prevY = rIdx > 0 ? cleanAnchors[rIdx - 1].y : th.headerY - 14;
@@ -386,12 +387,53 @@ export const extractStructuredTextFromPdf = async (file) => {
           const notesText = joinCol(buckets.notes);
 
           if (exText) {
-            const parts = [exText];
-            if (srText) parts.push(srText);
-            if (loadText) parts.push(loadText);
-            if (notesText) parts.push(notesText);
-            pageOut.push(`__TABLEROW__|${dayText}|${numText}|${parts.join(' · ')}`);
+            extractedRows.push({
+              dayText,
+              numVal: parseInt(numText, 10) || (rIdx + 1),
+              numText,
+              exText,
+              srText,
+              loadText,
+              notesText
+            });
           }
+        }
+
+        // Propagar celdas "Día" combinadas verticalmente (rowspan):
+        // En tablas de Word/PDF donde "Lunes PM" está centrado verticalmente entre filas 1..6,
+        // agrupamos por reinicio de numeración (# == 1 o # <= anterior) y propagamos el Día a todo el bloque.
+        if (hasNumCol && extractedRows.length > 0) {
+          const dayBlocks = [];
+          let curBlock = [];
+          for (const row of extractedRows) {
+            const prev = curBlock[curBlock.length - 1];
+            if (curBlock.length > 0 && (row.numVal === 1 || (prev && row.numVal <= prev.numVal))) {
+              dayBlocks.push(curBlock);
+              curBlock = [row];
+            } else {
+              curBlock.push(row);
+            }
+          }
+          if (curBlock.length > 0) dayBlocks.push(curBlock);
+
+          for (const block of dayBlocks) {
+            const detectedDay = block
+              .map(r => r.dayText)
+              .filter(t => /^(lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo|d[ií]a\s*\d+|sesi[oó]n\s*\d+)/i.test(t))[0]
+              || block.map(r => r.dayText).find(Boolean)
+              || '';
+            if (detectedDay) {
+              block.forEach(r => { r.dayText = detectedDay; });
+            }
+          }
+        }
+
+        for (const r of extractedRows) {
+          const parts = [r.exText];
+          if (r.srText) parts.push(r.srText);
+          if (r.loadText) parts.push(r.loadText);
+          if (r.notesText) parts.push(r.notesText);
+          pageOut.push(`__TABLEROW__|${r.dayText}|${r.numText}|${parts.join(' · ')}`);
         }
 
         cursorTopY = tableBottomY;
@@ -974,9 +1016,27 @@ export const parseTrainingPlanText = (rawText, catalogNames = []) => {
         if (!dayGroups.has(it.day)) dayGroups.set(it.day, []);
         dayGroups.get(it.day).push(it);
       });
-      const sortedDayKeys = Array.from(dayGroups.keys()).sort((a, b) =>
-        a.localeCompare(b, 'es', { numeric: true, sensitivity: 'base' })
-      );
+      const WEEKDAY_RANK = [
+        [/\blunes\b/i, 1],
+        [/\bmartes\b/i, 2],
+        [/\bmi[eé]rcoles\b/i, 3],
+        [/\bjueves\b/i, 4],
+        [/\bviernes\b/i, 5],
+        [/\bs[aá]bado\b/i, 6],
+        [/\bdomingo\b/i, 7]
+      ];
+      const getWeekdayRank = (label) => {
+        for (const [re, rank] of WEEKDAY_RANK) {
+          if (re.test(label)) return rank;
+        }
+        return 99;
+      };
+      const sortedDayKeys = Array.from(dayGroups.keys()).sort((a, b) => {
+        const ra = getWeekdayRank(a);
+        const rb = getWeekdayRank(b);
+        if (ra !== rb) return ra - rb;
+        return a.localeCompare(b, 'es', { numeric: true, sensitivity: 'base' });
+      });
       const orderedItems = [];
       sortedDayKeys.forEach(k => orderedItems.push(...dayGroups.get(k)));
 
