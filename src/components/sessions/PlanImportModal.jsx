@@ -392,19 +392,37 @@ export const PlanImportModal = ({ isOpen, onClose, defaultImportMode = 'mesocycl
               ? `${shortMeso} — ${dayLabel}`
               : `${m.name} — ${dayLabel}`;
 
-            const blocks = dayItems.map((it, idx) => ({
-              id: `blk_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 6)}`,
-              supersetTag: it.supersetTag || it._optTag || '',
-              exercises: [it.exercise],
-              sets: Number(it.sets) || 3,
-              reps: String(it.reps || '5'),
-              percentage: Number(it.pct1rm) > 0 ? String(it.pct1rm) : '',
-              fixedWeightKg: it.fixedWeightKg ? String(it.fixedWeightKg) : '',
-              velocityTarget: it.vbtTarget ? it.vbtTarget.replace(/[^0-9.,–\-><]/g, '').trim() : '',
-              notes: [it.vbtTarget ? `VBT: ${it.vbtTarget}` : '', it.notes].filter(Boolean).join(' · '),
-              setScheme: 'uniform',
-              setDetails: []
-            }));
+            const blocks = dayItems.map((it, idx) => {
+              const scheme = it.setScheme || 'uniform';
+              const isMD = scheme === 'daily_max';
+              const isProg = scheme === 'progression' && Array.isArray(it.setDetails) && it.setDetails.length > 0;
+              const defaultMdDetails = [
+                { reps: '3', mode: 'pct', value: '50', phase: 'warmup' },
+                { reps: '2', mode: 'pct', value: '65', phase: 'warmup' },
+                { reps: '1', mode: 'pct', value: '75', phase: 'warmup' },
+                { reps: '1', mode: 'pct', value: '85', phase: 'warmup' },
+                { reps: '1', mode: 'pct', value: '90', phase: 'warmup' },
+                { reps: '1', mode: 'pct', value: '95', phase: 'warmup' },
+                { reps: '1', mode: 'pct', value: '100', phase: 'md' },
+                { reps: '2', mode: 'pct', value: '90', phase: 'backoff' },
+                { reps: '2', mode: 'pct', value: '90', phase: 'backoff' }
+              ];
+
+              return {
+                id: `blk_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 6)}`,
+                supersetTag: it.supersetTag || it._optTag || '',
+                exercises: [it.exercise],
+                sets: isMD ? defaultMdDetails.length : (isProg ? it.setDetails.length : (Number(it.sets) || 3)),
+                reps: isMD ? 'MD' : String(it.reps || '5'),
+                percentage: Number(it.pct1rm) > 0 ? String(it.pct1rm) : '',
+                fixedWeightKg: it.fixedWeightKg ? String(it.fixedWeightKg) : '',
+                velocityTarget: it.vbtTarget ? it.vbtTarget.replace(/[^0-9.,–\-><]/g, '').trim() : '',
+                restSeconds: Number(it.restSeconds) || 0,
+                notes: [it.vbtTarget ? `VBT: ${it.vbtTarget}` : '', it.notes].filter(Boolean).join(' · '),
+                setScheme: isMD ? 'daily_max' : (isProg ? 'progression' : 'uniform'),
+                setDetails: isMD ? defaultMdDetails : (isProg ? it.setDetails : [])
+              };
+            });
 
             const ok = await addSession({
               title,

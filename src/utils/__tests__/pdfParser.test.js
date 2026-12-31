@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
+import * as XLSX from 'xlsx';
 import { parseTrainingPlanText } from '../pdfPlanParser';
+import { parseExcelOrCsvPlan } from '../excelPlanParser';
 import { DEFAULT_EXERCISES_DATA } from '../../data/defaultExercises';
 
 const ALL_CATALOG_NAMES = Object.values(DEFAULT_EXERCISES_DATA)
@@ -67,5 +69,59 @@ describe('Parser de Planes PDF Tabulares (Plan de Peaking 6 Semanas)', () => {
     expect(res.mesocycles[0].items.length).toBe(2);
     expect(res.mesocycles[0].items[0].day).toBe('Lunes PM');
     expect(res.mesocycles[0].items[1].day).toBe('Miércoles PM');
+  });
+});
+
+describe('Parser de Plantilla Excel v3 (Esquema MD, Progresión, RPE, Descanso)', () => {
+  it('detecta Esquema=Progresion con porcentajes separados por coma y Esquema=MD', async () => {
+    const wb = XLSX.utils.book_new();
+    const ws = XLSX.utils.json_to_sheet([
+      {
+        Mesociclo: 'Semana 1 — Base',
+        Semana: 1,
+        Dia_Sesion: 'Lunes PM',
+        Fecha: '2027-01-04',
+        Esquema: 'Progresion',
+        Ejercicio: 'Sentadilla con Pausa (Pause Squat)',
+        Series: 4,
+        Reps: '5,4,3,3',
+        Pct_1RM: '65,72,78,82',
+        RPE: '8',
+        VBT: '0.60-0.75 m/s',
+        Descanso_Seg: 180,
+        Notas: 'Pausa 1 s'
+      },
+      {
+        Mesociclo: 'Semana 1 — Base',
+        Semana: 1,
+        Dia_Sesion: 'Viernes AM',
+        Fecha: '2027-01-08',
+        Esquema: 'MD',
+        Ejercicio: 'Cargada de Potencia (Power Clean)',
+        Series: 1,
+        Reps: 'MD',
+        Pct_1RM: '100',
+        VBT: '>1.20 m/s',
+        Descanso_Seg: 180,
+        Notas: 'Máximo diario técnico'
+      }
+    ]);
+    XLSX.utils.book_append_sheet(wb, ws, 'Planificacion');
+    const buf = XLSX.write(wb, { type: 'array', bookType: 'xlsx' });
+    const fakeFile = { name: 'Plan_v3.xlsx', arrayBuffer: async () => buf };
+
+    const res = await parseExcelOrCsvPlan(fakeFile, ALL_CATALOG_NAMES);
+    expect(res.mesocycles.length).toBe(1);
+    const [progItem, mdItem] = res.mesocycles[0].items;
+    expect(progItem.setScheme).toBe('progression');
+    expect(progItem.setDetails.length).toBe(4);
+    expect(progItem.setDetails[0]).toMatchObject({ reps: '5', mode: 'pct', value: '65' });
+    expect(progItem.setDetails[3]).toMatchObject({ reps: '3', mode: 'pct', value: '82' });
+    expect(progItem.restSeconds).toBe(180);
+    expect(progItem.notes).toContain('RPE 8');
+    expect(progItem.notes).toContain('Descanso 180s');
+
+    expect(mdItem.setScheme).toBe('daily_max');
+    expect(mdItem.date).toBe('2027-01-08');
   });
 });
