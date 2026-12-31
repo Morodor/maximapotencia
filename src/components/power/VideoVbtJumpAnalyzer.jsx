@@ -33,6 +33,7 @@ import {
   Target
 } from 'lucide-react';
 import { VbtTrajectoryModal } from './VbtTrajectoryModal';
+import { requestNativeCameraPermission } from '../../utils/systemNotifications';
 import {
   KinoveaPlateTracker,
   analyzeBarbellTrajectory,
@@ -230,6 +231,7 @@ export const VideoVbtJumpAnalyzer = ({
 
   // DOM & media refs
   const liveVideoRef = useRef(null);
+  const nativeCamInputRef = useRef(null);
   const playbackVideoRef = useRef(null);
   const overlayCanvasRef = useRef(null);
   const workCanvasRef = useRef(null);
@@ -296,29 +298,78 @@ export const VideoVbtJumpAnalyzer = ({
     setIsCameraOpen(false);
   };
 
+  useEffect(() => {
+    if (isCameraOpen && streamRef.current && liveVideoRef.current) {
+      liveVideoRef.current.srcObject = streamRef.current;
+      liveVideoRef.current.play().catch(() => {});
+    }
+  }, [isCameraOpen]);
+
   const startCameraPreview = async (facing = cameraFacing) => {
     setCameraError('');
     stopCameraStream();
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: {
-          facingMode: { ideal: facing },
-          width: { ideal: 1280 },
-          height: { ideal: 720 },
-          frameRate: { ideal: 60 }
+      const granted = await requestNativeCameraPermission();
+      if (!granted) {
+        setCameraError('Permiso de cámara denegado. Actívalo en Ajustes de Android > Máxima Potencia > Permisos > Cámara, o usa «Cámara Nativa».');
+        return;
+      }
+
+      if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
+        setCameraError('Este dispositivo no permite cámara en vivo dentro de la app. Usa «Cámara Nativa» o «Subir Video».');
+        return;
+      }
+
+      const attempts = [
+        {
+          video: {
+            facingMode: { ideal: facing },
+            width: { ideal: 1280 },
+            height: { ideal: 720 }
+          },
+          audio: false
         },
-        audio: false
-      });
+        {
+          video: { facingMode: facing },
+          audio: false
+        },
+        {
+          video: true,
+          audio: false
+        }
+      ];
+
+      let stream = null;
+      let lastErr = null;
+      for (const constraints of attempts) {
+        try {
+          stream = await navigator.mediaDevices.getUserMedia(constraints);
+          if (stream) break;
+        } catch (e) {
+          lastErr = e;
+          if (e?.name === 'NotAllowedError' || e?.name === 'PermissionDeniedError') {
+            break;
+          }
+        }
+      }
+
+      if (!stream) {
+        throw lastErr || new Error('No se pudo iniciar la cámara');
+      }
+
       streamRef.current = stream;
       setIsCameraOpen(true);
       requestAnimationFrame(() => {
-        if (liveVideoRef.current) {
-          liveVideoRef.current.srcObject = stream;
+        if (liveVideoRef.current && streamRef.current) {
+          liveVideoRef.current.srcObject = streamRef.current;
           liveVideoRef.current.play().catch(() => {});
         }
       });
     } catch (err) {
-      setCameraError('No se pudo abrir la cámara. Verifica permisos o sube un video grabado desde tu galería.');
+      const detail = err?.name === 'NotAllowedError'
+        ? 'Permiso de cámara bloqueado por el sistema.'
+        : (err?.name === 'NotFoundError' ? 'No se detectó cámara disponible.' : 'No se pudo abrir la cámara en vivo.');
+      setCameraError(`${detail} Puedes usar «Cámara Nativa» o «Subir Video» desde tu galería.`);
     }
   };
 
@@ -1441,6 +1492,14 @@ export const VideoVbtJumpAnalyzer = ({
             onChange={handleFileSelected}
             className="hidden"
           />
+          <input
+            ref={nativeCamInputRef}
+            type="file"
+            accept="video/*"
+            capture="environment"
+            onChange={handleFileSelected}
+            className="hidden"
+          />
         </div>
       </div>
 
@@ -1464,9 +1523,19 @@ export const VideoVbtJumpAnalyzer = ({
       </div>
 
       {cameraError && (
-        <div className="p-3 rounded-xl bg-red-950/30 border border-red-500/40 text-xs text-red-200 flex items-center gap-2">
-          <AlertCircle className="w-4 h-4 shrink-0 text-red-400" />
-          <span>{cameraError}</span>
+        <div className="p-3 rounded-xl bg-red-950/30 border border-red-500/40 text-xs text-red-200 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0 flex-1">
+            <AlertCircle className="w-4 h-4 shrink-0 text-red-400" />
+            <span>{cameraError}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => nativeCamInputRef.current?.click()}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-[11px] font-black shrink-0"
+          >
+            <Camera className="w-3.5 h-3.5" />
+            <span>Cámara Nativa</span>
+          </button>
         </div>
       )}
 

@@ -1,8 +1,8 @@
 {
-  "latestVersion": "3.1.5",
+  "latestVersion": "3.1.6",
   "releaseDate": "2026-12-31",
-  "downloadUrl": "https://raw.githubusercontent.com/Morodor/maximapotencia/main/Maxima_Potencia.apk?v=3.1.5",
-  "apkUrl": "https://raw.githubusercontent.com/Morodor/maximapotencia/main/Maxima_Potencia.apk?v=3.1.5",
+  "downloadUrl": "https://raw.githubusercontent.com/Morodor/maximapotencia/main/Maxima_Potencia.apk?v=3.1.6",
+  "apkUrl": "https://raw.githubusercontent.com/Morodor/maximapotencia/main/Maxima_Potencia.apk?v=3.1.6",
   "mandatory": false,
-  "releaseNotes": "• Alarma nativa Android del cronómetro (AlarmManager + WakeLock): ahora suena y vibra puntualmente incluso con el teléfono bloqueado o suspendido.\n• Notificación activa en la barra superior del teléfono mientras corre el cronómetro (Descanso, EMOM, Tabata y Crono) con cuenta regresiva en vivo.\n• Incluye pesos específicos por atleta en todos los bloques de sesión, pestañas móviles en 1RM y Potencia/VBT e instalador APK sin caché."
+  "releaseNotes": "• Cámara móvil corregida en el módulo de Potencia/VBT: solicita permiso nativo de cámara en Android antes de abrir la vista previa, aplica fallback progresivo de resolución y ofrece respaldo directo con «Cámara Nativa».\n• Incluye alarma nativa del cronómetro con teléfono suspendido y notificación activa en la barra superior."
 }

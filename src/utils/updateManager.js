@@ -1,9 +1,9 @@
 import { Browser } from '@capacitor/browser';
 import { Capacitor, registerPlugin } from '@capacitor/core';
 
-export const CURRENT_APP_VERSION = "3.1.5";
+export const CURRENT_APP_VERSION = "3.1.6";
 export const APP_BUILD_DATE = "2026-12-31";
-export const DEFAULT_APK_URL = "https://raw.githubusercontent.com/Morodor/maximapotencia/main/Maxima_Potencia.apk?v=3.1.5";
+export const DEFAULT_APK_URL = "https://raw.githubusercontent.com/Morodor/maximapotencia/main/Maxima_Potencia.apk?v=3.1.6";
 
 const withCacheBuster = (rawUrl) => {
   if (!rawUrl) return rawUrl;

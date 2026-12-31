@@ -131,6 +131,19 @@ export const startNativeTimerNotification = async ({
 };
 
 /**
+ * Solicita el permiso nativo de cámara en Android antes de abrir getUserMedia en WebView.
+ */
+export const requestNativeCameraPermission = async () => {
+  if (!Capacitor.isNativePlatform()) return true;
+  try {
+    const res = await LocalNotify.requestCameraPermission();
+    return Boolean(res?.granted);
+  } catch {
+    return false;
+  }
+};
+
+/**
  * Detiene la notificación en curso de la barra superior y cancela la alarma nativa programada.
  */
 export const stopNativeTimerNotification = async ({ clearAlarmNotification = false } = {}) => {

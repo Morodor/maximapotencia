@@ -18,12 +18,20 @@ import androidx.core.app.NotificationManagerCompat;
 import androidx.core.content.ContextCompat;
 
 import com.getcapacitor.JSObject;
+import com.getcapacitor.PermissionState;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import com.getcapacitor.annotation.Permission;
+import com.getcapacitor.annotation.PermissionCallback;
 
-@CapacitorPlugin(name = "LocalNotify")
+@CapacitorPlugin(
+    name = "LocalNotify",
+    permissions = {
+        @Permission(alias = "camera", strings = { Manifest.permission.CAMERA })
+    }
+)
 public class LocalNotifyPlugin extends Plugin {
     private static final String TAG = "LocalNotify";
     private static final String CHANNEL_ID = "maxima_potencia_alerts";
@@ -69,6 +77,30 @@ public class LocalNotifyPlugin extends Plugin {
                 == PackageManager.PERMISSION_GRANTED;
         }
         return NotificationManagerCompat.from(context).areNotificationsEnabled();
+    }
+
+    @PluginMethod
+    public void requestCameraPermission(PluginCall call) {
+        Context context = getContext();
+        boolean granted = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA)
+            == PackageManager.PERMISSION_GRANTED;
+        if (granted) {
+            JSObject ret = new JSObject();
+            ret.put("granted", true);
+            call.resolve(ret);
+            return;
+        }
+        requestPermissionForAlias("camera", call, "cameraPermsCallback");
+    }
+
+    @PermissionCallback
+    private void cameraPermsCallback(PluginCall call) {
+        boolean granted = getPermissionState("camera") == PermissionState.GRANTED
+            || ContextCompat.checkSelfPermission(getContext(), Manifest.permission.CAMERA)
+                == PackageManager.PERMISSION_GRANTED;
+        JSObject ret = new JSObject();
+        ret.put("granted", granted);
+        call.resolve(ret);
     }
 
     @PluginMethod
