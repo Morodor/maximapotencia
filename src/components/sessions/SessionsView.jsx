@@ -243,7 +243,9 @@ export const SessionsView = () => {
         const exList = (Array.isArray(b?.exercises) ? b.exercises : (b?.exercises ? [b.exercises] : []))
           .map(normalizeExerciseName)
           .filter(Boolean);
-        const exName = exList.length > 0 ? exList.join(' + ') : 'Ejercicio';
+        const exName = exList.length > 0
+          ? exList.map(ex => (b?.exerciseReps?.[ex] ? `${b.exerciseReps[ex]}× ${ex}` : ex)).join(' + ')
+          : 'Ejercicio';
         text += `\n*Bloque ${idx + 1}${b.supersetTag ? ` (${b.supersetTag})` : ''}:* ${exName}\n`;
         if (Array.isArray(b.setDetails) && b.setDetails.length > 0) {
           text += `• Progresión por serie:\n`;
@@ -633,7 +635,10 @@ export const SessionsView = () => {
                 return (
                   <div key={idx} className="space-y-0.5">
                     <p className="text-xs text-slate-300 font-medium truncate">
-                      • {b.supersetTag ? `[${b.supersetTag}] ` : ''}{exNames.length > 0 ? exNames.join(' + ') : 'Bloque vacío'}
+                      • {b.supersetTag ? `[${b.supersetTag}] ` : ''}
+                      {exNames.length > 0
+                        ? exNames.map(ex => (b?.exerciseReps?.[ex] ? `${b.exerciseReps[ex]}× ${ex}` : ex)).join(' + ')
+                        : 'Bloque vacío'}
                       <span className={singleInlineKg ? 'text-emerald-300 font-mono font-bold' : ''}>
                         {schemeTxt}
                       </span>

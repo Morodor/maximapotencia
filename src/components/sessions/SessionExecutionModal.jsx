@@ -888,9 +888,16 @@ export const SessionExecutionModal = ({ session, isOpen, onClose }) => {
                                 return (
                                   <div key={eIdx} className="bg-slate-900/90 border border-slate-800/80 rounded-lg p-2.5 space-y-1.5">
                                     <div className="flex flex-wrap items-center justify-between gap-2">
-                                      <p className={`text-xs sm:text-sm font-extrabold ${isBlockDone ? 'text-emerald-300 line-through decoration-emerald-500/60' : 'text-white'}`}>
-                                        {exName}
-                                      </p>
+                                      <div className="flex flex-wrap items-center gap-2 min-w-0">
+                                        <p className={`text-xs sm:text-sm font-extrabold ${isBlockDone ? 'text-emerald-300 line-through decoration-emerald-500/60' : 'text-white'}`}>
+                                          {exName}
+                                        </p>
+                                        {block.exerciseReps?.[exName] && (
+                                          <span className="px-2 py-0.5 rounded-md bg-purple-500/20 border border-purple-500/40 text-purple-200 font-mono text-[10px] font-black shrink-0">
+                                            {block.exerciseReps[exName]} reps / serie
+                                          </span>
+                                        )}
+                                      </div>
                                       <div className="flex items-center gap-2">
                                         <span
                                           className={`text-[10px] font-mono ${rmInfo.isFallback ? 'text-sky-300' : 'text-slate-400'}`}

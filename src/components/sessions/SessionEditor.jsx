@@ -96,7 +96,8 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
         isDailyMax: Boolean(b?.isDailyMax),
         percentage: b?.percentage || '',
         fixedWeightKg: b?.fixedWeightKg || '',
-        supersetTag: b?.supersetTag || ''
+        supersetTag: b?.supersetTag || '',
+        exerciseReps: b?.exerciseReps && typeof b.exerciseReps === 'object' ? { ...b.exerciseReps } : {}
       }));
     }
     if (sourceSession?.exercises && Array.isArray(sourceSession.exercises)) {
@@ -117,6 +118,7 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
   // Estado para creación o edición de un bloque individual
   const [editingBlockId, setEditingBlockId] = useState(null);
   const [currentBlockExercises, setCurrentBlockExercises] = useState([]);
+  const [exerciseRepsByName, setExerciseRepsByName] = useState({});
   const [selectedExercise, setSelectedExercise] = useState('');
   const [sessionNotes, setSessionNotes] = useState('');
   const [setScheme, setSetScheme] = useState('uniform'); // 'uniform' | 'variable'
@@ -451,20 +453,39 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
   const addExerciseToCurrentBlock = () => {
     if (!selectedExercise) return;
     if (!currentBlockExercises.includes(selectedExercise)) {
-      setCurrentBlockExercises([...currentBlockExercises, selectedExercise]);
+      const nextList = [...currentBlockExercises, selectedExercise];
+      setCurrentBlockExercises(nextList);
+      setExerciseRepsByName(prev => ({
+        ...prev,
+        [selectedExercise]: prev[selectedExercise] ?? (blockReps || '3')
+      }));
     }
     setSelectedExercise('');
   };
 
   const removeExerciseFromCurrentBlock = (name) => {
     setCurrentBlockExercises(currentBlockExercises.filter(x => x !== name));
+    setExerciseRepsByName(prev => {
+      const next = { ...prev };
+      delete next[name];
+      return next;
+    });
   };
 
   // Carga un bloque existente en el formulario para editarlo
   const startEditingBlock = (block) => {
     if (!block) return;
     setEditingBlockId(block.id);
-    setCurrentBlockExercises(normalizeBlockExercises(block.exercises));
+    const normExs = normalizeBlockExercises(block.exercises);
+    setCurrentBlockExercises(normExs);
+    const savedExReps = block.exerciseReps && typeof block.exerciseReps === 'object' ? block.exerciseReps : {};
+    const initialRepsMap = {};
+    normExs.forEach(ex => {
+      if (savedExReps[ex] !== undefined && String(savedExReps[ex]).trim() !== '') {
+        initialRepsMap[ex] = String(savedExReps[ex]);
+      }
+    });
+    setExerciseRepsByName(initialRepsMap);
     setSessionNotes(typeof block.notes === 'string' ? block.notes : '');
     const isVar = block.setScheme === 'variable' || (Array.isArray(block.setDetails) && block.setDetails.length > 0);
     setSetScheme(isVar ? 'variable' : 'uniform');
@@ -512,6 +533,7 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
   const cancelEditingBlock = () => {
     setEditingBlockId(null);
     setCurrentBlockExercises([]);
+    setExerciseRepsByName({});
     setSessionNotes('');
     setSelectedExercise('');
     setSetScheme('uniform');
@@ -553,7 +575,9 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
   const cloneBlockToEditor = (block) => {
     if (!block) return;
     setEditingBlockId(null);
-    setCurrentBlockExercises(normalizeBlockExercises(block.exercises));
+    const normExs = normalizeBlockExercises(block.exercises);
+    setCurrentBlockExercises(normExs);
+    setExerciseRepsByName(block.exerciseReps && typeof block.exerciseReps === 'object' ? { ...block.exerciseReps } : {});
     setSessionNotes(typeof block.notes === 'string' ? block.notes : '');
     const isVar = block.setScheme === 'variable' || (Array.isArray(block.setDetails) && block.setDetails.length > 0);
     setSetScheme(isVar ? 'variable' : 'uniform');
@@ -729,8 +753,21 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
       resolvedPct = loadMode === 'pct' ? (effectivePct || null) : null;
     }
 
+    const cleanExerciseReps = {};
+    if (currentBlockExercises.length >= 2) {
+      currentBlockExercises.forEach(ex => {
+        const val = String(exerciseRepsByName[ex] ?? '').trim();
+        if (val) cleanExerciseReps[ex] = val;
+      });
+    }
+    const hasPerExerciseReps = Object.keys(cleanExerciseReps).length > 0;
+    if (setScheme !== 'variable' && hasPerExerciseReps) {
+      resolvedReps = currentBlockExercises.map(ex => cleanExerciseReps[ex] || resolvedReps || '1').join('+');
+    }
+
     const blockPayload = {
       exercises: [...currentBlockExercises],
+      exerciseReps: cleanExerciseReps,
       notes: sessionNotes,
       sets: resolvedSets,
       reps: resolvedReps,
@@ -751,6 +788,7 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
     }
 
     setCurrentBlockExercises([]);
+    setExerciseRepsByName({});
     setSessionNotes('');
     setSelectedExercise('');
     setSetScheme('uniform');
@@ -1476,26 +1514,76 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
               )}
             </div>
 
-            {/* Tags de ejercicios seleccionados */}
-            <div className="flex flex-wrap gap-2 min-h-8">
+            {/* Tags de ejercicios seleccionados (con repeticiones individuales cuando hay 2+ ejercicios / Complex) */}
+            <div className="space-y-2 min-h-8">
               {currentBlockExercises.length === 0 ? (
                 <span className="text-xs text-slate-500 italic">Ningún ejercicio en el bloque actual.</span>
-              ) : (
-                currentBlockExercises.map(ex => (
-                  <span
-                    key={ex}
-                    className="inline-flex items-center gap-1.5 bg-red-600/20 text-red-300 border border-red-500/30 px-3 py-1 rounded-lg text-xs font-medium max-w-full truncate"
-                  >
-                    <span className="truncate">{ex}</span>
-                    <button 
-                      type="button" 
-                      onClick={() => removeExerciseFromCurrentBlock(ex)} 
-                      className="hover:text-white shrink-0 ml-1"
+              ) : currentBlockExercises.length === 1 ? (
+                <div className="flex flex-wrap gap-2">
+                  {currentBlockExercises.map(ex => (
+                    <span
+                      key={ex}
+                      className="inline-flex items-center gap-1.5 bg-red-600/20 text-red-300 border border-red-500/30 px-3 py-1 rounded-lg text-xs font-medium max-w-full truncate"
                     >
-                      ×
-                    </button>
-                  </span>
-                ))
+                      <span className="truncate">{ex}</span>
+                      <button
+                        type="button"
+                        onClick={() => removeExerciseFromCurrentBlock(ex)}
+                        className="hover:text-white shrink-0 ml-1"
+                      >
+                        ×
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[11px] font-bold text-purple-300 uppercase tracking-wide">
+                      Repeticiones por ejercicio ({supersetTag || 'Complex / Multi-ejercicio'})
+                    </span>
+                    <span className="text-[10px] font-mono text-slate-400">
+                      Secuencia por serie: {currentBlockExercises.map(ex => exerciseRepsByName[ex] || blockReps || '1').join(' + ')}
+                    </span>
+                  </div>
+                  <div className="space-y-1.5">
+                    {currentBlockExercises.map((ex, eIdx) => (
+                      <div
+                        key={ex}
+                        className="flex items-center justify-between gap-2 bg-slate-900/90 border border-red-500/30 rounded-xl px-3 py-1.5"
+                      >
+                        <div className="flex items-center gap-2 min-w-0 flex-1">
+                          <span className="w-5 h-5 rounded-md bg-red-600/20 text-red-300 text-[10px] font-black flex items-center justify-center shrink-0">
+                            {eIdx + 1}
+                          </span>
+                          <span className="text-xs font-semibold text-white truncate" title={ex}>
+                            {ex}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <label className="text-[10px] font-bold text-slate-400 uppercase">Reps:</label>
+                          <input
+                            type="text"
+                            value={exerciseRepsByName[ex] ?? ''}
+                            onChange={(e) =>
+                              setExerciseRepsByName(prev => ({ ...prev, [ex]: e.target.value }))
+                            }
+                            placeholder={blockReps || '3'}
+                            className="w-16 bg-slate-950 border border-slate-700 focus:border-purple-400 rounded-lg px-2 py-1 text-xs font-mono font-bold text-white text-center focus:outline-none"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => removeExerciseFromCurrentBlock(ex)}
+                            className="p-1 text-slate-500 hover:text-red-400 transition-colors"
+                            title="Quitar ejercicio del bloque"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
               )}
             </div>
 
@@ -2392,7 +2480,9 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
                       </div>
                       <p className="text-sm font-semibold text-white break-words">
                         {normalizeBlockExercises(b.exercises).length > 0
-                          ? normalizeBlockExercises(b.exercises).join(' + ')
+                          ? normalizeBlockExercises(b.exercises)
+                              .map(ex => (b.exerciseReps?.[ex] ? `${b.exerciseReps[ex]}× ${ex}` : ex))
+                              .join(' + ')
                           : <span className="text-slate-500 italic">Bloque sin ejercicios (toca editar o eliminar)</span>}
                       </p>
                       {Array.isArray(b.setDetails) && b.setDetails.length > 0 && (
