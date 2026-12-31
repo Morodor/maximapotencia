@@ -21,7 +21,10 @@ import {
   Download,
   Share2,
   Eye,
-  EyeOff
+  EyeOff,
+  Camera,
+  ArrowUpRight,
+  Calculator
 } from 'lucide-react';
 
 export const MobileNav = () => {
@@ -282,17 +285,87 @@ export const MobileNav = () => {
                 );
               })}
 
-              {/* Mosaico 15: Compartir App (completa grilla simétrica 3x5 al lado de Ajustes) */}
-              <button
-                type="button"
-                onClick={handleShareApp}
-                className="flex flex-col items-center justify-center p-3.5 sm:p-4 rounded-2xl transition-all active:scale-95 text-center bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 border border-sky-500/40 shadow-xs"
-              >
-                <Share2 className="w-6 h-6 mb-1.5 shrink-0 text-sky-400" />
-                <span className="text-xs font-bold tracking-tight truncate w-full block">
-                  Compartir App
-                </span>
-              </button>
+              {/* Accesos directos para completar la grilla simétrica de 3 columnas sin huecos ni duplicados */}
+              {(() => {
+                const topCount =
+                  1 +
+                  (canUseAthletePreview && athletes?.length > 0 ? 1 : 0) +
+                  (canAccessAdminSuite ? 1 : 0);
+                const remainder = (topCount + navItems.length) % 3;
+                const needed = remainder === 0 ? 3 : (remainder === 1 ? 2 : 4);
+                const quickTiles = [
+                  {
+                    id: 'quick_video_vbt',
+                    label: 'Video VBT',
+                    sub: 'Cámara / Salto',
+                    icon: Camera,
+                    colorClass: 'bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 border-sky-500/40',
+                    iconClass: 'text-sky-400',
+                    onClick: () => {
+                      hapticTap();
+                      try { sessionStorage.setItem('mp_power_initial_tab', 'camera'); } catch {}
+                      setCurrentPanel('power');
+                      setIsOpen(false);
+                    }
+                  },
+                  {
+                    id: 'quick_jump_profile',
+                    label: 'Perfil Saltos',
+                    sub: 'CMJ / SJ / RSI',
+                    icon: ArrowUpRight,
+                    colorClass: 'bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border-emerald-500/40',
+                    iconClass: 'text-emerald-400',
+                    onClick: () => {
+                      hapticTap();
+                      try { sessionStorage.setItem('mp_power_initial_tab', 'jumps'); } catch {}
+                      setCurrentPanel('power');
+                      setIsOpen(false);
+                    }
+                  },
+                  {
+                    id: 'quick_plates_calc',
+                    label: 'Discos / %1RM',
+                    sub: 'Calculadora',
+                    icon: Calculator,
+                    colorClass: 'bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border-amber-500/40',
+                    iconClass: 'text-amber-400',
+                    onClick: () => {
+                      hapticTap();
+                      setCurrentPanel('utilities');
+                      setIsOpen(false);
+                    }
+                  },
+                  {
+                    id: 'quick_share_app',
+                    label: 'Compartir',
+                    sub: 'APK + Web',
+                    icon: Share2,
+                    colorClass: 'bg-purple-500/15 hover:bg-purple-500/25 text-purple-300 border-purple-500/40',
+                    iconClass: 'text-purple-400',
+                    onClick: handleShareApp
+                  }
+                ].slice(0, needed);
+
+                return quickTiles.map((qt) => {
+                  const QIcon = qt.icon;
+                  return (
+                    <button
+                      key={qt.id}
+                      type="button"
+                      onClick={qt.onClick}
+                      className={`flex flex-col items-center justify-center p-3.5 sm:p-4 rounded-2xl transition-all active:scale-95 text-center border shadow-xs ${qt.colorClass}`}
+                    >
+                      <QIcon className={`w-6 h-6 mb-1 shrink-0 ${qt.iconClass}`} />
+                      <span className="text-xs font-bold tracking-tight truncate w-full block text-white">
+                        {qt.label}
+                      </span>
+                      <span className="text-[9px] text-slate-400 mt-0.5 truncate w-full block">
+                        {qt.sub}
+                      </span>
+                    </button>
+                  );
+                });
+              })()}
             </div>
 
             {/* Acceso directo a Compartir App (Móvil Nativo y Web) + Descargar APK (Web) */}

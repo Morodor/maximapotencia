@@ -33,6 +33,7 @@ import {
   Target
 } from 'lucide-react';
 import { VbtTrajectoryModal } from './VbtTrajectoryModal';
+import { JumpBiomechanicsCard } from './JumpBiomechanicsCard';
 import { requestNativeCameraPermission } from '../../utils/systemNotifications';
 import {
   KinoveaPlateTracker,
@@ -263,16 +264,18 @@ export const VideoVbtJumpAnalyzer = ({
       return;
     }
     const bw = Number(athlete?.weight) > 0 ? Number(athlete.weight) : 75;
+    const hBody = Number(athlete?.height) > 0 ? Number(athlete.height) : null;
     const res = calculateVideoJumpMetrics({
       takeoffSec,
       landingSec,
       contactStartSec: jumpType === 'DROP_JUMP' ? contactStartSec : null,
       slowMoFactor,
       bodyWeightKg: bw,
+      heightBodyCm: hBody,
       jumpType
     });
     setJumpResult(res);
-  }, [mode, takeoffSec, landingSec, contactStartSec, slowMoFactor, jumpType, athlete?.weight]);
+  }, [mode, takeoffSec, landingSec, contactStartSec, slowMoFactor, jumpType, athlete?.weight, athlete?.height]);
 
   useEffect(() => {
     if (!autoSave || mode !== 'jump' || !jumpResult || jumpResult.error || !athlete?.id) return;
@@ -1316,6 +1319,13 @@ export const VideoVbtJumpAnalyzer = ({
         contactTimeMs: resObj.contactTimeMs,
         rsi: resObj.rsi,
         flightTimeMs: resObj.flightTimeMs,
+        meanForceN: resObj.meanForceN,
+        relativeForceNkg: resObj.relativeForceNkg,
+        meanPowerWatts: resObj.meanPowerWatts,
+        relativePowerWkg: resObj.relativePowerWkg,
+        meanVelocity: resObj.meanVelocity,
+        takeoffVelocity: resObj.takeoffVelocity,
+        impulse: resObj.impulse,
         peakPowerWatts: resObj.peakPowerWatts,
         bodyWeightKg: bw,
         source: 'video_jump',
@@ -2492,51 +2502,12 @@ export const VideoVbtJumpAnalyzer = ({
 
               {jumpResult && !jumpResult.error && (
                 <div className="bg-slate-950 border border-emerald-500/35 rounded-2xl p-4 space-y-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[10px] font-black uppercase text-emerald-400 inline-flex items-center gap-1">
-                      <Timer className="w-3.5 h-3.5" />
-                      Resultado Salto Vertical ({jumpType})
-                    </span>
-                    <span className="text-[11px] text-slate-400 font-mono">
-                      Peso ref.: {Number(athlete?.weight) || 75} kg
-                    </span>
-                  </div>
-
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                    <div className="p-2.5 rounded-xl bg-slate-900 border border-slate-800">
-                      <span className="text-[10px] text-slate-400 uppercase block font-bold">Altura Salto</span>
-                      <span className="text-lg font-mono font-black text-emerald-400">
-                        {jumpResult.heightCm} cm
-                      </span>
-                    </div>
-                    <div className="p-2.5 rounded-xl bg-slate-900 border border-slate-800">
-                      <span className="text-[10px] text-slate-400 uppercase block font-bold">Tiempo Vuelo</span>
-                      <span className="text-lg font-mono font-black text-sky-400">
-                        {jumpResult.flightTimeMs} ms
-                      </span>
-                    </div>
-                    <div className="p-2.5 rounded-xl bg-slate-900 border border-slate-800">
-                      <span className="text-[10px] text-slate-400 uppercase block font-bold">Potencia (Sayers)</span>
-                      <span className="text-lg font-mono font-black text-amber-400">
-                        {jumpResult.peakPowerWatts} W
-                      </span>
-                      <span className="text-[10px] text-slate-500 block">{jumpResult.relativePower} W/kg</span>
-                    </div>
-                    <div className="p-2.5 rounded-xl bg-slate-900 border border-slate-800">
-                      <span className="text-[10px] text-slate-400 uppercase block font-bold">
-                        {jumpResult.rsi != null ? 'RSI (Reactividad)' : 'Fórmula Física'}
-                      </span>
-                      <span className="text-lg font-mono font-black text-purple-400">
-                        {jumpResult.rsi != null ? `${jumpResult.rsi}` : 'h=½g(t/2)²'}
-                      </span>
-                      {jumpResult.contactTimeMs != null && (
-                        <span className="text-[10px] text-slate-400 block">
-                          Contacto: <strong className="text-white">{jumpResult.contactTimeMs} ms</strong>{' '}
-                          ({jumpResult.contactTimeMs < 200 ? 'Excelente' : jumpResult.contactTimeMs <= 250 ? 'Moderado' : 'Lento'})
-                        </span>
-                      )}
-                    </div>
-                  </div>
+                  <JumpBiomechanicsCard
+                    metrics={jumpResult}
+                    title={`Resultado Salto Vertical (${JUMP_TYPES.find(j => j.id === jumpType)?.label || jumpType})`}
+                    athleteName={athlete?.name || ''}
+                    compact
+                  />
 
                   {/* Diagnóstico específico Drop Jump si falta marcar Contacto Inicial */}
                   {jumpType === 'DROP_JUMP' && jumpResult.contactTimeMs == null && (

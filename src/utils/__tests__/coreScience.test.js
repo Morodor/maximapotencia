@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { calculateVideoJumpMetrics } from '../videoVbtEngine';
+import { calculateVideoJumpMetrics, computeJumpBiomechanics } from '../videoVbtEngine';
 import { computeUnilateralAsymmetries } from '../sportsScienceEngine';
 import { isSameExercise, getCanonicalExerciseKey, resolveAthlete1RM } from '../vbtAnalysis';
 import { DEFAULT_EXERCISES_DATA } from '../../data/defaultExercises';
@@ -54,6 +54,29 @@ describe('Motor de Saltos por Video (calculateVideoJumpMetrics)', () => {
 
     const tooLong = calculateVideoJumpMetrics({ takeoffSec: 1.0, landingSec: 3.0, slowMoFactor: 1 });
     expect(tooLong.error).toBeTruthy();
+  });
+
+  it('calcula perfil biomecánico completo estilo My Jump 3 (Fuerza, Potencia, Velocidad, Impulso)', () => {
+    // 584 ms con 100 kg => Altura 41.8 cm, Vel despegue 2.86 m/s, Vel media 1.43 m/s, Impulso 286.45 kg*m/s
+    const bio = computeJumpBiomechanics({
+      flightTimeMs: 584,
+      bodyWeightKg: 100,
+      pushOffCm: 29
+    });
+    expect(bio).not.toBeNull();
+    expect(bio.heightCm).toBeCloseTo(41.8, 1);
+    expect(bio.takeoffVelocity).toBeCloseTo(2.86, 2);
+    expect(bio.meanVelocity).toBeCloseTo(1.43, 2);
+    expect(bio.impulse).toBeCloseTo(286.45, 1);
+    expect(bio.meanForceN).toBeCloseTo(2395.7, 0);
+    expect(bio.relativeForceNkg).toBeCloseTo(23.96, 1);
+    expect(bio.meanPowerWatts).toBeCloseTo(3431, -1);
+    expect(bio.relativePowerWkg).toBeCloseTo(34.31, 1);
+
+    // También funciona desde altura (cm) sin tiempo de vuelo guardado
+    const fromHeight = computeJumpBiomechanics({ heightCm: 41.8, bodyWeightKg: 100, pushOffCm: 29 });
+    expect(fromHeight.flightTimeMs).toBeGreaterThanOrEqual(583);
+    expect(fromHeight.flightTimeMs).toBeLessThanOrEqual(585);
   });
 
   it('retorna null si landing <= takeoff', () => {

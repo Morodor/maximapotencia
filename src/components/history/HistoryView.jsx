@@ -2,8 +2,9 @@ import React, { useState, useMemo } from 'react';
 import { useApp } from '../../context/AppContext';
 import { Filter, Download, Trash2, ArrowLeft, ArrowRight, Activity, HelpCircle, ChevronDown, ChevronUp, Camera, Edit3, X, Save, Layers } from 'lucide-react';
 import { parseLocalDate, toLocalISODate } from '../../utils/dateUtils';
-import { getExerciseVbtModel } from '../../utils/videoVbtEngine';
+import { getExerciseVbtModel, isVerticalJumpRecord } from '../../utils/videoVbtEngine';
 import { VbtTrajectoryModal } from '../power/VbtTrajectoryModal';
+import { JumpDetailModal, resolveJumpRecordBiomechanics } from '../power/JumpBiomechanicsCard';
 
 export const HistoryView = () => {
   const {
@@ -33,6 +34,7 @@ export const HistoryView = () => {
   const [exerciseFilter, setExerciseFilter] = useState('');
   const [showWellnessHelp, setShowWellnessHelp] = useState(false);
   const [trajectoryModalItem, setTrajectoryModalItem] = useState(null);
+  const [jumpDetailItem, setJumpDetailItem] = useState(null);
   const [editingRecord, setEditingRecord] = useState(null);
   const [editForm, setEditForm] = useState({});
   const [savingEdit, setSavingEdit] = useState(false);
@@ -114,20 +116,26 @@ export const HistoryView = () => {
         const model = getExerciseVbtModel(p.exercise);
         const isDlp = model.usesPeak;
         const primaryVel = isDlp ? (p.peakVelocity || p.velocity) : (p.meanVelocity || p.velocity);
+        const athObj = (athletes || []).find(a => a.id === p.userId) || null;
+        const jumpBio = isVerticalJumpRecord(p) ? resolveJumpRecordBiomechanics(p, athObj) : null;
         const parts = [];
         if (p.distance) parts.push(`${p.distance} cm`);
         if (p.load) parts.push(`${p.load} kg`);
-        if (primaryVel) parts.push(`${isDlp ? 'VP' : 'VMP'} ${primaryVel} m/s`);
+        if (primaryVel && !jumpBio) parts.push(`${isDlp ? 'VP' : 'VMP'} ${primaryVel} m/s`);
         if (p.romCm) parts.push(`ROM ${p.romCm} cm`);
+        const jumpSummary = jumpBio
+          ? `F: ${jumpBio.meanForceN} N (${jumpBio.relativeForceNkg} N/kg) · P: ${jumpBio.meanPowerWatts} W (${jumpBio.relativePowerWkg} W/kg) · Vd: ${jumpBio.takeoffVelocity} m/s · Imp: ${jumpBio.impulse} kg·m/s · Vuelo: ${jumpBio.flightTimeMs} ms`
+          : '';
         return {
           id: p.id,
           type: 'Potencia',
           exercise: p.exercise,
-          subtitle: p.comment || p.notes || p.category || '',
+          subtitle: jumpSummary || p.comment || p.notes || p.category || '',
           value: parts.join(' • ') || '-',
           userId: p.userId,
           date: parseLocalDate(p.date),
-          rawRecord: p
+          rawRecord: p,
+          jumpBio
         };
       }),
       ...cleanWellnessRecords
@@ -496,6 +504,17 @@ export const HistoryView = () => {
                     </td>
                     <td className="py-3.5 px-5 text-right">
                       <div className="inline-flex items-center justify-end gap-1.5">
+                        {r.jumpBio && (
+                          <button
+                            type="button"
+                            onClick={() => setJumpDetailItem({ record: r.rawRecord, athlete: (athletes || []).find(a => a.id === r.userId) || null })}
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/35 border border-emerald-500/40 text-emerald-300 text-[11px] font-bold transition-colors"
+                            title="Ver ficha biomecánica completa de salto"
+                          >
+                            <Activity className="w-3.5 h-3.5" />
+                            <span className="hidden sm:inline">Ficha</span>
+                          </button>
+                        )}
                         {Array.isArray(r.rawRecord?.trajectorySnapshots) && r.rawRecord.trajectorySnapshots.length > 0 && (
                           <button
                             type="button"
@@ -565,6 +584,14 @@ export const HistoryView = () => {
           record={trajectoryModalItem.record}
           athleteName={trajectoryModalItem.athleteName}
           onClose={() => setTrajectoryModalItem(null)}
+        />
+      )}
+
+      {jumpDetailItem && (
+        <JumpDetailModal
+          record={jumpDetailItem.record}
+          athlete={jumpDetailItem.athlete}
+          onClose={() => setJumpDetailItem(null)}
         />
       )}
 

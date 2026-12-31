@@ -1,12 +1,13 @@
 import React, { useState, useEffect } from 'react';
 import { useApp } from '../../context/AppContext';
-import { Zap, Save, Trash2, Award, Camera, Edit3, History, ArrowRight, Sparkles, ArrowUpRight, User } from 'lucide-react';
+import { Zap, Save, Trash2, Award, Camera, Edit3, History, ArrowRight, Sparkles, ArrowUpRight, User, Activity } from 'lucide-react';
 import { getVelocityZone } from '../../utils/vbtAnalysis';
-import { getExerciseVbtModel } from '../../utils/videoVbtEngine';
+import { getExerciseVbtModel, computeJumpBiomechanics, isVerticalJumpRecord } from '../../utils/videoVbtEngine';
 import { BarbellCameraTracker } from './BarbellCameraTracker';
 import { SpeedTrackerModal } from './SpeedTrackerModal';
 import { JumpAssessmentPanel } from './JumpAssessmentPanel';
 import { VbtTrajectoryModal } from './VbtTrajectoryModal';
+import { JumpDetailModal, resolveJumpRecordBiomechanics } from './JumpBiomechanicsCard';
 import { ExerciseSearchSelect } from '../common/ExerciseSearchSelect';
 
 export const PowerView = () => {
@@ -32,6 +33,18 @@ export const PowerView = () => {
   const [rightTab, setRightTab] = useState('history'); // 'history' | 'jumps' | 'camera'
   const [mobileTab, setMobileTab] = useState('register'); // 'register' | 'jumps' | 'history' | 'camera'
 
+  // Leer acceso directo desde el menú móvil (Video VBT o Perfil Saltos)
+  useEffect(() => {
+    try {
+      const target = sessionStorage.getItem('mp_power_initial_tab');
+      if (target === 'camera' || target === 'jumps' || target === 'history') {
+        setRightTab(target);
+        setMobileTab(target);
+        sessionStorage.removeItem('mp_power_initial_tab');
+      }
+    } catch {}
+  }, []);
+
   // Estados de Registro Manual
   const [selectedAthlete, setSelectedAthlete] = useState('');
 
@@ -47,9 +60,10 @@ export const PowerView = () => {
   const [velocity, setVelocity] = useState('');
   const [date, setDate] = useState(new Date().toISOString().split('T')[0]);
 
-  // Modal Suite Speed Tracker y Modal Trayectoria VBT (3 capturas)
+  // Modal Suite Speed Tracker, Trayectoria VBT y Ficha Biomecánica de Salto
   const [isSpeedTrackerModalOpen, setIsSpeedTrackerModalOpen] = useState(false);
   const [trajectoryModalRecord, setTrajectoryModalRecord] = useState(null);
+  const [jumpDetailRecord, setJumpDetailRecord] = useState(null);
 
   // Todos los ejercicios disponibles (el modal permite filtrar por categoría y buscar)
   const allPowerExercises = Object.values(exercises || {})
@@ -73,13 +87,39 @@ export const PowerView = () => {
     if (!selectedAthlete || !selectedExercise) return;
 
     const parsedVel = velocity ? parseFloat(velocity) : null;
+    const parsedDist = distance ? parseFloat(distance) : null;
+    const athObj = (athletes || []).find(a => a.id === selectedAthlete) || null;
+    const jumpBio = (parsedDist && parsedDist > 0 && isVerticalJumpRecord(selectedExercise))
+      ? computeJumpBiomechanics({
+          heightCm: parsedDist,
+          bodyWeightKg: Number(athObj?.weight) || 75,
+          heightBodyCm: Number(athObj?.height) || null
+        })
+      : null;
+
     const payload = {
       userId: selectedAthlete,
       exercise: selectedExercise,
       category: selectedCategory,
-      distance: distance ? parseFloat(distance) : null,
+      distance: parsedDist,
       load: load ? parseFloat(load) : null,
       velocity: parsedVel,
+      ...(jumpBio
+        ? {
+            recordType: 'jump',
+            jumpHeightCm: jumpBio.heightCm,
+            flightTimeMs: jumpBio.flightTimeMs,
+            meanForceN: jumpBio.meanForceN,
+            relativeForceNkg: jumpBio.relativeForceNkg,
+            meanPowerWatts: jumpBio.meanPowerWatts,
+            relativePowerWkg: jumpBio.relativePowerWkg,
+            meanVelocity: jumpBio.meanVelocity,
+            takeoffVelocity: jumpBio.takeoffVelocity,
+            impulse: jumpBio.impulse,
+            peakPowerWatts: jumpBio.peakPowerWatts,
+            bodyWeightKg: jumpBio.bodyWeightKg
+          }
+        : {}),
       ...(parsedVel != null
         ? isSelectedDlp
           ? { peakVelocity: parsedVel, velocityMetric: 'VP' }
@@ -397,57 +437,92 @@ export const PowerView = () => {
                     ? (p.peakVelocity || p.velocity)
                     : (p.meanVelocity || p.velocity);
                   const secondaryVel = isDlpRec ? p.meanVelocity : p.peakVelocity;
+                  const athObj = (athletes || []).find(a => a.id === p.userId) || null;
+                  const jumpBio = isVerticalJumpRecord(p) ? resolveJumpRecordBiomechanics(p, athObj) : null;
                   const metrics = [];
                   if (p.distance) metrics.push(`${p.distance} cm`);
                   if (p.load) metrics.push(`${p.load} kg`);
-                  if (primaryVel) metrics.push(`${isDlpRec ? 'VP' : 'VMP'} ${primaryVel} m/s`);
+                  if (primaryVel && !jumpBio) metrics.push(`${isDlpRec ? 'VP' : 'VMP'} ${primaryVel} m/s`);
 
                   return (
                     <div
                       key={p.id}
-                      className="bg-slate-800/60 border border-slate-700/50 p-3.5 rounded-xl flex items-center justify-between gap-3 hover:bg-slate-800 transition-colors"
+                      className="bg-slate-800/60 border border-slate-700/50 p-3.5 rounded-xl space-y-2 hover:bg-slate-800 transition-colors"
                     >
-                      <div className="min-w-0">
-                        <p className="text-sm font-bold text-white truncate">{p.exercise}</p>
-                        <p className="text-xs text-slate-400">{getAthleteName(p.userId)}</p>
-                        <p className="text-[11px] text-slate-500 mt-0.5">
-                          {p.date?.toDate ? p.date.toDate().toLocaleDateString('es-ES') : p.date}
-                          {p.category ? ` · ${p.category}` : ''}
-                          {secondaryVel && Number(secondaryVel) !== Number(primaryVel)
-                            ? ` · ${isDlpRec ? `VMP ${secondaryVel}` : `VP ${secondaryVel}`} m/s`
-                            : ''}
-                        </p>
-                        {p.comment && (
-                          <p className="text-[11px] text-sky-300/90 mt-1 line-clamp-1 italic">
-                            “{p.comment}”
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="text-sm font-bold text-white truncate">{p.exercise}</p>
+                          <p className="text-xs text-slate-400">{getAthleteName(p.userId)}</p>
+                          <p className="text-[11px] text-slate-500 mt-0.5">
+                            {p.date?.toDate ? p.date.toDate().toLocaleDateString('es-ES') : p.date}
+                            {p.category ? ` · ${p.category}` : ''}
+                            {!jumpBio && secondaryVel && Number(secondaryVel) !== Number(primaryVel)
+                              ? ` · ${isDlpRec ? `VMP ${secondaryVel}` : `VP ${secondaryVel}`} m/s`
+                              : ''}
                           </p>
-                        )}
+                          {p.comment && (
+                            <p className="text-[11px] text-sky-300/90 mt-1 line-clamp-1 italic">
+                              “{p.comment}”
+                            </p>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                          <span className="text-xs sm:text-sm font-bold font-mono text-amber-400">
+                            {metrics.join(' • ') || '--'}
+                          </span>
+                          {jumpBio && (
+                            <button
+                              type="button"
+                              onClick={() => setJumpDetailRecord(p)}
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/35 border border-emerald-500/40 text-emerald-300 text-[11px] font-bold transition-colors"
+                              title="Ver ficha biomecánica completa (Fuerza, Potencia, Velocidad, Impulso, Vuelo)"
+                            >
+                              <Activity className="w-3.5 h-3.5" />
+                              <span className="hidden sm:inline">Ficha</span>
+                            </button>
+                          )}
+                          {Array.isArray(p.trajectorySnapshots) && p.trajectorySnapshots.length > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => setTrajectoryModalRecord(p)}
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-sky-600/20 hover:bg-sky-600/35 border border-sky-500/40 text-sky-300 text-[11px] font-bold transition-colors"
+                              title="Ver 3 fotos de trayectoria y comentario"
+                            >
+                              <Camera className="w-3.5 h-3.5" />
+                              <span className="hidden sm:inline">Trayectoria</span>
+                            </button>
+                          )}
+                          {canEditRecord(p.userId) && (
+                            <button
+                              onClick={() => deletePowerRecord(p.id)}
+                              className="p-1.5 text-slate-500 hover:text-red-400 hover:bg-slate-700/50 rounded-lg transition-colors"
+                              title="Eliminar"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          )}
+                        </div>
                       </div>
-                      <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-                        <span className="text-xs sm:text-sm font-bold font-mono text-amber-400">
-                          {metrics.join(' • ') || '--'}
-                        </span>
-                        {Array.isArray(p.trajectorySnapshots) && p.trajectorySnapshots.length > 0 && (
-                          <button
-                            type="button"
-                            onClick={() => setTrajectoryModalRecord(p)}
-                            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-sky-600/20 hover:bg-sky-600/35 border border-sky-500/40 text-sky-300 text-[11px] font-bold transition-colors"
-                            title="Ver 3 fotos de trayectoria y comentario"
-                          >
-                            <Camera className="w-3.5 h-3.5" />
-                            <span className="hidden sm:inline">Trayectoria</span>
-                          </button>
-                        )}
-                        {canEditRecord(p.userId) && (
-                          <button
-                            onClick={() => deletePowerRecord(p.id)}
-                            className="p-1.5 text-slate-500 hover:text-red-400 hover:bg-slate-700/50 rounded-lg transition-colors"
-                            title="Eliminar"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        )}
-                      </div>
+
+                      {jumpBio && (
+                        <div className="flex flex-wrap gap-1.5 pt-1.5 border-t border-slate-700/50 text-[10px] font-mono">
+                          <span className="px-2 py-0.5 rounded bg-rose-500/10 border border-rose-500/25 text-rose-300">
+                            F: {jumpBio.meanForceN} N ({jumpBio.relativeForceNkg} N/kg)
+                          </span>
+                          <span className="px-2 py-0.5 rounded bg-amber-500/10 border border-amber-500/25 text-amber-300">
+                            P: {jumpBio.meanPowerWatts} W ({jumpBio.relativePowerWkg} W/kg)
+                          </span>
+                          <span className="px-2 py-0.5 rounded bg-sky-500/10 border border-sky-500/25 text-sky-300">
+                            V: {jumpBio.meanVelocity} / Vd: {jumpBio.takeoffVelocity} m/s
+                          </span>
+                          <span className="px-2 py-0.5 rounded bg-emerald-500/10 border border-emerald-500/25 text-emerald-300">
+                            Imp: {jumpBio.impulse} kg·m/s
+                          </span>
+                          <span className="px-2 py-0.5 rounded bg-purple-500/10 border border-purple-500/25 text-purple-300">
+                            Vuelo: {jumpBio.flightTimeMs} ms
+                          </span>
+                        </div>
+                      )}
                     </div>
                   );
                 })
@@ -497,6 +572,15 @@ export const PowerView = () => {
           record={trajectoryModalRecord}
           athleteName={getAthleteName(trajectoryModalRecord.userId)}
           onClose={() => setTrajectoryModalRecord(null)}
+        />
+      )}
+
+      {/* Modal de Ficha Biomecánica Completa de Salto */}
+      {jumpDetailRecord && (
+        <JumpDetailModal
+          record={jumpDetailRecord}
+          athlete={(athletes || []).find(a => a.id === jumpDetailRecord.userId) || null}
+          onClose={() => setJumpDetailRecord(null)}
         />
       )}
       </div>

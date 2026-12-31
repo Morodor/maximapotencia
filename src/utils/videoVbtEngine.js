@@ -597,9 +597,113 @@ export function analyzeBarbellTrajectory(points, metersPerPixel, exerciseName = 
   };
 }
 
+const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+
+/**
+ * Detecta si un ejercicio o registro corresponde a un salto vertical medible por biomecánica de vuelo.
+ */
+export function isVerticalJumpRecord(recordOrName) {
+  if (!recordOrName) return false;
+  if (typeof recordOrName === 'object') {
+    if (recordOrName.recordType === 'jump' && !/longitudinal|broad/i.test(recordOrName.exercise || '')) {
+      return Boolean(Number(recordOrName.jumpHeightCm || recordOrName.distance) > 0);
+    }
+    const name = String(recordOrName.exercise || '');
+    const cat = String(recordOrName.category || '');
+    const h = Number(recordOrName.jumpHeightCm || recordOrName.distance || 0);
+    if (h <= 0 || h > 160) return false;
+    if (/longitudinal|broad|alcance|reach/i.test(name)) return false;
+    return /salto|jump|cmj|sj|abalakov|drop jump|contramovimiento|remache|bloqueo/i.test(`${name} ${cat}`);
+  }
+  const s = String(recordOrName);
+  if (/longitudinal|broad|alcance|reach/i.test(s)) return false;
+  return /salto|jump|cmj|sj|abalakov|drop jump|contramovimiento|remache|bloqueo/i.test(s);
+}
+
+/**
+ * Calcula el perfil biomecánico completo de un salto vertical (Samozino et al., 2008 + Sayers, 1999):
+ * Altura, Tiempo de vuelo, Fuerza (N y N/kg), Potencia media (W y W/kg), Potencia pico Sayers,
+ * Velocidad media, Velocidad de despegue, Impulso (kg·m/s) y RSI (si hay tiempo de contacto).
+ * Acepta flightTimeMs (desde video) o heightCm (desde registro manual o historial).
+ */
+export function computeJumpBiomechanics({
+  heightCm = null,
+  flightTimeMs = null,
+  bodyWeightKg = 75,
+  heightBodyCm = null,
+  pushOffCm = null,
+  contactTimeMs = null
+} = {}) {
+  const bw = Number(bodyWeightKg) > 0 ? Number(bodyWeightKg) : 75;
+
+  let flightSec = Number(flightTimeMs) > 0 ? Number(flightTimeMs) / 1000 : 0;
+  let hMeters = Number(heightCm) > 0 ? Number(heightCm) / 100 : 0;
+
+  if (flightSec > 0) {
+    const tApex = flightSec / 2.0;
+    hMeters = 0.5 * GRAVITY * tApex * tApex;
+  } else if (hMeters > 0) {
+    flightSec = Math.sqrt((8 * hMeters) / GRAVITY);
+  } else {
+    return null;
+  }
+
+  const finalHeightCm = Math.round(hMeters * 1000) / 10;
+  const finalFlightMs = Math.round(flightSec * 1000);
+
+  // Cinemática de despegue
+  const takeoffVelocity = (GRAVITY * flightSec) / 2.0; // m/s
+  const meanVelocity = takeoffVelocity / 2.0; // m/s
+  const impulse = bw * takeoffVelocity; // kg·m/s (N·s)
+
+  // Distancia de empuje h_po (Samozino et al., 2008)
+  const hPo = Number(pushOffCm) > 0
+    ? Number(pushOffCm) / 100
+    : (Number(heightBodyCm) > 100
+        ? Math.max(0.22, Math.min(0.45, Number(heightBodyCm) * 0.0017))
+        : 0.29);
+
+  // Fuerza y Potencia media (Samozino)
+  const meanForceN = bw * GRAVITY * (hMeters / hPo + 1);
+  const relativeForceNkg = meanForceN / bw;
+  const meanPowerWatts = meanForceN * meanVelocity;
+  const relativePowerWkg = meanPowerWatts / bw;
+
+  // Potencia pico estimada (Sayers et al., 1999)
+  const peakPowerWatts = Math.max(0, Math.round(60.7 * finalHeightCm + 45.3 * bw - 2055));
+  const relativePower = Math.round((peakPowerWatts / bw) * 10) / 10;
+
+  // RSI si existe tiempo de contacto válido
+  let finalContactMs = null;
+  let rsi = null;
+  if (Number(contactTimeMs) >= 80 && Number(contactTimeMs) <= 700) {
+    finalContactMs = Math.round(Number(contactTimeMs));
+    rsi = round2(hMeters / (finalContactMs / 1000));
+  }
+
+  return {
+    heightCm: finalHeightCm,
+    heightMeters: hMeters,
+    flightTimeMs: finalFlightMs,
+    flightTimeSec: Math.round(flightSec * 1000) / 1000,
+    meanForceN: round2(meanForceN),
+    relativeForceNkg: round2(relativeForceNkg),
+    meanPowerWatts: round2(meanPowerWatts),
+    relativePowerWkg: round2(relativePowerWkg),
+    meanVelocity: round2(meanVelocity),
+    takeoffVelocity: round2(takeoffVelocity),
+    impulse: round2(impulse),
+    peakPowerWatts,
+    relativePower,
+    bodyWeightKg: bw,
+    contactTimeMs: finalContactMs,
+    rsi
+  };
+}
+
 /**
  * Calcula métricas biomecánicas de salto vertical desde timestamps de video (en segundos)
- * portado de VerticalJumpAnalyzer.kt (VBT Lab).
+ * portado de VerticalJumpAnalyzer.kt (VBT Lab) + perfil completo Samozino (My Jump 3).
  */
 export function calculateVideoJumpMetrics({
   takeoffSec,
@@ -607,6 +711,8 @@ export function calculateVideoJumpMetrics({
   contactStartSec = null,
   slowMoFactor = 1,
   bodyWeightKg = 75,
+  heightBodyCm = null,
+  pushOffCm = null,
   jumpType = 'CMJ'
 }) {
   if (takeoffSec == null || landingSec == null || landingSec <= takeoffSec) {
@@ -618,35 +724,24 @@ export function calculateVideoJumpMetrics({
     return { error: 'Tiempo de vuelo fuera de rango fisiológico (80 ms – 1350 ms). Revisa los cuadros o el factor Slow-Mo.' };
   }
 
-  const timeToApex = flightTimeSec / 2.0;
-  const heightMeters = 0.5 * GRAVITY * timeToApex * timeToApex;
-  const heightCm = Math.round(heightMeters * 1000) / 10;
-  const flightTimeMs = Math.round(flightTimeSec * 1000);
-
-  // Sayers et al. (1999)
-  const bw = Number(bodyWeightKg) > 0 ? Number(bodyWeightKg) : 75;
-  const peakPowerWatts = Math.max(0, Math.round(60.7 * heightCm + 45.3 * bw - 2055));
-  const relativePower = Math.round((peakPowerWatts / bw) * 10) / 10;
-
   let contactTimeMs = null;
-  let rsi = null;
   if (jumpType === 'DROP_JUMP' && contactStartSec != null && takeoffSec > contactStartSec) {
     const contactSec = (takeoffSec - contactStartSec) / safeSlowMo;
     if (contactSec >= 0.08 && contactSec <= 0.7) {
       contactTimeMs = Math.round(contactSec * 1000);
-      rsi = Math.round((heightMeters / contactSec) * 100) / 100;
     }
   }
 
+  const bio = computeJumpBiomechanics({
+    flightTimeMs: flightTimeSec * 1000,
+    bodyWeightKg,
+    heightBodyCm,
+    pushOffCm,
+    contactTimeMs
+  });
+
   return {
     jumpType,
-    heightCm,
-    heightMeters,
-    flightTimeMs,
-    flightTimeSec: Math.round(flightTimeSec * 1000) / 1000,
-    peakPowerWatts,
-    relativePower,
-    contactTimeMs,
-    rsi
+    ...bio
   };
 }
