@@ -42,7 +42,8 @@ export const DEFAULT_EXERCISES_DATA = {
     { name: 'Sentadilla con Salto (Jump Squat)', family: 'Potencia con Carga y Trineo', description: 'Sentadilla balística con barra o chaleco buscando máximo despegue vertical sin frenar la fase concéntrica.', requiresVelocity: true },
     { name: 'Sprints', family: 'Potencia con Carga y Trineo', description: 'Carreras de corta distancia a máxima velocidad para aceleración lineal (Linear Sprints 10m–30m).', requiresVelocity: true },
     { name: 'Lanzamiento de Balón Medicinal Hacia Arriba / Vertical (Vertical Med Ball Throw)', family: 'Lanzamientos (Balón / KB)', description: 'Lanzamiento explosivo vertical hacia arriba con triple extensión buscando máxima altura y velocidad de salida sin impacto de aterrizaje.', requiresVelocity: true },
-    { name: 'Subida al Cajón Explosiva (Explosive Step Up)', family: 'Potencia con Carga y Trineo', description: 'Impulso unilateral explosivo desde un pie apoyado en el cajón buscando despegue vertical de la cadera y rodilla libre.', requiresVelocity: true }
+    { name: 'Subida al Cajón Explosiva (Explosive Step Up)', family: 'Potencia con Carga y Trineo', description: 'Impulso unilateral explosivo desde un pie apoyado en el cajón buscando despegue vertical de la cadera y rodilla libre.', requiresVelocity: true },
+    { name: 'Subida al Cajón Rápida sin Salto (Fast Step-Up — Sin Impacto)', family: 'Potencia con Carga y Trineo', description: 'Subida unilateral explosiva a un cajón manteniendo el pie de apoyo firme y evitando impulsarse con la pierna trasera ni aterrizar con impacto articular.', requiresVelocity: true }
   ],
   'DLP (Derivados del Levantamiento Olímpico)': [
     // --- FAMILIA: ARRANQUE (SNATCH) ---
@@ -94,10 +95,10 @@ export const DEFAULT_EXERCISES_DATA = {
     {
       name: 'Arranque desde Bloques (Block Snatch)',
       family: 'Arranque (Snatch)',
-      startPos: 'Bloques (rodilla o medio muslo)',
+      startPos: 'Bloques / tacos (sobre rodilla o medio muslo)',
       catchPos: 'Sentadilla profunda',
-      keyDiff: 'A diferencia del Hang Snatch, la barra parte muerta sobre bloques (sin reflejo excéntrico previo), desarrollando aceleración concéntrica pura desde cero.',
-      description: 'Snatch con la barra apoyada en reposo sobre bloques a altura de rodillas o muslo, eliminando el primer tirón y el reflejo de estiramiento.',
+      keyDiff: 'A diferencia del Hang Snatch, la barra parte muerta sobre bloques o tacos (sin reflejo excéntrico previo), aislando la extensión explosiva y reduciendo el desgaste lumbar.',
+      description: 'Snatch desde tacos o bloques apoyados a altura de rodillas o muslo, eliminando el despegue desde el suelo y el reflejo de estiramiento.',
       requiresVelocity: true
     },
     {
@@ -267,10 +268,10 @@ export const DEFAULT_EXERCISES_DATA = {
     {
       name: 'Cargada de Potencia desde Bloques (Block Power Clean)',
       family: 'Cargada (Clean)',
-      startPos: 'Bloques (rodilla o medio muslo)',
+      startPos: 'Bloques / tacos (sobre rodilla o medio muslo)',
       catchPos: 'Sentadilla frontal parcial (> 90°)',
-      keyDiff: 'Salida muerta desde bloques + recepción parcial alta (>90°): máximo estímulo de fuerza explosiva concéntrica sin fatiga lumbar del primer tirón.',
-      description: 'Potencia explosiva vertical pura desde bloques estáticos recibiendo la barra por encima de la paralela.',
+      keyDiff: 'Salida muerta desde bloques o tacos + recepción parcial alta (>90°): máximo estímulo de fuerza explosiva concéntrica sin fatiga lumbar del primer tirón.',
+      description: 'Power Clean desde tacos o bloques estáticos recibiendo la barra en los hombros por encima de la paralela.',
       requiresVelocity: true
     },
     {
