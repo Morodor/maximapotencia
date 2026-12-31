@@ -78,7 +78,10 @@ public class ApkInstallerPlugin extends Plugin {
                     connection = (HttpURLConnection) url.openConnection();
                     connection.setConnectTimeout(15000);
                     connection.setReadTimeout(30000);
+                    connection.setUseCaches(false);
                     connection.setInstanceFollowRedirects(false);
+                    connection.setRequestProperty("Cache-Control", "no-cache, no-store, must-revalidate");
+                    connection.setRequestProperty("Pragma", "no-cache");
                     connection.setRequestProperty("User-Agent", "MaximaPotencia-Android-Updater");
                     connection.connect();
 
@@ -118,10 +121,17 @@ public class ApkInstallerPlugin extends Plugin {
                     outputDir.mkdirs();
                 }
 
-                File outputFile = new File(outputDir, "update.apk");
-                if (outputFile.exists()) {
-                    outputFile.delete();
+                // Limpiar APKs anteriores para evitar que Android reinstale un archivo en caché
+                File[] oldFiles = outputDir.listFiles();
+                if (oldFiles != null) {
+                    for (File f : oldFiles) {
+                        if (f.getName().startsWith("update") && f.getName().endsWith(".apk")) {
+                            f.delete();
+                        }
+                    }
                 }
+
+                File outputFile = new File(outputDir, "update_" + System.currentTimeMillis() + ".apk");
 
                 output = new FileOutputStream(outputFile);
 

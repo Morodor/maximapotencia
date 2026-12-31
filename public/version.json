@@ -1,8 +1,8 @@
 {
-  "latestVersion": "3.1.3",
-  "releaseDate": "2026-12-30",
-  "downloadUrl": "https://raw.githubusercontent.com/Morodor/maximapotencia/main/Maxima_Potencia.apk",
-  "apkUrl": "https://raw.githubusercontent.com/Morodor/maximapotencia/main/Maxima_Potencia.apk",
+  "latestVersion": "3.1.4",
+  "releaseDate": "2026-12-31",
+  "downloadUrl": "https://raw.githubusercontent.com/Morodor/maximapotencia/main/Maxima_Potencia.apk?v=3.1.4",
+  "apkUrl": "https://raw.githubusercontent.com/Morodor/maximapotencia/main/Maxima_Potencia.apk?v=3.1.4",
   "mandatory": false,
-  "releaseNotes": "• Nuevas notificaciones persistentes en la barra del teléfono (Android y Web) para nuevos PRs, logros, ascensos de rango y sesiones nuevas — permanecen visibles hasta que las tocas o descartas.\n• Panel en Ajustes para activar/pausar notificaciones del teléfono y enviar una notificación de prueba.\n• Incluye descarga directa HTTP 200 del APK, catálogo de 6 categorías con familias, Perfil Atleta unificado y Modo Entreno limpio."
+  "releaseNotes": "• Pesos específicos por atleta (kg) junto al %1RM en todos los tipos de bloque (Uniforme, Progresión y Máximo Diario), con cálculo automático desde levantamiento base en ejercicios derivados.\n• Pestañas móviles unificadas en 1RM y Potencia/VBT para acceder en 1 clic a Registro, Perfil Atleta y Registros.\n• Ranking en vivo integrado dentro de la vista simple del atleta.\n• Importador de PDF mejorado y nueva Plantilla Oficial Excel v3 (Uniforme, Progresión, MD, RPE y Catálogo actualizado con 8 ejercicios nuevos).\n• Instalador APK reforzado sin caché para asegurar siempre la instalación de la versión más reciente."
 }

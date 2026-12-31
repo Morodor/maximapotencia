@@ -1,13 +1,19 @@
 import { Browser } from '@capacitor/browser';
 import { Capacitor, registerPlugin } from '@capacitor/core';
 
-export const CURRENT_APP_VERSION = "3.1.3";
-export const APP_BUILD_DATE = "2026-12-30";
-export const DEFAULT_APK_URL = "https://raw.githubusercontent.com/Morodor/maximapotencia/main/Maxima_Potencia.apk";
+export const CURRENT_APP_VERSION = "3.1.4";
+export const APP_BUILD_DATE = "2026-12-31";
+export const DEFAULT_APK_URL = "https://raw.githubusercontent.com/Morodor/maximapotencia/main/Maxima_Potencia.apk?v=3.1.4";
+
+const withCacheBuster = (rawUrl) => {
+  if (!rawUrl) return rawUrl;
+  const sep = rawUrl.includes('?') ? '&' : '?';
+  return `${rawUrl}${sep}_t=${Date.now()}`;
+};
 
 export const triggerLatestApkDownload = () => {
   if (typeof window === 'undefined') return;
-  window.location.assign(DEFAULT_APK_URL);
+  window.location.assign(withCacheBuster(DEFAULT_APK_URL));
 };
 
 export const ApkInstaller = registerPlugin('ApkInstaller');
@@ -65,7 +71,7 @@ export const reloadWebApp = async () => {
  * y lanza automáticamente el instalador de Android sin pasar por Chrome.
  */
 export const startNativeUpdate = async (downloadUrl, onProgress, onError) => {
-  const url = downloadUrl || DEFAULT_APK_URL;
+  const url = withCacheBuster(downloadUrl || DEFAULT_APK_URL);
   if (!url) return false;
 
   if (Capacitor.isNativePlatform()) {
@@ -100,7 +106,7 @@ export const startNativeUpdate = async (downloadUrl, onProgress, onError) => {
  * Abre el enlace de descarga del APK en el navegador (fallback)
  */
 export const downloadAndInstallUpdate = async (downloadUrl) => {
-  const url = downloadUrl || DEFAULT_APK_URL;
+  const url = withCacheBuster(downloadUrl || DEFAULT_APK_URL);
   if (!url) return false;
 
   try {
