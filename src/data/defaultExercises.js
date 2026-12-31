@@ -375,6 +375,15 @@ export const DEFAULT_EXERCISES_DATA = {
       requiresVelocity: true
     },
     {
+      name: 'Impulso de Envión desde Rack (Jerk Drive)',
+      family: 'Envión / Empuje (Jerk & Press)',
+      startPos: 'Hombros (Front Rack) + dip vertical',
+      catchPos: 'Solo despegue de hombros (SIN extensión de brazos)',
+      keyDiff: 'A diferencia del Push Press y los Jerks, aquí NO empujas sobre la cabeza: sobrecargas exclusivamente el dip & drive vertical explosivo (100–120% 1RM de Jerk) para potenciar el despegue.',
+      description: 'Dip vertical controlado y extensión explosiva máxima de piernas y cadera despegando la barra de los hombros sin terminar el empuje de brazos.',
+      requiresVelocity: true
+    },
+    {
       name: 'Envión sin Impulso / Recepción Rápida (Tall Jerk)',
       family: 'Envión / Empuje (Jerk & Press)',
       startPos: 'Barra a altura de frente/ojos (SIN dip)',
@@ -514,10 +523,10 @@ export const DEFAULT_EXERCISES_DATA = {
     {
       name: 'Tirón Isométrico en Medio Muslo (IMTP)',
       family: 'Tirones (Pulls)',
-      startPos: 'Barra fija inamovible en medio muslo',
-      catchPos: 'Isométrico máximo (3–5 s)',
-      keyDiff: 'No hay desplazamiento de la barra: es el test estándar de laboratorio para medir fuerza máxima isométrica y tasa de desarrollo de fuerza (RFD).',
-      description: 'Tracción máxima isométrica contra barra fija en posición de segundo tirón (Isometric Mid-Thigh Pull). Estándar científico para evaluar fuerza pico y RFD.',
+      startPos: 'Barra fija inamovible en medio muslo (punto de contacto Clean)',
+      catchPos: 'Isométrico máximo contra rack (Overcoming Isometric, 3–5 s)',
+      keyDiff: 'No hay desplazamiento de la barra: es el Overcoming Isometric estándar de laboratorio en el punto de contacto del Clean para activar PAP, fuerza pico y RFD.',
+      description: 'Tracción máxima isométrica (Overcoming Isometric) contra barra fija en el punto de contacto de medio muslo / Clean. Estándar científico para fuerza pico, PAP y RFD.',
       requiresVelocity: false
     },
 
@@ -529,6 +538,15 @@ export const DEFAULT_EXERCISES_DATA = {
       catchPos: 'Hombros → Sobre la cabeza',
       keyDiff: 'Es el segundo movimiento oficial de competencia en halterofilia: encadena Cargada completa + Envión sobre la cabeza en la misma repetición.',
       description: 'El levantamiento olímpico clásico de dos tiempos: Cargada desde el suelo a hombros + Envión sobre la cabeza en la misma serie.',
+      requiresVelocity: true
+    },
+    {
+      name: 'Cargada de Potencia + Push Jerk (Power Clean + Push Jerk)',
+      family: 'Combinados',
+      startPos: 'Suelo o bloques',
+      catchPos: 'Recepción parcial (>90°) → Push Jerk',
+      keyDiff: 'Versión específica de transferencia al salto respecto al Clean & Jerk clásico: evita la sentadilla profunda y encadena Power Clean + Push Jerk a máxima velocidad.',
+      description: 'Complejo de transferencia explosiva combinando Cargada de Potencia (recepción alta) seguida inmediatamente de Push Jerk sobre la cabeza.',
       requiresVelocity: true
     }
   ],
@@ -545,6 +563,7 @@ export const DEFAULT_EXERCISES_DATA = {
     { name: 'Sentadilla Cossack (Cossack Squat)', family: 'Dominantes de Rodilla', description: 'Sentadilla lateral profunda desplazando el peso hacia una pierna mientras la contraria permanece extendida; desarrolla fuerza en plano frontal y movilidad de cadera.', requiresVelocity: false },
     { name: 'Sentadilla Dividida (Split Squat)', family: 'Dominantes de Rodilla', description: 'Sentadilla en posición estática de tijera (barra, mancuernas o kettlebells) desarrollando fuerza unilateral y control de rodilla.', requiresVelocity: true },
     { name: 'Sentadilla Española con Banda (Spanish Squat)', family: 'Dominantes de Rodilla', description: 'Sentadilla isométrica o isotónica con banda gruesa tras las rodillas y tibias verticales para carga analgésica y fortalecimiento del tendón rotuliano.', requiresVelocity: false },
+    { name: 'Sentadilla Isométrica Máxima contra Rack 90° (Overcoming Isometric Squat)', family: 'Dominantes de Rodilla', description: 'Empuje máximo isométrico de 3–5 s contra pines fijos del rack a 90° de rodilla para potenciación post-activación (PAP), pico neural y RFD sin fatiga excéntrica.', requiresVelocity: false },
     { name: 'Sentadilla Pistol a Una Pierna (Pistol Squat)', family: 'Dominantes de Rodilla', description: 'Sentadilla profunda unilateral con la pierna libre extendida al frente, exigiendo máxima fuerza relativa, control articular y movilidad de tobillo.', requiresVelocity: false },
     { name: 'Sentadilla Sissy (Sissy Squat)', family: 'Dominantes de Rodilla', description: 'Flexión profunda de rodillas manteniendo cadera extendida en línea con el tronco para sobrecarga excéntrica del recto femoral y cuádriceps.', requiresVelocity: false },
     { name: 'Sentadilla Zercher (Zercher Squat)', family: 'Dominantes de Rodilla', description: 'Sentadilla sosteniendo la barra en el pliegue de los codos, demandando gran fuerza de core, espalda alta y cuádriceps.', requiresVelocity: true },
@@ -744,7 +763,11 @@ export const DEFAULT_EXERCISES_DATA = {
     { name: 'YTWL Escapular en Banco Inclinado (Prone YTWL Scapular Raise)', family: 'Estabilidad de Hombro y Escápula', description: 'Secuencia de elevaciones escapulares tumbado prono para trapecio inferior/medio, serrato y salud postural del hombro.', requiresVelocity: false },
     { name: 'Band Pull-Apart (Estabilidad Escapular)', family: 'Estabilidad de Hombro y Escápula', description: 'Separación horizontal de banda elástica a la altura del pecho con brazos extendidos para activar romboides, trapecio medio y deltoides posterior.', requiresVelocity: false },
     { name: 'Aducción Isométrica con Balón (Adductor Squeeze ISO)', family: 'Anti-Rotación y Lateral', description: 'Compresión isométrica máxima de balón o espuma entre rodillas/tobillos en supino para prevención de pubalgias y dolor inguinal.', requiresVelocity: false },
-    { name: 'Curl Nórdico Inverso (Reverse Nordic Curl)', family: 'Movilidad y Activación', description: 'Inclinación controlada hacia atrás desde rodillas manteniendo cadera extendida para fuerza excéntrica y protección del recto femoral y tendón rotuliano.', requiresVelocity: false }
+    { name: 'Curl Nórdico Inverso (Reverse Nordic Curl)', family: 'Movilidad y Activación', description: 'Inclinación controlada hacia atrás desde rodillas manteniendo cadera extendida para fuerza excéntrica y protección del recto femoral y tendón rotuliano.', requiresVelocity: false },
+    { name: 'Sentadilla Isométrica en Pared (Wall Sit — Tendón Rotuliano)', family: 'Movilidad y Activación', description: 'Sostén isométrico de 35–45 s con espalda apoyada en pared (RPE 6–7) con efecto analgésico y carga controlada sobre el tendón rotuliano.', requiresVelocity: false },
+    { name: 'Movilidad de Cadera 90/90 (90/90 Hip Mobility)', family: 'Movilidad y Activación', description: 'Transiciones controladas sentado con ambas rodillas a 90° trabajando rotación interna y externa activa de cadera.', requiresVelocity: false },
+    { name: 'Dorsiflexión de Tobillo contra Pared (Knee-to-Wall)', family: 'Movilidad y Activación', description: 'Avance controlado de la rodilla hacia la pared manteniendo el talón apoyado para ganar rango de dorsiflexión de tobillo y absorber aterrizajes.', requiresVelocity: false },
+    { name: 'Open Books Torácicos (Thoracic Open Books)', family: 'Movilidad y Activación', description: 'Rotación torácica controlada en decúbito lateral abriendo el brazo superior hacia el suelo para movilidad de columna dorsal y salud del hombro rematador.', requiresVelocity: false }
   ],
   'Velocidad, Agilidad y Acondicionamiento': [
     // --- Velocidad Lineal y Aceleración ---
