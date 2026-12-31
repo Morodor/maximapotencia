@@ -1,8 +1,8 @@
 {
-  "latestVersion": "3.1.6",
+  "latestVersion": "3.1.7",
   "releaseDate": "2026-12-31",
-  "downloadUrl": "https://raw.githubusercontent.com/Morodor/maximapotencia/main/Maxima_Potencia.apk?v=3.1.6",
-  "apkUrl": "https://raw.githubusercontent.com/Morodor/maximapotencia/main/Maxima_Potencia.apk?v=3.1.6",
+  "downloadUrl": "https://raw.githubusercontent.com/Morodor/maximapotencia/main/Maxima_Potencia.apk?v=3.1.7",
+  "apkUrl": "https://raw.githubusercontent.com/Morodor/maximapotencia/main/Maxima_Potencia.apk?v=3.1.7",
   "mandatory": false,
-  "releaseNotes": "• Cámara móvil corregida en el módulo de Potencia/VBT: solicita permiso nativo de cámara en Android antes de abrir la vista previa, aplica fallback progresivo de resolución y ofrece respaldo directo con «Cámara Nativa».\n• Incluye alarma nativa del cronómetro con teléfono suspendido y notificación activa en la barra superior."
+  "releaseNotes": "• Ficha biomecánica completa de saltos (Samozino / My Jump 3) en el módulo de video, Registros e Historial: Altura, Fuerza (N y N/kg), Potencia (W y W/kg), Velocidad media y de despegue, Impulso y Tiempo de vuelo.\n• Grilla del menú móvil completada y simétrica con accesos directos a Video VBT, Perfil Saltos y Calculadora de Discos/%1RM.\n• Ingreso directo al Dashboard completo para Super Admin y Entrenadores sin parpadeo a vista de atleta.\n• Incluye cámara móvil corregida, alarma nativa del cronómetro en suspensión y notificación activa en barra superior."
 }
