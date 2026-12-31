@@ -98,3 +98,49 @@ export const sendSystemNotification = async ({ title, body, tag = 'mp_alert' }) 
 
   return { shown: false, reason: 'permission_required' };
 };
+
+/**
+ * Muestra la notificación persistente del cronómetro en la barra superior de Android
+ * y programa la alarma nativa exacta (AlarmManager.setAlarmClock) para que suene
+ * incluso si el teléfono está suspendido o con la pantalla bloqueada.
+ */
+export const startNativeTimerNotification = async ({
+  endTimeMs = 0,
+  startTimeMs = 0,
+  title = 'Cronómetro en curso',
+  body = 'Máxima Potencia',
+  alarmTitle = '¡Tiempo cumplido!',
+  alarmBody = 'Descanso finalizado. Toca para volver a Máxima Potencia.',
+  soundEnabled = true
+} = {}) => {
+  if (!Capacitor.isNativePlatform()) return { started: false, reason: 'web' };
+  try {
+    const res = await LocalNotify.startTimerNotification({
+      endTimeMs: Number(endTimeMs) || 0,
+      startTimeMs: Number(startTimeMs) || 0,
+      title: String(title),
+      body: String(body),
+      alarmTitle: String(alarmTitle),
+      alarmBody: String(alarmBody),
+      soundEnabled: Boolean(soundEnabled)
+    });
+    return { started: Boolean(res?.started), alarmScheduled: Boolean(res?.alarmScheduled) };
+  } catch (err) {
+    return { started: false, reason: err?.message || 'native_error' };
+  }
+};
+
+/**
+ * Detiene la notificación en curso de la barra superior y cancela la alarma nativa programada.
+ */
+export const stopNativeTimerNotification = async ({ clearAlarmNotification = false } = {}) => {
+  if (!Capacitor.isNativePlatform()) return { stopped: false, reason: 'web' };
+  try {
+    const res = await LocalNotify.stopTimerNotification({
+      clearAlarmNotification: Boolean(clearAlarmNotification)
+    });
+    return { stopped: Boolean(res?.stopped) };
+  } catch (err) {
+    return { stopped: false, reason: err?.message || 'native_error' };
+  }
+};

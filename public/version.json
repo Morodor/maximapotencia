@@ -1,8 +1,8 @@
 {
-  "latestVersion": "3.1.4",
+  "latestVersion": "3.1.5",
   "releaseDate": "2026-12-31",
-  "downloadUrl": "https://raw.githubusercontent.com/Morodor/maximapotencia/main/Maxima_Potencia.apk?v=3.1.4",
-  "apkUrl": "https://raw.githubusercontent.com/Morodor/maximapotencia/main/Maxima_Potencia.apk?v=3.1.4",
+  "downloadUrl": "https://raw.githubusercontent.com/Morodor/maximapotencia/main/Maxima_Potencia.apk?v=3.1.5",
+  "apkUrl": "https://raw.githubusercontent.com/Morodor/maximapotencia/main/Maxima_Potencia.apk?v=3.1.5",
   "mandatory": false,
-  "releaseNotes": "• Pesos específicos por atleta (kg) junto al %1RM en todos los tipos de bloque (Uniforme, Progresión y Máximo Diario), con cálculo automático desde levantamiento base en ejercicios derivados.\n• Pestañas móviles unificadas en 1RM y Potencia/VBT para acceder en 1 clic a Registro, Perfil Atleta y Registros.\n• Ranking en vivo integrado dentro de la vista simple del atleta.\n• Importador de PDF mejorado y nueva Plantilla Oficial Excel v3 (Uniforme, Progresión, MD, RPE y Catálogo actualizado con 8 ejercicios nuevos).\n• Instalador APK reforzado sin caché para asegurar siempre la instalación de la versión más reciente."
+  "releaseNotes": "• Alarma nativa Android del cronómetro (AlarmManager + WakeLock): ahora suena y vibra puntualmente incluso con el teléfono bloqueado o suspendido.\n• Notificación activa en la barra superior del teléfono mientras corre el cronómetro (Descanso, EMOM, Tabata y Crono) con cuenta regresiva en vivo.\n• Incluye pesos específicos por atleta en todos los bloques de sesión, pestañas móviles en 1RM y Potencia/VBT e instalador APK sin caché."
 }

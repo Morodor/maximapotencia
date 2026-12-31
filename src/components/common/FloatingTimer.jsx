@@ -21,6 +21,10 @@ import {
   hapticTap,
   hapticAlert
 } from '../../utils/feedback';
+import {
+  startNativeTimerNotification,
+  stopNativeTimerNotification
+} from '../../utils/systemNotifications';
 
 const MODES = [
   { id: 'rest', label: 'Descanso', icon: Timer },
@@ -116,12 +120,82 @@ export const FloatingTimer = () => {
     try { localStorage.setItem('mp_timer_volume', String(volumeBoost)); } catch {}
   }, [volumeBoost]);
 
+  const syncNativeTimer = useCallback((opts = {}) => {
+    const st = stateRef.current;
+    const activeMode = opts.mode || st.mode;
+    const activeSound = opts.soundEnabled !== undefined ? opts.soundEnabled : st.soundEnabled;
+
+    if (activeMode === 'stopwatch') {
+      const baseStart = opts.startTimeMs || (
+        stopwatchStartRef.current != null
+          ? stopwatchStartRef.current - stopwatchAccumRef.current
+          : Date.now()
+      );
+      startNativeTimerNotification({
+        endTimeMs: 0,
+        startTimeMs: baseStart,
+        title: 'Cronómetro activo',
+        body: 'Contando tiempo — Máxima Potencia',
+        soundEnabled: activeSound
+      });
+      return;
+    }
+
+    const targetEnd = opts.endTimeMs || phaseEndTimeRef.current || 0;
+    if (targetEnd <= Date.now()) return;
+
+    let title = 'Descanso en curso';
+    let body = 'Máxima Potencia · Toca para abrir';
+    let alarmTitle = '¡Descanso finalizado!';
+    let alarmBody = 'Listo para la siguiente serie. Toca para volver a Máxima Potencia.';
+
+    if (activeMode === 'emom') {
+      const r = opts.emomRound ?? st.emomRound;
+      const tot = opts.emomTotalRounds ?? st.emomTotalRounds;
+      title = `EMOM · Ronda ${r}/${tot}`;
+      body = 'Cronómetro en curso — Máxima Potencia';
+      alarmTitle = r < tot ? `EMOM · Ronda ${r} completada` : '¡EMOM completado!';
+      alarmBody = r < tot ? `Comienza ronda ${r + 1} de ${tot}.` : 'Todas las rondas finalizadas.';
+    } else if (activeMode === 'tabata') {
+      const r = opts.tabataRound ?? st.tabataRound;
+      const tot = opts.tabataTotalRounds ?? st.tabataTotalRounds;
+      const ph = opts.tabataPhase ?? st.tabataPhase;
+      title = `Tabata · ${ph === 'work' ? 'TRABAJO' : 'DESCANSO'} (R${r}/${tot})`;
+      body = 'Cronómetro en curso — Máxima Potencia';
+      alarmTitle = ph === 'work' ? `Tabata · Fin trabajo (R${r}/${tot})` : `Tabata · Fin descanso (R${r}/${tot})`;
+      alarmBody = 'Toca para volver al cronómetro de Máxima Potencia.';
+    }
+
+    startNativeTimerNotification({
+      endTimeMs: targetEnd,
+      startTimeMs: 0,
+      title,
+      body,
+      alarmTitle,
+      alarmBody,
+      soundEnabled: activeSound
+    });
+  }, []);
+
   const stopAll = useCallback(() => {
     phaseEndTimeRef.current = null;
     stopwatchStartRef.current = null;
     lastBeepSecRef.current = null;
     setIsRunning(false);
+    stopNativeTimerNotification({ clearAlarmNotification: true });
   }, []);
+
+  useEffect(() => {
+    return () => {
+      stopNativeTimerNotification({ clearAlarmNotification: false });
+    };
+  }, []);
+
+  // Si el usuario activa/silencia el sonido con el cronómetro corriendo, actualizar la alarma nativa
+  useEffect(() => {
+    if (!isRunning) return;
+    syncNativeTimer({ soundEnabled });
+  }, [soundEnabled, isRunning, syncNativeTimer]);
 
   const switchMode = (nextMode) => {
     hapticTap();
@@ -170,32 +244,41 @@ export const FloatingTimer = () => {
 
     // La fase actual llegó a 0
     lastBeepSecRef.current = null;
+    const alreadyFiredInBackground = remMs <= -1500;
 
     if (st.mode === 'rest') {
       phaseEndTimeRef.current = null;
       setSecondsLeft(0);
       setIsRunning(false);
       setJustFinished(true);
-      if (st.soundEnabled) playTimerSound(st.soundTheme, 'finish', st.volumeBoost);
-      hapticAlert();
+      if (!alreadyFiredInBackground) {
+        stopNativeTimerNotification({ clearAlarmNotification: false });
+        if (st.soundEnabled) playTimerSound(st.soundTheme, 'finish', st.volumeBoost);
+        hapticAlert();
+      }
       return;
     }
 
     if (st.mode === 'emom') {
       if (st.emomRound < st.emomTotalRounds) {
         const nextR = st.emomRound + 1;
+        const nextEnd = now + st.emomInterval * 1000;
         setEmomRound(nextR);
         setSecondsLeft(st.emomInterval);
-        phaseEndTimeRef.current = now + st.emomInterval * 1000;
-        if (st.soundEnabled) playTimerSound(st.soundTheme, 'round', st.volumeBoost);
+        phaseEndTimeRef.current = nextEnd;
+        syncNativeTimer({ mode: 'emom', endTimeMs: nextEnd, emomRound: nextR });
+        if (!alreadyFiredInBackground && st.soundEnabled) playTimerSound(st.soundTheme, 'round', st.volumeBoost);
         hapticTap();
       } else {
         phaseEndTimeRef.current = null;
         setSecondsLeft(0);
         setIsRunning(false);
         setJustFinished(true);
-        if (st.soundEnabled) playTimerSound(st.soundTheme, 'finish', st.volumeBoost);
-        hapticAlert();
+        if (!alreadyFiredInBackground) {
+          stopNativeTimerNotification({ clearAlarmNotification: false });
+          if (st.soundEnabled) playTimerSound(st.soundTheme, 'finish', st.volumeBoost);
+          hapticAlert();
+        }
       }
       return;
     }
@@ -203,44 +286,58 @@ export const FloatingTimer = () => {
     if (st.mode === 'tabata') {
       if (st.tabataPhase === 'work') {
         if (st.tabataRest > 0) {
+          const nextEnd = now + st.tabataRest * 1000;
           setTabataPhase('rest');
           setSecondsLeft(st.tabataRest);
-          phaseEndTimeRef.current = now + st.tabataRest * 1000;
-          if (st.soundEnabled) playTimerSound(st.soundTheme, 'rest_start', st.volumeBoost);
+          phaseEndTimeRef.current = nextEnd;
+          syncNativeTimer({ mode: 'tabata', endTimeMs: nextEnd, tabataPhase: 'rest', tabataRound: st.tabataRound });
+          if (!alreadyFiredInBackground && st.soundEnabled) playTimerSound(st.soundTheme, 'rest_start', st.volumeBoost);
           hapticTap();
         } else if (st.tabataRound < st.tabataTotalRounds) {
-          setTabataRound(st.tabataRound + 1);
+          const nextR = st.tabataRound + 1;
+          const nextEnd = now + st.tabataWork * 1000;
+          setTabataRound(nextR);
           setSecondsLeft(st.tabataWork);
-          phaseEndTimeRef.current = now + st.tabataWork * 1000;
-          if (st.soundEnabled) playTimerSound(st.soundTheme, 'work_start', st.volumeBoost);
+          phaseEndTimeRef.current = nextEnd;
+          syncNativeTimer({ mode: 'tabata', endTimeMs: nextEnd, tabataPhase: 'work', tabataRound: nextR });
+          if (!alreadyFiredInBackground && st.soundEnabled) playTimerSound(st.soundTheme, 'work_start', st.volumeBoost);
         } else {
           phaseEndTimeRef.current = null;
           setSecondsLeft(0);
           setIsRunning(false);
           setJustFinished(true);
-          if (st.soundEnabled) playTimerSound(st.soundTheme, 'finish', st.volumeBoost);
-          hapticAlert();
+          if (!alreadyFiredInBackground) {
+            stopNativeTimerNotification({ clearAlarmNotification: false });
+            if (st.soundEnabled) playTimerSound(st.soundTheme, 'finish', st.volumeBoost);
+            hapticAlert();
+          }
         }
       } else {
         // Terminó descanso -> siguiente ronda de trabajo o fin
         if (st.tabataRound < st.tabataTotalRounds) {
-          setTabataRound(st.tabataRound + 1);
+          const nextR = st.tabataRound + 1;
+          const nextEnd = now + st.tabataWork * 1000;
+          setTabataRound(nextR);
           setTabataPhase('work');
           setSecondsLeft(st.tabataWork);
-          phaseEndTimeRef.current = now + st.tabataWork * 1000;
-          if (st.soundEnabled) playTimerSound(st.soundTheme, 'work_start', st.volumeBoost);
+          phaseEndTimeRef.current = nextEnd;
+          syncNativeTimer({ mode: 'tabata', endTimeMs: nextEnd, tabataPhase: 'work', tabataRound: nextR });
+          if (!alreadyFiredInBackground && st.soundEnabled) playTimerSound(st.soundTheme, 'work_start', st.volumeBoost);
           hapticTap();
         } else {
           phaseEndTimeRef.current = null;
           setSecondsLeft(0);
           setIsRunning(false);
           setJustFinished(true);
-          if (st.soundEnabled) playTimerSound(st.soundTheme, 'finish', st.volumeBoost);
-          hapticAlert();
+          if (!alreadyFiredInBackground) {
+            stopNativeTimerNotification({ clearAlarmNotification: false });
+            if (st.soundEnabled) playTimerSound(st.soundTheme, 'finish', st.volumeBoost);
+            hapticAlert();
+          }
         }
       }
     }
-  }, []);
+  }, [syncNativeTimer]);
 
   useEffect(() => {
     if (!isRunning) return;
@@ -266,14 +363,16 @@ export const FloatingTimer = () => {
 
   const startPreset = (secs) => {
     hapticTap();
+    const endMs = Date.now() + secs * 1000;
     setMode('rest');
     setInitialSeconds(secs);
     setSecondsLeft(secs);
-    phaseEndTimeRef.current = Date.now() + secs * 1000;
+    phaseEndTimeRef.current = endMs;
     lastBeepSecRef.current = null;
     setJustFinished(false);
     setIsRunning(true);
     setIsMinimized(true);
+    syncNativeTimer({ mode: 'rest', endTimeMs: endMs });
   };
 
   const toggleRun = () => {
@@ -286,9 +385,12 @@ export const FloatingTimer = () => {
           stopwatchStartRef.current = null;
         }
         setIsRunning(false);
+        stopNativeTimerNotification({ clearAlarmNotification: true });
       } else {
-        stopwatchStartRef.current = Date.now();
+        const now = Date.now();
+        stopwatchStartRef.current = now;
         setIsRunning(true);
+        syncNativeTimer({ mode: 'stopwatch', startTimeMs: now - stopwatchAccumRef.current });
       }
       return;
     }
@@ -300,25 +402,40 @@ export const FloatingTimer = () => {
       }
       phaseEndTimeRef.current = null;
       setIsRunning(false);
+      stopNativeTimerNotification({ clearAlarmNotification: true });
     } else {
       let startSecs = secondsLeft;
+      let nextEmomR = emomRound;
+      let nextTabR = tabataRound;
+      let nextTabPh = tabataPhase;
       if (secondsLeft === 0 || justFinished) {
         setJustFinished(false);
         if (mode === 'rest') {
           startSecs = initialSeconds;
         } else if (mode === 'emom') {
+          nextEmomR = 1;
           setEmomRound(1);
           startSecs = emomInterval;
         } else if (mode === 'tabata') {
+          nextTabR = 1;
+          nextTabPh = 'work';
           setTabataRound(1);
           setTabataPhase('work');
           startSecs = tabataWork;
         }
         setSecondsLeft(startSecs);
       }
-      phaseEndTimeRef.current = Date.now() + startSecs * 1000;
+      const endMs = Date.now() + startSecs * 1000;
+      phaseEndTimeRef.current = endMs;
       lastBeepSecRef.current = null;
       setIsRunning(true);
+      syncNativeTimer({
+        mode,
+        endTimeMs: endMs,
+        emomRound: nextEmomR,
+        tabataRound: nextTabR,
+        tabataPhase: nextTabPh
+      });
       if (soundEnabled && (mode === 'emom' || mode === 'tabata')) {
         playTimerSound(soundTheme, 'work_start', volumeBoost);
       }
@@ -350,9 +467,11 @@ export const FloatingTimer = () => {
     if (isRunning && phaseEndTimeRef.current) {
       const currentRem = Math.max(0, Math.ceil((phaseEndTimeRef.current - Date.now()) / 1000));
       const nextRem = Math.max(5, currentRem + delta);
-      phaseEndTimeRef.current = Date.now() + nextRem * 1000;
+      const nextEnd = Date.now() + nextRem * 1000;
+      phaseEndTimeRef.current = nextEnd;
       setSecondsLeft(nextRem);
       if (mode === 'rest') setInitialSeconds(prev => Math.max(nextRem, prev + delta));
+      syncNativeTimer({ endTimeMs: nextEnd });
     } else {
       setSecondsLeft(prev => Math.max(5, prev + delta));
       if (mode === 'rest') setInitialSeconds(prev => Math.max(5, prev + delta));
