@@ -44,32 +44,42 @@ const tokenize = (s = '') =>
 
 // Reglas prioritarias de sinónimos para deportes de fuerza / halterofilia / vóleibol
 const DOMAIN_HINTS = [
+  { pattern: /\b(overcoming\s+isometrics?.*sentadilla|isometric.*squat.*90)\b/i, prefer: ['sentadilla isometrica maxima contra rack 90'] },
+  { pattern: /\b(overcoming\s+isometrics?.*(clin|clean|contacto)|imtp)\b/i, prefer: ['tiron isometrico en medio muslo (imtp)'] },
+  { pattern: /\b(wall\s*sit|sentadilla\s+isometrica\s+en\s+pared)\b/i, prefer: ['sentadilla isometrica en pared (wall sit'] },
+  { pattern: /\b(power\s+clean\s+push\s+jerk|cargada\s+de\s+potencia\s+push\s+jerk)\b/i, prefer: ['cargada de potencia push jerk', 'power clean push jerk'] },
+  { pattern: /\b(snatch\s+desde\s+tacos|arranque\s+desde\s+soportes|arranque\s+desde\s+bloques|block\s+snatch)\b/i, prefer: ['arranque desde bloques (block snatch)', 'arranque (snatch)'] },
+  { pattern: /\b(power\s+clean\s+desde\s+tacos|block\s+power\s+clean)\b/i, prefer: ['cargada de potencia desde bloques (block power clean)'] },
+  { pattern: /\b(power\s+snatch|arranque\s+de\s+potencia)\b/i, prefer: ['arranque de potencia (power snatch)'] },
+  { pattern: /\b(jerk\s+drive)\b/i, prefer: ['push jerk', 'impulso de envion desde rack (jerk drive)'] },
   { pattern: /\b(sentadilla trasera.*pausa|pause.*squat)\b/i, prefer: ['sentadilla con pausa', 'sentadilla (squat)'] },
   { pattern: /\b(sentadilla trasera|back squat)\b/i, prefer: ['sentadilla (squat)', 'sentadilla trasera', 'back squat'] },
   { pattern: /\b(sentadilla frontal|sentadilla anterior|front squat)\b/i, prefer: ['sentadilla anterior', 'sentadilla frontal', 'front squat'] },
-  { pattern: /\b(estocada bulgara|sentadilla bulgara|bulgarian)\b/i, prefer: ['sentadilla bulgara con mancuernas', 'bulgarian split squat'] },
+  { pattern: /\b(estocada bulgara|sentadilla bulgara|bulgarian)\b/i, prefer: ['sentadillas bulgaras (bulgarian split squats)', 'bulgarian split squat'] },
+  { pattern: /\b(step[\s-]?up.*rapido.*sin\s+salto|step[\s-]?up.*rapido)\b/i, prefer: ['subida al cajon rapida sin salto'] },
+  { pattern: /\b(step[\s-]?up.*excentrico)\b/i, prefer: ['bajada excentrica desde cajon'] },
   { pattern: /\b(step[\s-]?up.*explosivo)\b/i, prefer: ['subida al cajon explosiva'] },
   { pattern: /\b(step[\s-]?up|subida al cajon)\b/i, prefer: ['subida al cajon (step up)', 'subida al cajon', 'step up'] },
   { pattern: /\b(high hang clean|clin colgante desde cadera)\b/i, prefer: ['cargada colgante desde cadera', 'cargada de potencia colgante'] },
   { pattern: /\b(hang power clean|cargada colgante)\b/i, prefer: ['cargada de potencia colgante', 'cargada colgante (hang clean)'] },
-  { pattern: /\b(arranque desde soportes|arranque desde bloques|block snatch)\b/i, prefer: ['arranque desde bloques (block snatch)', 'arranque (snatch)'] },
   { pattern: /\b(muscle snatch)\b/i, prefer: ['arranque de fuerza (muscle snatch)'] },
   { pattern: /\b(tall snatch)\b/i, prefer: ['tall snatch'] },
   { pattern: /\b(tall clean)\b/i, prefer: ['tall clean'] },
   { pattern: /\b(tall jerk)\b/i, prefer: ['tall jerk'] },
-  { pattern: /\b(halon de envion|tiron de envion|clean pull)\b/i, prefer: ['tirones de cargada (clean pulls)', 'tiron de cargada'] },
+  { pattern: /\b(tiron\s+alto\s+de\s+(clin|clean|cargada)|clean\s+high\s+pull)\b/i, prefer: ['tiron alto de cargada (clean high pull)'] },
+  { pattern: /\b(halon de envion|tiron de envion|tiron de clin|clean pull)\b/i, prefer: ['tirones de cargada (clean pulls)', 'tiron de cargada'] },
   { pattern: /\b(clin completo|clin parado|clean completo|clean)\b/i, prefer: ['cargada (clean)', 'cargada de potencia'] },
   { pattern: /\b(arranque colgante|hang snatch)\b/i, prefer: ['arranque colgante (hang snatch)', 'arranque de potencia colgante'] },
   { pattern: /\b(arranque parado|arranque desde el suelo|snatch)\b/i, prefer: ['arranque (snatch)', 'arranque de potencia'] },
   { pattern: /\b(tiron alto de arranque|snatch high pull)\b/i, prefer: ['tiron alto de arranque (snatch high pull)'] },
   { pattern: /\b(tiron de arranque.*pausa)\b/i, prefer: ['tiron de arranque con pausa bajo rodilla'] },
-  { pattern: /\b(tiron de arranque|snatch pull)\b/i, prefer: ['tirones de arranque', 'tiron de arranque'] },
+  { pattern: /\b(tiron de arranque|tiron de snatch|snatch pull)\b/i, prefer: ['tirones de arranque (snatch pulls)', 'tirones de arranque'] },
   { pattern: /\b(segundo tiempo|power jerk)\b/i, prefer: ['power jerk'] },
   { pattern: /\b(push jerk|empuje de envion)\b/i, prefer: ['push jerk'] },
   { pattern: /\b(push press|empuje de fuerza)\b/i, prefer: ['push press'] },
   { pattern: /\b(press de banca|press banca|bench press)\b/i, prefer: ['press banca (bench press)', 'press de banca plano'] },
   { pattern: /\b(press inclinado|incline press)\b/i, prefer: ['press de banca inclinado', 'press inclinado', 'incline'] },
-  { pattern: /\b(peso muerto rumano unipodal|single.?leg.*rdl)\b/i, prefer: ['peso muerto rumano unipodal'] },
+  { pattern: /\b(peso muerto rumano unipodal|single.?leg.*rdl)\b/i, prefer: ['peso muerto unilateral (single-leg rdl)', 'peso muerto rumano (romanian deadlift)'] },
   { pattern: /\b(peso muerto rumano|romanian deadlift|rdl)\b/i, prefer: ['peso muerto rumano (romanian deadlift)'] },
   { pattern: /\b(hip thrust|empuje de cadera)\b/i, prefer: ['hip thrust', 'puente de gluteo unilateral'] },
   { pattern: /\b(remo pendlay|pendlay)\b/i, prefer: ['remo pendlay (pendlay row)'] },
@@ -85,13 +95,16 @@ const DOMAIN_HINTS = [
   { pattern: /\b(elevacion de piernas|elevaciones de piernas|hanging leg)\b/i, prefer: ['elevacion de piernas colgado'] },
   { pattern: /\b(lenador|woodchopper)\b/i, prefer: ['lenador en polea alta a baja', 'lenador'] },
   { pattern: /\b(floor slides|deslizamientos por el suelo)\b/i, prefer: ['deslizamientos por el suelo (floor slides)'] },
+  { pattern: /\b(open books?)\b/i, prefer: ['open books toracicos'] },
+  { pattern: /\b(movilidad.*cadera.*90|90\/90)\b/i, prefer: ['movilidad de cadera 90/90'] },
+  { pattern: /\b(dorsiflexion.*tobillo|knee.to.wall)\b/i, prefer: ['dorsiflexion de tobillo contra pared'] },
   { pattern: /\b(foam roller|movilidad con bandas)\b/i, prefer: ['movilidad con bandas y foam roller'] },
   { pattern: /\b(rotacion de cadera y tobillo)\b/i, prefer: ['rotacion de cadera y tobillo'] },
   { pattern: /\b(swing.*kettlebell|kettlebell.*swing)\b/i, prefer: ['kettlebell swing'] },
   { pattern: /\b(slam|balon medicinal al suelo)\b/i, prefer: ['azote de balon medicinal (med ball slam)'] },
-  { pattern: /\b(lanzamiento frontal.*balon medicinal)\b/i, prefer: ['lanzamiento frontal de balon medicinal desde pecho'] },
-  { pattern: /\b(lanzamiento lateral.*balon medicinal|lanzamiento lateral con estocada)\b/i, prefer: ['lanzamiento lateral de balon medicinal con giro'] },
-  { pattern: /\b(lanzamiento vertical.*balon medicinal)\b/i, prefer: ['lanzamiento vertical de balon medicinal'] }
+  { pattern: /\b(lanzamiento frontal.*balon medicinal|pase de pecho)\b/i, prefer: ['pase de pecho con balon medicinal'] },
+  { pattern: /\b(lanzamiento lateral.*balon|lanzamiento.*rotacional.*balon)\b/i, prefer: ['lanzamiento balon rotacional (derecha)'] },
+  { pattern: /\b(lanzamiento vertical.*balon)\b/i, prefer: ['lanzamiento de balon medicinal hacia arriba / vertical'] }
 ];
 
 /**
@@ -256,6 +269,142 @@ export const extractStructuredTextFromPdf = async (file) => {
       .filter(it => it.str.trim().length > 0);
 
     if (rawItems.length === 0) continue;
+
+    // 0. Detectar tablas estructuradas multi-columna por cabecera ("Día | # | Ejercicio | Series × Reps | Carga | VBT/Notas")
+    //    Reconstruye cada fila aunque el texto de las celdas esté partido en varias líneas verticales.
+    const allLinesRaw = itemsToLines(rawItems);
+    const tabularHeaderRows = [];
+    for (const lineObj of allLinesRaw) {
+      if (/\bd[ií]a\b/i.test(lineObj.text) && /\bejercicio\b/i.test(lineObj.text)) {
+        const headerBandItems = rawItems.filter(it => Math.abs(it.y - lineObj.y) <= 14);
+        const findColX = (re) => {
+          const hit = headerBandItems.find(it => re.test(it.str.trim()));
+          return hit ? hit.x : null;
+        };
+        const dayX = findColX(/^d[ií]a$/i);
+        const numX = findColX(/^#$|^n[°º]?$/i);
+        const exX = findColX(/^ejercicio/i);
+        const srX = findColX(/^series/i);
+        const loadX = findColX(/^carga|^intensidad/i);
+        const notesX = findColX(/^vbt|^notas|^obs/i);
+        if (dayX !== null && exX !== null && exX > dayX + 30) {
+          const cols = [
+            { key: 'day', x: dayX },
+            ...(numX !== null ? [{ key: 'num', x: numX }] : []),
+            { key: 'exercise', x: exX },
+            ...(srX !== null ? [{ key: 'setsReps', x: srX }] : []),
+            ...(loadX !== null ? [{ key: 'load', x: loadX }] : []),
+            ...(notesX !== null ? [{ key: 'notes', x: notesX }] : [])
+          ].sort((a, b) => a.x - b.x);
+          tabularHeaderRows.push({ headerY: lineObj.y, cols });
+        }
+      }
+    }
+
+    if (tabularHeaderRows.length > 0) {
+      tabularHeaderRows.sort((a, b) => b.headerY - a.headerY);
+      const sectionBreaks = allLinesRaw
+        .filter(l => /^(semana\s*\d+|mesociclo\s*\d+|bloque\s*\d+|martes\s+y\s+jueves|protocolo\s+de)/i.test(l.text))
+        .map(l => l.y + 8)
+        .sort((a, b) => b - a);
+
+      const pageOut = [];
+      let cursorTopY = Infinity;
+
+      for (let tIdx = 0; tIdx < tabularHeaderRows.length; tIdx++) {
+        const th = tabularHeaderRows[tIdx];
+        const nextHeaderY = tIdx + 1 < tabularHeaderRows.length ? tabularHeaderRows[tIdx + 1].headerY : -Infinity;
+
+        // Contenido arriba de la cabecera de tabla (ej. "SEMANA 1 (4 al 8 de enero)...")
+        const aboveItems = rawItems.filter(it => it.y <= cursorTopY && it.y > th.headerY + 12);
+        if (aboveItems.length > 0) {
+          pageOut.push(...itemsToLines(aboveItems).map(l => l.text));
+          pageOut.push('');
+        }
+
+        const breakBelow = sectionBreaks.find(by => by < th.headerY - 18 && by > nextHeaderY);
+        const tableBottomY = breakBelow !== undefined ? breakBelow : nextHeaderY + 12;
+
+        // Ítems dentro del cuerpo de la tabla (debajo de la cabecera, hasta tableBottomY)
+        const bodyItems = rawItems.filter(it => it.y < th.headerY - 14 && it.y > tableBottomY);
+        const cols = th.cols;
+        const assignCol = (x) => {
+          let chosen = cols[0].key;
+          for (let c = 0; c < cols.length; c++) {
+            const boundary = c === 0 ? -Infinity : (cols[c - 1].x + cols[c].x) / 2;
+            if (x >= boundary - 4) chosen = cols[c].key;
+          }
+          return chosen;
+        };
+
+        // Detectar anclas de inicio de fila: columna "#" (1, 2, 3...) o columna "Día" iniciando con Lunes/Martes/...
+        const hasNumCol = cols.some(c => c.key === 'num');
+        const rowAnchors = bodyItems
+          .filter(it => {
+            const colKey = assignCol(it.x);
+            const s = it.str.trim();
+            if (hasNumCol) return colKey === 'num' && /^\d{1,2}$/.test(s);
+            return colKey === 'day' && /^(lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|d[ií]a\s*\d+)/i.test(s);
+          })
+          .map(it => ({ y: it.y, num: it.str.trim() }))
+          .sort((a, b) => b.y - a.y);
+
+        // Deduplicar anclas muy cercanas verticalmente
+        const cleanAnchors = [];
+        for (const a of rowAnchors) {
+          if (cleanAnchors.length === 0 || Math.abs(cleanAnchors[cleanAnchors.length - 1].y - a.y) > 10) {
+            cleanAnchors.push(a);
+          }
+        }
+
+        for (let rIdx = 0; rIdx < cleanAnchors.length; rIdx++) {
+          const curY = cleanAnchors[rIdx].y;
+          const prevY = rIdx > 0 ? cleanAnchors[rIdx - 1].y : th.headerY - 14;
+          const nextY = rIdx + 1 < cleanAnchors.length ? cleanAnchors[rIdx + 1].y : tableBottomY;
+          const bandTop = rIdx === 0 ? prevY : (prevY + curY) / 2;
+          const bandBottom = rIdx + 1 < cleanAnchors.length ? (curY + nextY) / 2 : nextY;
+
+          const rowItems = bodyItems.filter(it => it.y <= bandTop && it.y > bandBottom);
+          const buckets = { day: [], num: [], exercise: [], setsReps: [], load: [], notes: [] };
+          rowItems.forEach(it => {
+            const k = assignCol(it.x);
+            if (buckets[k]) buckets[k].push(it);
+          });
+
+          const joinCol = (arr) =>
+            itemsToLines(arr)
+              .map(l => l.text)
+              .join(' ')
+              .replace(/\s+/g, ' ')
+              .trim();
+
+          const dayText = joinCol(buckets.day);
+          const numText = joinCol(buckets.num) || String(rIdx + 1);
+          const exText = joinCol(buckets.exercise);
+          const srText = joinCol(buckets.setsReps);
+          const loadText = joinCol(buckets.load);
+          const notesText = joinCol(buckets.notes);
+
+          if (exText) {
+            const parts = [exText];
+            if (srText) parts.push(srText);
+            if (loadText) parts.push(loadText);
+            if (notesText) parts.push(notesText);
+            pageOut.push(`__TABLEROW__|${dayText}|${numText}|${parts.join(' · ')}`);
+          }
+        }
+
+        cursorTopY = tableBottomY;
+      }
+
+      const footerItems = rawItems.filter(it => it.y <= cursorTopY);
+      if (footerItems.length > 0) {
+        pageOut.push(...itemsToLines(footerItems).map(l => l.text));
+      }
+
+      pageBlocks.push(pageOut.join('\n'));
+      continue;
+    }
 
     // 1. Detectar TODOS los pares de encabezados lado a lado ("Día X" a la izq + "Día Y" a la der)
     const dayHits = rawItems.filter(it =>
@@ -432,13 +581,20 @@ const parseExerciseEntry = (rawEntry, catalogNames = []) => {
   const rpeMatch = text.match(/RPE\s*[:=]?\s*(\d+(?:[.,]\d+)?(?:\s*[-–—]\s*\d+(?:[.,]\d+)?)?)/i);
   const rpeNote = rpeMatch ? `RPE ${rpeMatch[1].replace(',', '.')}` : '';
 
-  // Extraer Series x Reps (incluye complejos tipo 3x(2+2) y rangos tipo 2x45-60 seg/zona)
+  // Extraer Series x Reps (incluye complejos tipo 4 × (2 + 1), rondas 3 rondas × (3 × 5 s) y rangos tipo 3 × 15 s / lado)
   let sets = 3;
   let reps = '5';
   let srMatchIndex = -1;
 
-  const srMatch = text.match(/(\d+)\s*[x×]\s*(\(\d+\+\d+\)|\d+(?:[-–—]\d+)?(?:\s*(?:\/\s*(?:pierna|lado|brazo|zona|c\/u)|c\/u|seg(?:\/(?:lado|zona))?|s\b|m(?:\/lado)?))?)/i);
-  if (srMatch) {
+  const roundsMatch = text.match(/(\d+)\s*rondas?\s*[x×]\s*\(([^)]+)\)/i);
+  const srMatch = !roundsMatch
+    ? text.match(/(\d+)\s*[x×]\s*(\(\s*\d+\s*\+\s*\d+\s*\)|\d+(?:[-–—]\d+)?(?:\s*(?:\/\s*(?:pierna|lado|brazo|zona|c\/u)|c\/u|seg(?:\/(?:lado|zona))?|s\s*\/\s*(?:lado|pierna)|s\b|m(?:\/lado)?))?)/i)
+    : null;
+  if (roundsMatch) {
+    sets = parseInt(roundsMatch[1], 10) || 3;
+    reps = roundsMatch[2].replace(/\s+/g, ' ').trim();
+    srMatchIndex = roundsMatch.index;
+  } else if (srMatch) {
     sets = parseInt(srMatch[1], 10) || 3;
     reps = srMatch[2].replace(/\s+/g, ' ').trim();
     srMatchIndex = srMatch.index;
@@ -567,23 +723,38 @@ export const parseTrainingPlanText = (rawText, catalogNames = []) => {
       continue;
     }
 
-    // Saltar índice / Mapa General de los Mesociclos
-    if (/^mapa\s+general\b/i.test(line)) {
+    // Saltar índice / Mapa General / Calendario Completo de resumen (pág 1)
+    if (/^(mapa\s+general|calendario\s+completo|resumen\s+metodol[oó]gico)\b/i.test(line)) {
       flushItem();
       inIndexSection = true;
       continue;
     }
     if (inIndexSection) {
-      // Salir del índice cuando empieza un MESOCICLO real (sin viñeta) o Semana real o Día real
-      if (/^(mesociclo\s*\d+|semana\s*\d+\s*\(|d[ií]a\s*\d+)/i.test(line)) {
+      // Salir del índice cuando empieza un MESOCICLO real, Semana real (sin viñeta) o fila tabular
+      if (/^(__TABLEROW__\||mesociclo\s*\d+|semana\s*\d+\s*\(|d[ií]a\s*\d+)/i.test(line)) {
         inIndexSection = false;
       } else {
         continue;
       }
     }
 
-    // Título de Macrociclo
-    if (/^macrociclo\b/i.test(line)) {
+    // Fila de tabla estructurada extraída directamente de PDF multi-columna (__TABLEROW__|Día|#|Ejercicio · Series · Carga · Notas)
+    if (line.startsWith('__TABLEROW__|')) {
+      flushItem();
+      const [, rawDayCell = '', , rawBody = ''] = line.split('|');
+      const shortDayMatch = rawDayCell.match(/^(d[ií]a\s*\d+|sesi[oó]n\s*\d+|lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo)(?:\s+(?:am|pm))?/i);
+      if (shortDayMatch) {
+        currentDay = shortDayMatch[0].replace(/\s+/g, ' ').trim();
+      } else if (rawDayCell.trim()) {
+        currentDay = rawDayCell.trim().slice(0, 28);
+      }
+      currentItemBuffer = rawBody.trim();
+      flushItem();
+      continue;
+    }
+
+    // Título de Macrociclo o Plan General
+    if (/^(macrociclo|plan\s+de\s+peaking|plan\s+de\s+entrenamiento)\b/i.test(line)) {
       flushItem();
       macroTitle = line;
       continue;
@@ -628,10 +799,12 @@ export const parseTrainingPlanText = (rawText, catalogNames = []) => {
       continue;
     }
 
-    // Semana de Descarga / Transición: pertenece al Mesociclo anterior como su Semana extra de Descarga (ej. Sem 5 de Meso 1, Sem 10 de Meso 2)
-    if (/^semana\s*\d+\s*\(.*descarga/i.test(line)) {
+    // Semana de Descarga / Transición: si hay un MESOCICLO padre explícito, se adjunta como semana extra de descarga;
+    // si el plan está estructurado por semanas independientes (SEMANA 1..6), se crea como bloque propio de 1 semana.
+    if (/^semana\s*\d+\s*\(.*descarga/i.test(line) || /^semana\s*\d+\b.*—\s*descarga/i.test(line)) {
       flushItem();
-      if (currentMeso) {
+      const hasExplicitParentMeso = mesocycles.some(m => /^(mesociclo|bloque|fase|meso)\s*\d+/i.test(m.name || ''));
+      if (currentMeso && hasExplicitParentMeso) {
         const deloadW = (Number(currentMeso.weeks) || 4) + 1;
         currentMeso.includeDeloadWeek = true;
         currentMeso.hasExplicitDeloadItems = true;
@@ -659,13 +832,49 @@ export const parseTrainingPlanText = (rawText, catalogNames = []) => {
       continue;
     }
 
-    // Encabezado de Semana dentro de un mesociclo (ej. "Semana 1 (Opción A)", "Semana 2 (Opción B)")
+    // Encabezado de Semana (ej. "SEMANA 1 (4 al 8 de enero de 2027) — Base y Volumen" o "Semana 1 (Opción A)")
     if (/^semana\s*\d+\b/i.test(line)) {
       flushItem();
-      inDeloadWeek = false;
-      const optMatch = line.match(/(opci[oó]n\s+[a-z0-9]+)/i);
-      currentOption = optMatch ? optMatch[1].replace(/^opci[oó]n/i, 'Opción').trim() : '';
-      currentRelWeek = currentRelWeek > 0 ? currentRelWeek + 1 : 1;
+      let weekTitle = line;
+      if (
+        i + 1 < lines.length &&
+        lines[i + 1] &&
+        lines[i + 1] !== '---PAGE---' &&
+        !lines[i + 1].startsWith('__TABLEROW__|') &&
+        !/^(d[ií]a\b|lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|semana\s*\d+|mesociclo|\d+[.)]\s)/i.test(lines[i + 1]) &&
+        lines[i + 1].length <= 45
+      ) {
+        weekTitle = `${weekTitle} ${lines[i + 1]}`.replace(/\s+/g, ' ').trim();
+        i += 1;
+      }
+
+      const optMatch = weekTitle.match(/(opci[oó]n\s+[a-z0-9]+)/i);
+      const hasExplicitParentMeso = mesocycles.some(m => /^(mesociclo|bloque|fase|meso)\s*\d+/i.test(m.name || ''));
+
+      // Si el plan está organizado por semanas independientes (SEMANA 1 .. SEMANA 6 sin MESOCICLO padre),
+      // crear un bloque semanal de 1 semana por cada SEMANA para conservar sus cargas y ejercicios exactos.
+      if (!hasExplicitParentMeso && !optMatch) {
+        const isDeload = /descarga|taper|puesta\s+a\s+punto/i.test(weekTitle);
+        currentMeso = {
+          id: `meso_${Date.now()}_${mesocycles.length}`,
+          selected: true,
+          name: weekTitle,
+          phase: inferPhase(weekTitle),
+          weeks: 1,
+          ...(isDeload ? { isDeloadBlock: true } : {}),
+          focus: '',
+          items: []
+        };
+        mesocycles.push(currentMeso);
+        currentDay = 'Día 1';
+        currentOption = '';
+        currentRelWeek = 1;
+        inDeloadWeek = isDeload;
+      } else {
+        inDeloadWeek = false;
+        currentOption = optMatch ? optMatch[1].replace(/^opci[oó]n/i, 'Opción').trim() : '';
+        currentRelWeek = currentRelWeek > 0 ? currentRelWeek + 1 : 1;
+      }
       continue;
     }
 
@@ -688,8 +897,21 @@ export const parseTrainingPlanText = (rawText, catalogNames = []) => {
     }
 
     // Encabezado de Día / Sesión (ej. "Día 1 (Tracción Olímpica / Rodilla Bilateral)")
+    // Nota: Si la línea YA trae un ejercicio completo en la misma línea (ej. pegado desde tabla: "Lunes PM 1 Snatch 4 × 3 72%"),
+    // extraer el día Y parsear el ejercicio en lugar de descartarlo!
     if (/^(d[ií]a\s*\d+|sesi[oó]n\s*\d+|lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado)\b/i.test(line)) {
       flushItem();
+      const inlineExerciseMatch = line.match(
+        /^((?:d[ií]a\s*\d+|sesi[oó]n\s*\d+|lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado)(?:\s+(?:am|pm))?(?:\s*\([^)]*\))?)\s+(?:\d+\s+)?(.+?(?:\d+\s*[x×]\s*(?:\(\d+|\d+)|\d+\s*rondas?\s*[x×]|%\s*1rm|rpe\s*\d).*)$/i
+      );
+      if (inlineExerciseMatch) {
+        const shortDay = inlineExerciseMatch[1].match(/^(d[ií]a\s*\d+|sesi[oó]n\s*\d+|lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado)(?:\s+(?:am|pm))?/i);
+        currentDay = shortDay ? shortDay[0].replace(/\s+/g, ' ').trim() : inlineExerciseMatch[1].slice(0, 28);
+        currentItemBuffer = inlineExerciseMatch[2].trim();
+        flushItem();
+        continue;
+      }
+
       let dayTitle = line;
       const openCount = (dayTitle.match(/\(/g) || []).length;
       const closeCount = (dayTitle.match(/\)/g) || []).length;
@@ -697,8 +919,8 @@ export const parseTrainingPlanText = (rawText, catalogNames = []) => {
         dayTitle = `${dayTitle} ${lines[i + 1]}`;
         i += 1;
       }
-      const shortDayMatch = dayTitle.match(/^(d[ií]a\s*\d+|sesi[oó]n\s*\d+|lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado)/i);
-      currentDay = shortDayMatch ? shortDayMatch[1].replace(/\s+/g, ' ') : dayTitle.slice(0, 32);
+      const shortDayMatch = dayTitle.match(/^(d[ií]a\s*\d+|sesi[oó]n\s*\d+|lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado)(?:\s+(?:am|pm))?/i);
+      currentDay = shortDayMatch ? shortDayMatch[0].replace(/\s+/g, ' ') : dayTitle.slice(0, 32);
       // Si el PDF usa "Día 1..Día 28" secuenciales, NO añadir "· Opción A" porque cada Día ya es único
       const dayNumMatch = currentDay.match(/\d+/);
       if (dayNumMatch && parseInt(dayNumMatch[0], 10) >= 3) {
