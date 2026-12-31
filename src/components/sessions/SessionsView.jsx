@@ -3,6 +3,7 @@ import { useApp } from '../../context/AppContext';
 import { ProFeatureGate } from '../common/ProFeatureGate';
 import { PRShareCardModal } from '../common/PRShareCardModal';
 import { parseLocalDate, toLocalISODate } from '../../utils/dateUtils';
+import { isSameExercise } from '../../utils/vbtAnalysis';
 
 const SessionEditor = lazy(() => import('./SessionEditor').then(m => ({ default: m.SessionEditor })));
 const MesocyclePlanner = lazy(() => import('./MesocyclePlanner').then(m => ({ default: m.MesocyclePlanner })));
@@ -89,6 +90,16 @@ export const SessionsView = () => {
     () => (executionSessionId ? (sessions || []).find(s => s.id === executionSessionId) || null : null),
     [sessions, executionSessionId]
   );
+
+  const getBestRMForAthlete = (athleteId, exerciseName) => {
+    if (!athleteId || !exerciseName) return 0;
+    return (rmRecords || []).reduce((max, r) => {
+      if (r.userId !== athleteId) return max;
+      if (!isSameExercise(r.exercise, exerciseName)) return max;
+      const w = parseFloat(r.weight) || 0;
+      return w > max ? w : max;
+    }, 0);
+  };
 
   // Sesiones visibles según rol: atletas ven las sesiones asignadas a ellos (o abiertas a toda la sede)
   const roleScopedSessions = useMemo(() => {
@@ -574,14 +585,62 @@ export const SessionsView = () => {
                 const exNames = (Array.isArray(b?.exercises) ? b.exercises : (b?.exercises ? [b.exercises] : []))
                   .map(ex => typeof ex === 'string' ? ex : (ex?.name || ex?.exercise || ex?.title || ''))
                   .filter(Boolean);
+                const primaryEx = exNames[0] || '';
+                const pctNum = parseFloat(b.percentage);
+
+                // Determinar atletas relevantes para mostrar peso específico (kg) junto al %1RM
+                const targetIds = (!isStaffInActiveGym && linkedAthlete?.id)
+                  ? [linkedAthlete.id]
+                  : (Array.isArray(s.attendees) && s.attendees.length > 0
+                      ? s.attendees
+                      : (linkedAthlete?.id ? [linkedAthlete.id] : []));
+
+                const athleteKgList = (primaryEx && pctNum > 0)
+                  ? targetIds
+                      .map(athId => {
+                        const ath = (athletes || []).find(a => a.id === athId);
+                        if (!ath) return null;
+                        const bestRM = getBestRMForAthlete(athId, primaryEx);
+                        if (bestRM <= 0) return null;
+                        const kg = Math.round((bestRM * pctNum / 100) * 2) / 2;
+                        return { id: athId, shortName: ath.name?.split(' ')[0] || ath.name, kg, rm: bestRM };
+                      })
+                      .filter(Boolean)
+                  : [];
+
+                const singleInlineKg = (targetIds.length === 1 && athleteKgList.length === 1)
+                  ? ` · ${athleteKgList[0].kg} kg`
+                  : '';
+
                 const schemeTxt = (b.setScheme === 'variable' && Array.isArray(b.setDetails) && b.setDetails.length > 0)
                   ? ` (${b.setDetails.map(sd => `${sd.reps}@${sd.value}${sd.mode === 'kg' ? 'kg' : '%'}`).join(' / ')})`
-                  : `${b.sets || b.reps ? ` ${b.sets || 3}×${b.reps || 5}` : ''}${b.fixedWeightKg ? ` (${b.fixedWeightKg} kg)` : b.percentage ? ` (@ ${b.percentage}%)` : ''}`;
+                  : `${b.sets || b.reps ? ` ${b.sets || 3}×${b.reps || 5}` : ''}${b.fixedWeightKg ? ` (${b.fixedWeightKg} kg)` : b.percentage ? ` (@ ${b.percentage}%${singleInlineKg})` : ''}`;
+
                 return (
-                  <p key={idx} className="text-xs text-slate-300 font-medium truncate">
-                    • {b.supersetTag ? `[${b.supersetTag}] ` : ''}{exNames.length > 0 ? exNames.join(' + ') : 'Bloque vacío'}
-                    {schemeTxt}
-                  </p>
+                  <div key={idx} className="space-y-0.5">
+                    <p className="text-xs text-slate-300 font-medium truncate">
+                      • {b.supersetTag ? `[${b.supersetTag}] ` : ''}{exNames.length > 0 ? exNames.join(' + ') : 'Bloque vacío'}
+                      <span className={singleInlineKg ? 'text-emerald-300 font-mono font-bold' : ''}>
+                        {schemeTxt}
+                      </span>
+                    </p>
+                    {targetIds.length > 1 && athleteKgList.length > 0 && (
+                      <div className="flex flex-wrap gap-1 pl-3">
+                        {athleteKgList.slice(0, 4).map(item => (
+                          <span
+                            key={item.id}
+                            title={`1RM registrado: ${item.rm} kg`}
+                            className="text-[10px] font-mono font-bold px-1.5 py-0.2 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30"
+                          >
+                            {item.shortName}: {item.kg} kg
+                          </span>
+                        ))}
+                        {athleteKgList.length > 4 && (
+                          <span className="text-[10px] text-slate-400">+{athleteKgList.length - 4}</span>
+                        )}
+                      </div>
+                    )}
+                  </div>
                 );
               })}
               {s.blocks.length > 3 && (

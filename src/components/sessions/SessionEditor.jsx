@@ -3,6 +3,7 @@ import { useApp } from '../../context/AppContext';
 import { PlateVisualizer } from '../common/PlateVisualizer';
 import { ExerciseSearchSelect } from '../common/ExerciseSearchSelect';
 import { toLocalISODate } from '../../utils/dateUtils';
+import { isSameExercise } from '../../utils/vbtAnalysis';
 import { 
   ArrowLeft, 
   Save, 
@@ -346,20 +347,69 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
     return null;
   }, [blockPercentage, sessionNotes]);
 
+  const getBestRMForAthlete = (athleteId, exerciseName) => {
+    if (!athleteId || !exerciseName) return 0;
+    return (rmRecords || []).reduce((max, r) => {
+      if (r.userId !== athleteId) return max;
+      if (!isSameExercise(r.exercise, exerciseName)) return max;
+      const w = parseFloat(r.weight) || 0;
+      return w > max ? w : max;
+    }, 0);
+  };
+
+  // Calcular pesos específicos por atleta para un bloque con %1RM (uniforme o series variables/progresión)
+  const getBlockAthleteLoads = (block) => {
+    const exList = normalizeBlockExercises(block?.exercises);
+    const primaryEx = exList[0];
+    if (!primaryEx) return [];
+
+    const pctVal = parseFloat(block?.percentage);
+    const hasVarPct = (block?.setScheme === 'variable' || block?.setScheme === 'progression' || block?.setScheme === 'daily_max') &&
+      Array.isArray(block?.setDetails) && block.setDetails.some(sd => sd.mode !== 'kg' && parseFloat(sd.value) > 0);
+    if ((!pctVal || Number.isNaN(pctVal)) && !hasVarPct) return [];
+
+    const targetIds = selectedAttendees.length > 0
+      ? selectedAttendees
+      : (calcAthleteId ? [calcAthleteId] : (athletes[0]?.id ? [athletes[0].id] : []));
+
+    const results = [];
+    targetIds.forEach(athId => {
+      const ath = athletes.find(a => a.id === athId);
+      if (!ath) return;
+      const bestRM = getBestRMForAthlete(athId, primaryEx);
+      if (bestRM <= 0) return;
+
+      const shortName = ath.name?.split(' ')[0] || ath.name;
+      if (hasVarPct) {
+        const athSets = block?.setDetailsByAthlete?.[athId] || block.setDetails;
+        const weights = athSets
+          .map(sd => {
+            const v = parseFloat(sd.value);
+            if (!v) return null;
+            if (sd.mode === 'kg') return `${v}kg`;
+            const calc = Math.round((bestRM * v / 100) * 2) / 2;
+            return `${calc}kg`;
+          })
+          .filter(Boolean);
+        if (weights.length > 0) {
+          const uniqueW = Array.from(new Set(weights));
+          const summary = uniqueW.length <= 4 ? weights.join(' / ') : `${weights[0]} → ${weights[weights.length - 1]}`;
+          results.push({ id: athId, name: shortName, fullName: ath.name, rm: bestRM, label: summary });
+        }
+      } else {
+        const targetKg = Math.round((bestRM * pctVal / 100) * 2) / 2;
+        results.push({ id: athId, name: shortName, fullName: ath.name, rm: bestRM, label: `${targetKg} kg` });
+      }
+    });
+    return results;
+  };
+
   // Calcular 1RM y carga objetivo para los ejercicios del bloque actual
   const exerciseTargets = useMemo(() => {
     if (!effectivePct || currentBlockExercises.length === 0) return [];
     const targetAthleteId = calcAthleteId || selectedAttendees[0] || athletes[0]?.id;
     return currentBlockExercises.map(exName => {
-      const normalized = exName.trim().toLowerCase();
-      const matching = (rmRecords || []).filter(r =>
-        r.userId === targetAthleteId &&
-        String(r.exercise || '').trim().toLowerCase() === normalized
-      );
-      const bestRM = matching.reduce((max, r) => {
-        const w = parseFloat(r.weight) || 0;
-        return w > max ? w : max;
-      }, 0);
+      const bestRM = getBestRMForAthlete(targetAthleteId, exName);
       const targetWeight = bestRM > 0 ? Math.round((bestRM * effectivePct / 100) * 2) / 2 : 0;
       return {
         exercise: exName,
@@ -2311,6 +2361,24 @@ export const SessionEditor = ({ sessionToEdit = null, sessionToDuplicate = null,
                           {b.setDetails.map((sd, i) => `S${i + 1}: ${sd.reps}r@${sd.value}${sd.mode === 'kg' ? 'kg' : '%'}`).join(' · ')}
                         </p>
                       )}
+                      {(() => {
+                        const athLoads = getBlockAthleteLoads(b);
+                        if (athLoads.length === 0) return null;
+                        return (
+                          <div className="flex flex-wrap gap-1.5 mt-1.5">
+                            {athLoads.map(al => (
+                              <span
+                                key={al.id}
+                                title={`${al.fullName} — 1RM registrado: ${al.rm} kg`}
+                                className="inline-flex items-center gap-1 text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 border border-emerald-500/35"
+                              >
+                                <span className="font-sans text-slate-200">{al.name}:</span>
+                                <span>{al.label}</span>
+                              </span>
+                            ))}
+                          </div>
+                        );
+                      })()}
                       {b.notes && (
                         <p className="text-xs text-slate-400 mt-1 break-words italic">
                           {b.notes}
