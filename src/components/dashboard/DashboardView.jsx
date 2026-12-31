@@ -65,7 +65,10 @@ export const DashboardView = () => {
     sessions,
     wellnessLogs = [],
     isSuperAdmin,
+    isCommunityAdmin,
     isHeadCoach,
+    currentCoach,
+    currentUserProfile,
     isViewingAsAthlete,
     allowedGyms = [],
     activeGymId,
@@ -87,8 +90,29 @@ export const DashboardView = () => {
   const [isYearEndModalOpen, setIsYearEndModalOpen] = useState(false);
   const [forceFullDashboard, setForceFullDashboard] = useState(false);
 
+  const staffRoles = ['super_admin', 'admin', 'head_coach', 'coach'];
+  const activeMembershipRole = currentUserProfile?.gymMemberships?.[activeGymId]?.role;
+  const hasAnyCoachMembership = Object.values(currentUserProfile?.gymMemberships || {}).some(
+    m => staffRoles.includes(m?.role)
+  );
+  const isStaffOrCoach = Boolean(
+    isSuperAdmin ||
+    isCommunityAdmin ||
+    isHeadCoach ||
+    canInviteInActiveGym ||
+    staffRoles.includes(currentUserProfile?.role) ||
+    staffRoles.includes(activeMembershipRole) ||
+    staffRoles.includes(currentCoach?.role) ||
+    hasAnyCoachMembership
+  );
+
+  // Solo mostrar la vista simple de Atleta si se activó "Ver como Atleta" o si el perfil ya cargó y confirma que NO es staff/entrenador.
+  // Esto evita el parpadeo inicial de vista atleta al ingresar como Super Admin o Entrenador de gimnasio.
   const isAthleteModeDefault = Boolean(
-    linkedAthlete && (isViewingAsAthlete || (!isSuperAdmin && !isHeadCoach && !canInviteInActiveGym))
+    linkedAthlete && (
+      isViewingAsAthlete ||
+      (Boolean(currentUserProfile) && !isStaffOrCoach)
+    )
   );
 
   const yearEndSeason = useMemo(() => getYearEndSeasonInfo(), []);
